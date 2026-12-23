@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f5, #131513);
+  --panel: light-dark(#ffffff, #1b1e1b);
+  --line: light-dark(#dfe3dc, #30352f);
+  --ink: light-dark(#1b211b, #e8ebe6);
+  --muted: light-dark(#5d675d, #9ba59a);
+  --accent: light-dark(#1f6b45, #6cc596);
+  --accent-ink: light-dark(#ffffff, #0d1f15);
+  --danger: light-dark(#b3261e, #f2938c);
+  --warn: light-dark(#8a5a00, #e5b455);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+}
+
+@layer base {
+  body { @apply bg-bg text-ink text-sm antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  button:not(:disabled), summary, select { cursor: pointer; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+}

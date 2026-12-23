@@ -1,0 +1,152 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, unique, uniqueIndex, uuid,
+} from "drizzle-orm/pg-core";
+import { createdAt, id, timestamps, ts } from "@/core/db/columns";
+import { sites } from "@/core/sites/schema";
+import { users } from "@/core/users/schema";
+import { workspaceId } from "@/core/workspaces/schema";
+
+type Json = Record<string, unknown>;
+const siteId = () =>
+  uuid()
+    .notNull()
+    .references(() => sites.id);
+const sitePk = () =>
+  uuid()
+    .primaryKey()
+    .references(() => sites.id);
+
+export const siteState = pgTable("site_state", {
+  siteId: sitePk(),
+  workspaceId: workspaceId(),
+  status: text({ enum: ["up", "down", "blocked", "unknown"] }).notNull().default("unknown"),
+  downSince: ts(),
+  consecutiveFailures: integer().notNull().default(0),
+  lastHttpStatus: integer(),
+  lastMs: integer(),
+  lastError: text(),
+  lastCheckedAt: ts(),
+});
+
+export const checkState = pgTable(
+  "check_state",
+  {
+    siteId: siteId(),
+    check: text().notNull(),
+    workspaceId: workspaceId(),
+    status: text({ enum: ["ok", "failing", "unknown"] }).notNull().default("unknown"),
+    since: ts(),
+    consecutiveFailures: integer().notNull().default(0),
+    lastResult: jsonb().$type<Json>(),
+    lastCheckedAt: ts(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.check] })],
+);
+
+export const checkResults = pgTable(
+  "check_results",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: siteId(),
+    check: text().notNull(),
+    ok: boolean().notNull(),
+    httpStatus: integer(),
+    ms: integer(),
+    error: text(),
+    at: createdAt(),
+  },
+  (t) => [index().on(t.siteId, t.check, t.at), index().on(t.at)],
+);
+
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: siteId(),
+    kind: text().notNull(),
+    cause: text().notNull().default(""),
+    startedAt: createdAt(),
+    resolvedAt: ts(),
+    lastRemindedAt: ts(),
+  },
+  (t) => [
+    uniqueIndex("incidents_open_uq").on(t.siteId, t.kind).where(sql`resolved_at is null`),
+    index().on(t.workspaceId, t.startedAt),
+  ],
+);
+
+export const siteCheckSettings = pgTable(
+  "site_check_settings",
+  {
+    siteId: siteId(),
+    check: text().notNull(),
+    workspaceId: workspaceId(),
+    enabled: boolean().notNull().default(true),
+    config: jsonb().$type<Json>().notNull().default({}),
+    ...timestamps(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.check] })],
+);
+
+export const domainInfo = pgTable("domain_info", {
+  siteId: sitePk(),
+  workspaceId: workspaceId(),
+  domain: text().notNull(),
+  expiresAt: ts(),
+  manualExpiresAt: ts(),
+  source: text({ enum: ["rdap", "whois", "manual"] }),
+  statuses: text().array().notNull().default([]),
+  transferLocked: boolean(),
+  nameservers: text().array().notNull().default([]),
+  registrar: text(),
+  raw: text(),
+  rawCachedAt: ts(),
+  checkedAt: ts(),
+  error: text(),
+});
+
+export const sslInfo = pgTable("ssl_info", {
+  siteId: sitePk(),
+  workspaceId: workspaceId(),
+  validTo: ts(),
+  issuer: text(),
+  isValid: boolean(),
+  error: text(),
+  checkedAt: ts(),
+});
+
+export const renewals = pgTable(
+  "renewals",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    kind: text({ enum: ["hosting", "theme_license", "email", "other"] }).notNull(),
+    name: text().notNull(),
+    renewsAt: ts().notNull(),
+    cost: numeric({ precision: 12, scale: 2 }),
+    currency: text(),
+    ownerId: uuid().references(() => users.id),
+    siteId: uuid().references(() => sites.id),
+    notes: text().notNull().default(""),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.workspaceId, t.renewsAt)],
+);
+
+export const baselines = pgTable(
+  "baselines",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: siteId(),
+    kind: text({ enum: ["sitemap", "woo", "dns"] }).notNull(),
+    data: jsonb().$type<Json>().notNull(),
+    setAt: createdAt(),
+    /** Null when the system took the first snapshot. */
+    setBy: uuid().references(() => users.id),
+  },
+  (t) => [unique().on(t.siteId, t.kind)],
+);

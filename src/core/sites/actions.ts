@@ -1,0 +1,85 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { errorMessage, formFields, formJson, mutate, type FormState } from "@/core/actions";
+import { requireUser } from "@/core/auth/session";
+import type { Discovery } from "./discovery";
+import { importSites, previewImport, type ImportRow } from "./import";
+import { createSite, discoverForNewSite, rediscoverSite, setSiteArchived, setSiteStatus, updateSite, type SiteInput } from "./service";
+
+const text = z.string().max(2000);
+/** It came back through the browser, so check its shape before storing it. */
+const discoverySchema: z.ZodType<Discovery | null> = z
+  .object({
+    at: z.iso.datetime(), reachable: z.boolean(), httpStatus: z.number().int().nullable(), url: text, finalHost: text.nullable(),
+    title: text.nullable(), platform: z.enum(["wordpress", "other"]).nullable(), hasWoocommerce: z.boolean(),
+    sitemapUrl: text.nullable(), domainExpiresAt: z.iso.datetime().nullable(), sslValidTo: z.iso.datetime().nullable(),
+    warnings: z.array(text).max(20),
+  })
+  .nullable();
+
+const readSite = (fd: FormData) =>
+  ({
+    ...formFields(fd),
+    platform: fd.get("platform") || null,
+    hasWoocommerce: fd.get("hasWoocommerce") === "on",
+    links: formJson(fd, "links") ?? [],
+    access: formJson(fd, "access") ?? [],
+  }) as unknown as SiteInput; // Validated by `siteInput`.
+
+export async function discoverAction(domain: string): Promise<{ error: string } | { domain: string; discovery: Discovery }> {
+  try {
+    return await discoverForNewSite(await requireUser(), String(domain));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+export async function createSiteAction(_: FormState, fd: FormData) {
+  return mutate(async () => {
+    const discovery = discoverySchema.parse(formJson(fd, "discovery"));
+    const site = await createSite(await requireUser(), readSite(fd), { discovery });
+    redirect(`/sites/${site.id}`);
+  });
+}
+
+export async function updateSiteAction(siteId: string, _: FormState, fd: FormData) {
+  return mutate(async () => {
+    await updateSite(await requireUser(), siteId, readSite(fd));
+    redirect(`/sites/${siteId}`);
+  });
+}
+
+export async function setSiteStatusAction(siteId: string, status: "active" | "paused") {
+  return mutate(async () => setSiteStatus(await requireUser(), siteId, status === "active" ? "active" : "paused"));
+}
+
+export async function setSiteArchivedAction(siteId: string, archived: boolean) {
+  return mutate(async () => setSiteArchived(await requireUser(), siteId, archived === true));
+}
+
+export async function rediscoverAction(siteId: string) {
+  return mutate(async () => {
+    await rediscoverSite(await requireUser(), siteId);
+    return "Done. Nothing was changed: apply the findings from Edit.";
+  });
+}
+
+export type PreviewRow = Pick<ImportRow, "line" | "status" | "message" | "domain" | "name" | "client">;
+
+export async function previewImportAction(file: string): Promise<{ error: string } | { rows: PreviewRow[] }> {
+  try {
+    const rows = await previewImport(await requireUser(), String(file));
+    return { rows: rows.map(({ line, status, message, domain, name, client }) => ({ line, status, message, domain, name, client })) };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+export async function importAction(file: string) {
+  return mutate(async () => {
+    const n = await importSites(await requireUser(), String(file));
+    return `Imported ${n} site${n === 1 ? "" : "s"}.`;
+  });
+}

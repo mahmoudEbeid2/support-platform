@@ -1,0 +1,92 @@
+import { hostname } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
+import { db, pool } from "@/core/db/client";
+import { createBoss, queueOptions, singletonKey, type JobPayload } from "@/core/jobs/boss";
+import { closeInterruptedRuns, runJob } from "@/core/jobs/runner";
+import { workerHeartbeats } from "@/core/jobs/schema";
+import { dispatchNotifications } from "@/core/notifications/service";
+import { coreWorker } from "@/core/worker";
+import { workspaces } from "@/core/workspaces/schema";
+import { monitoringWorker } from "@/modules/monitoring/worker";
+import { jobDefs } from "@/registry";
+
+const startedAt = new Date();
+const stopping = new AbortController();
+const handlers = Object.assign({}, coreWorker(startedAt).handlers, monitoringWorker.handlers);
+const boss = createBoss("worker");
+
+/** Repeats until shutdown. One failure never ends the loop. */
+async function loop(name: string, seconds: number, fn: () => Promise<unknown>) {
+  while (!stopping.signal.aborted) {
+    await fn().catch((err: Error) => console.error(`[${name}]`, err.message));
+    await sleep(seconds * 1000, undefined, { signal: stopping.signal }).catch(() => undefined);
+  }
+}
+
+async function heartbeat() {
+  const now = new Date();
+  await db
+    .insert(workerHeartbeats)
+    .values({ workerId: "main", lastSeenAt: now, startedAt })
+    .onConflictDoUpdate({ target: workerHeartbeats.workerId, set: { lastSeenAt: now, startedAt } });
+  // After the DB write on purpose: a dead database must trigger the external alert too.
+  const url = process.env.HEALTHCHECK_PING_URL;
+  if (url) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (!res?.ok) console.error("[heartbeat] external ping failed");
+  }
+}
+
+/** Schedules every job for every workspace, including ones created later. */
+async function syncSchedules() {
+  const all = await db.select({ id: workspaces.id, timezone: workspaces.timezone }).from(workspaces);
+  for (const { id: workspaceId, timezone } of all) {
+    for (const def of jobDefs.values()) {
+      const data: JobPayload = { workspaceId, triggeredBy: "schedule" };
+      await boss.schedule(def.key, def.cron, data, { key: workspaceId, tz: timezone, singletonKey: singletonKey(data) });
+    }
+  }
+}
+
+async function main() {
+  await boss.start();
+  const interrupted = await closeInterruptedRuns();
+  if (interrupted) console.log(`[worker] closed ${interrupted} interrupted run(s)`);
+  for (const def of jobDefs.values()) {
+    const handler = handlers[def.key];
+    if (!handler) throw new Error(`No handler for job ${def.key}`);
+    const { policy, ...options } = queueOptions(def);
+    await boss.createQueue(def.key, { policy, ...options });
+    await boss.updateQueue(def.key, options);
+    await boss.work<JobPayload>(def.key, { pollingIntervalSeconds: 2 }, async ([job]) => {
+      if (job) await runJob(def.key, handler, job.data, AbortSignal.any([job.signal, stopping.signal]));
+    });
+  }
+  // Drop schedules of jobs that no longer exist in code.
+  for (const s of await boss.getSchedules()) {
+    if (!jobDefs.has(s.name)) await boss.unschedule(s.name, s.key);
+  }
+  console.log(`[worker] started on ${hostname()} with ${jobDefs.size} job(s)`);
+  await Promise.all([
+    loop("heartbeat", 60, heartbeat),
+    loop("schedules", 300, syncSchedules),
+    loop("notifications", 5, () => dispatchNotifications()),
+  ]);
+}
+
+async function shutdown(signal: string) {
+  if (stopping.signal.aborted) return;
+  console.log(`[worker] ${signal}, stopping`);
+  stopping.abort();
+  await boss.stop({ graceful: true, timeout: 8_000 }).catch(() => undefined);
+  await pool.end().catch(() => undefined);
+  process.exit(0);
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
+main().catch((err) => {
+  // Docker restarts the container.
+  console.error("[worker] fatal:", err);
+  process.exit(1);
+});

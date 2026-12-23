@@ -1,0 +1,95 @@
+import { z } from "zod";
+import type { ModuleManifest } from "@/core/modules/types";
+
+export const coreSettingsSchema = z.object({
+  /** Empty means: send to every active Owner. */
+  alertEmails: z.array(z.email()).default([]),
+  telegramChatId: z
+    .string()
+    .trim()
+    .regex(/^(-?\d+|@\w+)?$/, "Use a numeric chat ID or @channel")
+    .default(""),
+});
+export type CoreSettings = z.infer<typeof coreSettingsSchema>;
+
+export const coreManifest: ModuleManifest<CoreSettings> = {
+  key: "core",
+  name: "Core",
+  permissions: [
+    { key: "core.users.manage", label: "Manage users and invitations", siteScoped: false },
+    { key: "core.roles.manage", label: "Manage roles and permissions", siteScoped: false },
+    { key: "core.clients.read", label: "View clients", siteScoped: true },
+    { key: "core.clients.manage", label: "Add and edit clients", siteScoped: false },
+    { key: "core.sites.read", label: "View sites", siteScoped: true },
+    { key: "core.sites.write", label: "Add and edit sites", siteScoped: true },
+    { key: "core.sites.delete", label: "Archive and restore sites", siteScoped: true },
+    { key: "core.sites.internal", label: "View internal notes, links and team", siteScoped: true },
+    { key: "core.activity.read", label: "View activity log", siteScoped: false },
+    { key: "core.settings.manage", label: "Manage settings", siteScoped: false },
+    { key: "core.jobs.read", label: "View jobs", siteScoped: false },
+    { key: "core.jobs.run", label: "Run jobs now", siteScoped: true },
+    { key: "core.jobs.manage", label: "Pause and resume jobs", siteScoped: false },
+  ],
+  defaultGrants: {
+    admin: [
+      "core.users.manage", "core.roles.manage", "core.clients.read", "core.clients.manage",
+      "core.sites.read", "core.sites.write", "core.sites.delete", "core.sites.internal",
+      "core.activity.read", "core.settings.manage", "core.jobs.read", "core.jobs.run", "core.jobs.manage",
+    ],
+    developer: [
+      "core.clients.read", "core.sites.read", "core.sites.write", "core.sites.internal",
+      "core.jobs.read", "core.jobs.run",
+    ],
+    designer: ["core.clients.read", "core.sites.read", "core.sites.internal"],
+    client: ["core.sites.read"],
+  },
+  nav: [
+    { label: "Sites", href: "/sites", icon: "globe", permission: "core.sites.read", order: 10 },
+    { label: "Clients", href: "/clients", icon: "building", permission: "core.clients.read", order: 20 },
+    { label: "Users", href: "/admin/users", icon: "users", permission: "core.users.manage", order: 10, section: "admin" },
+    { label: "Roles", href: "/admin/roles", icon: "shield", permission: "core.roles.manage", order: 20, section: "admin" },
+    { label: "Jobs", href: "/admin/jobs", icon: "clock", permission: "core.jobs.read", order: 30, section: "admin" },
+    { label: "Activity log", href: "/admin/activity", icon: "list", permission: "core.activity.read", order: 40, section: "admin" },
+    { label: "Settings", href: "/admin/settings", icon: "settings", permission: "core.settings.manage", order: 50, section: "admin" },
+  ],
+  siteTabs: [],
+  events: {
+    "job.stale": {
+      severity: "critical",
+      readPermission: "core.jobs.read",
+      render: (e, { link, date }) => ({
+        title: `🔴 Job "${e.payload.label}" is not running`,
+        lines: [
+          e.payload.lastSuccessAt
+            ? `Last successful run: ${date(new Date(String(e.payload.lastSuccessAt)))}`
+            : "It has never finished successfully.",
+          `Expected at least every ${e.payload.staleAfterMinutes} minutes.`,
+        ],
+        actions: [{ label: "Open jobs", href: link("/admin/jobs") }],
+      }),
+    },
+    "job.recovered": {
+      severity: "info",
+      readPermission: "core.jobs.read",
+      render: (e, { link }) => ({
+        title: `🟢 Job "${e.payload.label}" is running again`,
+        lines: [],
+        actions: [{ label: "Open jobs", href: link("/admin/jobs") }],
+      }),
+    },
+    "alert.test": {
+      severity: "info",
+      readPermission: "core.settings.manage",
+      render: (e, { link, date }) => ({
+        title: "✅ Test alert",
+        lines: [`Sent by ${e.payload.by}`, `At: ${date(e.createdAt)}`],
+        actions: [{ label: "Open settings", href: link("/admin/settings") }],
+      }),
+    },
+  },
+  jobs: [
+    { key: "core.watchdog", label: "Watchdog", cron: "*/5 * * * *", timeoutSeconds: 60, retries: 0 },
+    { key: "core.cleanup", label: "Cleanup", cron: "30 3 * * *", timeoutSeconds: 300, retries: 2 },
+  ],
+  settings: { schema: coreSettingsSchema, defaults: { alertEmails: [], telegramChatId: "" } },
+};

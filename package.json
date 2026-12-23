@@ -1,0 +1,58 @@
+{
+  "name": "support-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && npm run build:node",
+    "build:node": "node scripts/build-node.mjs",
+    "start": "next start",
+    "worker": "node dist/worker.mjs",
+    "worker:dev": "tsx watch --env-file=.env worker/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/migrate.mjs",
+    "owner:create": "node dist/create-owner.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "fast-xml-parser": "^5.12.1",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
+    "next-auth": "^5.0.0-beta.32",
+    "p-limit": "^7.3.3",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.43.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "resend": "^6.50.0",
+    "tailwind-merge": "^3.7.3",
+    "tldts": "^7.6.9",
+    "undici": "^8.14.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,101 @@
+import type { ZodType } from "zod";
+import type { JobError } from "@/core/jobs/schema";
+
+export type Severity = "info" | "warning" | "critical";
+export type SystemRoleKey = "owner" | "admin" | "developer" | "designer" | "client";
+export type Permission = `${string}.${string}`;
+
+export interface PermissionDef {
+  key: Permission;
+  label: string;
+  /**
+   * True when the permission can be limited to some sites. Roles with the
+   * `assigned` site scope can only hold site-scoped permissions.
+   */
+  siteScoped: boolean;
+}
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: string;
+  permission: Permission;
+  order: number;
+  section?: "main" | "admin";
+}
+
+export interface SiteTab {
+  key: string;
+  label: string;
+  permission: Permission;
+  order: number;
+}
+
+export interface EventRecord {
+  id: string;
+  type: string;
+  severity: Severity;
+  payload: Record<string, unknown>;
+  createdAt: Date;
+  site: { id: string; name: string; domain: string } | null;
+}
+
+export interface RenderedEvent {
+  title: string;
+  lines: string[];
+  actions: { label: string; href: string }[];
+}
+
+export interface EventTypeDef {
+  severity: Severity;
+  readPermission: Permission;
+  ackPermission?: Permission;
+  /** False keeps the event in the system without sending email/Telegram. */
+  notify?: boolean;
+  /** `link` turns an app path into an absolute URL, `date` formats in the workspace timezone. */
+  render(event: EventRecord, ctx: { link(path: string): string; date(d: Date): string }): RenderedEvent;
+}
+
+export interface JobDef {
+  key: string;
+  label: string;
+  cron: string;
+  /** Allows "Run now" for a single site. */
+  perSite?: boolean;
+  /** Alert the admins when there was no successful run for this long. */
+  staleAfterMinutes?: number;
+  timeoutSeconds: number;
+  retries: number;
+}
+
+/** Plain data and pure functions only: imported by both `web` and `worker`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export interface ModuleManifest<S = any> {
+  key: string;
+  name: string;
+  permissions: PermissionDef[];
+  defaultGrants: Partial<Record<Exclude<SystemRoleKey, "owner">, Permission[]>>;
+  nav: NavItem[];
+  siteTabs: SiteTab[];
+  events: Record<string, EventTypeDef>;
+  jobs: JobDef[];
+  settings?: { schema: ZodType<S>; defaults: S };
+}
+
+export interface JobContext {
+  workspaceId: string;
+  siteId?: string;
+  /** Aborted on timeout or worker shutdown. */
+  signal: AbortSignal;
+}
+
+export interface JobResult {
+  processed: number;
+  errors: JobError[];
+}
+
+/** Job handlers: imported by the worker only. */
+export interface ModuleWorker {
+  key: string;
+  handlers: Record<string, (ctx: JobContext) => Promise<JobResult>>;
+}

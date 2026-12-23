@@ -1,0 +1,18 @@
+import { coreManifest } from "@/core/manifest";
+import type { EventTypeDef, JobDef, ModuleManifest, PermissionDef } from "@/core/modules/types";
+import { monitoringManifest } from "@/modules/monitoring/manifest";
+
+/** The only place that knows which modules exist. Core is always first and always on. */
+export const modules: ModuleManifest[] = [coreManifest, monitoringManifest];
+
+export const getModule = (key: string) => modules.find((m) => m.key === key);
+
+export const permissionDefs = new Map<string, PermissionDef & { module: string }>(
+  modules.flatMap((m) => m.permissions.map((p) => [p.key, { ...p, module: m.key }] as const)),
+);
+
+export const jobDefs = new Map<string, JobDef & { module: string }>(
+  modules.flatMap((m) => m.jobs.map((j) => [j.key, { ...j, module: m.key }] as const)),
+);
+
+export const eventDef = (module: string, type: string): EventTypeDef | undefined => getModule(module)?.events[type];

@@ -1,0 +1,75 @@
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { id, timestamps, ts } from "@/core/db/columns";
+import { clients } from "@/core/clients/schema";
+import { users } from "@/core/users/schema";
+import { workspaceId } from "@/core/workspaces/schema";
+import { LINK_TYPES, RESPONSIBILITIES } from "./constants";
+import type { Discovery } from "./discovery";
+
+export const sites = pgTable(
+  "sites",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    clientId: uuid().references(() => clients.id),
+    name: text().notNull(),
+    /** Hostname without `www.`, e.g. `shop.example.com.tr`. */
+    domain: text().notNull(),
+    /** What gets renewed at the registrar, e.g. `example.com.tr`. */
+    registrableDomain: text().notNull(),
+    url: text().notNull(),
+    finalHost: text(),
+    sitemapUrl: text(),
+    platform: text({ enum: ["wordpress", "other"] }),
+    hasWoocommerce: boolean().notNull().default(false),
+    notes: text().notNull().default(""),
+    externalId: text(),
+    status: text({ enum: ["active", "paused"] }).notNull().default("active"),
+    archivedAt: ts(),
+    /** Last auto-discovery result, as found (before manual overrides). */
+    discovery: jsonb().$type<Discovery>(),
+    /** Fields from v1 that have no place here. */
+    legacy: jsonb().$type<Record<string, unknown>>(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("sites_active_domain_uq").on(t.workspaceId, t.domain).where(sql`archived_at is null`),
+    index().on(t.clientId),
+  ],
+);
+
+export const siteLinks = pgTable(
+  "site_links",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id),
+    type: text({ enum: LINK_TYPES }).notNull(),
+    label: text().notNull().default(""),
+    url: text().notNull(),
+    color: text(),
+    position: integer().notNull().default(0),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.siteId)],
+);
+
+export const siteAccess = pgTable(
+  "site_access",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    responsibility: text({ enum: RESPONSIBILITIES }),
+    ...timestamps(),
+  },
+  (t) => [unique().on(t.siteId, t.userId), index().on(t.userId)],
+);
