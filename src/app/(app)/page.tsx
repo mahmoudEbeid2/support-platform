@@ -3,7 +3,7 @@ import { requireUser } from "@/core/auth/session";
 import { navFor } from "@/core/permissions/nav";
 import { Empty } from "@/ui/kit";
 
-// The monitoring dashboard takes this place in phase 2.
+// Opens the first page of the menu: the monitoring dashboard for most roles.
 export default async function HomePage() {
   const nav = navFor(await requireUser());
   const first = [...nav.main, ...nav.admin][0];

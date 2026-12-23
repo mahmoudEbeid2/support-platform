@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
 import type { EventRecord, RenderedEvent } from "@/core/modules/types";
 import { appUrl } from "@/core/notifications/send";
@@ -39,6 +39,29 @@ export async function emitEvent(ex: Executor, e: NewEvent): Promise<boolean> {
     }
     return true;
   });
+}
+
+/**
+ * Closes events whose problem is over, so nobody has to acknowledge them.
+ * `ackedAt` without `ackedBy` means the system did it.
+ */
+export async function closeEvents(
+  ex: Executor,
+  e: { workspaceId: string; module: string; types: string[]; siteId?: string; payload?: Record<string, unknown> },
+) {
+  await ex
+    .update(events)
+    .set({ ackedAt: new Date() })
+    .where(
+      and(
+        eq(events.workspaceId, e.workspaceId),
+        eq(events.module, e.module),
+        inArray(events.type, e.types),
+        isNull(events.ackedAt),
+        e.siteId ? eq(events.siteId, e.siteId) : undefined,
+        e.payload ? sql`${events.payload} @> ${JSON.stringify(e.payload)}::jsonb` : undefined,
+      ),
+    );
 }
 
 async function alertRecipients(ex: Executor, workspaceId: string) {
