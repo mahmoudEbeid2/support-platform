@@ -1,0 +1,80 @@
+import { z } from "zod";
+import { httpUrl } from "@/core/validation";
+import type { CheckKey } from "./checks/meta";
+
+const timeoutSeconds = z.coerce.number().int().min(3).max(30);
+const slowSeconds = z.coerce.number().min(0.5).max(30);
+const pageSizeDropPercent = z.coerce.number().int().min(10).max(99);
+
+/** Workspace defaults. The limits keep a full run inside the job timeout. */
+export const monitoringSettingsSchema = z.object({
+  timeoutSeconds,
+  slowSeconds,
+  pageSizeDropPercent,
+  retries: z.coerce.number().int().min(0).max(2),
+  concurrency: z.coerce.number().int().min(5).max(30),
+  controlUrls: z.array(httpUrl).min(1, "Enter at least one URL").max(5),
+});
+export type MonitoringSettings = z.infer<typeof monitoringSettingsSchema>;
+
+export const monitoringDefaults: MonitoringSettings = {
+  timeoutSeconds: 15,
+  slowSeconds: 5,
+  pageSizeDropPercent: 70,
+  retries: 2,
+  concurrency: 10,
+  controlUrls: ["https://www.cloudflare.com", "https://www.google.com", "https://www.wikipedia.org"],
+};
+
+const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" || v === null ? undefined : v), schema.optional());
+
+/** `site_check_settings.config` for each check. */
+export const siteConfigSchemas = {
+  dns: z.object({}),
+  http: z.object({ timeoutSeconds: optional(timeoutSeconds) }),
+  wp_error: z.object({}),
+  redirect: z.object({ allowedHosts: z.array(z.string().max(253)).max(20).default([]) }),
+  must_contain: z.object({ text: z.string().trim().max(500).default("") }),
+  slow: z.object({ slowSeconds: optional(slowSeconds) }),
+  page_size: z.object({ pageSizeDropPercent: optional(pageSizeDropPercent) }),
+} satisfies Record<CheckKey, z.ZodType>;
+
+export type SiteConfigs = { [K in CheckKey]: z.output<(typeof siteConfigSchemas)[K]> };
+
+/** What the checks of one site run with: workspace defaults, then the site's overrides. */
+export interface CheckConfig {
+  timeoutSeconds: number;
+  slowSeconds: number;
+  pageSizeDropPercent: number;
+  /** Hosts without `www.`. */
+  allowedHosts: string[];
+  text: string;
+}
+
+export interface StoredCheckSettings {
+  check: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+}
+
+export function siteConfig<K extends CheckKey>(rows: StoredCheckSettings[], check: K): SiteConfigs[K] {
+  const parsed = siteConfigSchemas[check].safeParse(rows.find((r) => r.check === check)?.config ?? {});
+  // A value that is no longer valid falls back to the defaults instead of stopping the checks.
+  return (parsed.success ? parsed.data : siteConfigSchemas[check].parse({})) as SiteConfigs[K];
+}
+
+export function mergeConfig(settings: MonitoringSettings, rows: StoredCheckSettings[]): CheckConfig {
+  return {
+    timeoutSeconds: siteConfig(rows, "http").timeoutSeconds ?? settings.timeoutSeconds,
+    slowSeconds: siteConfig(rows, "slow").slowSeconds ?? settings.slowSeconds,
+    pageSizeDropPercent: siteConfig(rows, "page_size").pageSizeDropPercent ?? settings.pageSizeDropPercent,
+    allowedHosts: siteConfig(rows, "redirect").allowedHosts,
+    text: siteConfig(rows, "must_contain").text,
+  };
+}
+
+/** Enabled for this site, and with everything it needs to run. */
+export function isActive(check: CheckKey, rows: StoredCheckSettings[], config: CheckConfig) {
+  if (rows.find((r) => r.check === check)?.enabled === false) return false;
+  return check !== "must_contain" || config.text !== "";
+}
