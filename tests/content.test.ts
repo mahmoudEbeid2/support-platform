@@ -10,7 +10,7 @@ import { sites } from "@/core/sites/schema";
 import { SETTING_KEYS } from "@/modules/monitoring/checks/meta";
 import { getSiteContent } from "@/modules/monitoring/content";
 import { headerHides, metaHides, robotsBlocksAll } from "@/modules/monitoring/hourly/noindex";
-import { pageKey, readSitemap, type SitemapData } from "@/modules/monitoring/hourly/sitemap";
+import { nextSample, pageKey, readSitemap, type SitemapData } from "@/modules/monitoring/hourly/sitemap";
 import { findDrops } from "@/modules/monitoring/hourly/woo";
 import { baselines, incidents } from "@/modules/monitoring/schema";
 import { acceptChange, listMonitoring, saveSiteChecks, type SiteChecksInput } from "@/modules/monitoring/service";
@@ -81,8 +81,11 @@ describe("disappeared pages", () => {
   let site: Awaited<ReturnType<typeof addSite>>;
   let origin: string;
   const names = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `p${i + from}`);
-  /** These are in the sitemap. The others answer 404, unless set. */
+  const works = () => 200;
+  /** These are in the sitemap and work. The others answer 404. A page that a test set itself stays as it is. */
   const publish = (list: string[]) => {
+    for (const [path, reply] of Object.entries(w.pages)) if (reply === works) delete w.pages[path];
+    for (const p of list) w.pages[`/${p}`] ??= works;
     w.pages["/wp-sitemap.xml"] = urlset(list.map((p) => `${origin}/${p}`));
   };
   beforeEach(async () => {
@@ -128,8 +131,12 @@ describe("disappeared pages", () => {
     expect(all).toHaveLength(2);
     expect(all[1]!.lines.slice(0, 2)).toEqual(["Check: Pages — 2 pages disappeared from the sitemap and are not found", `${origin}/p18 (HTTP 410)`]);
 
-    // Both are back: one in the sitemap, one only as a page.
+    // In the sitemap again, but the page still fails: nothing new.
     publish(names(19));
+    await w.run();
+    expect(await w.alerts()).toHaveLength(2);
+    // Both are back: one in the sitemap, one only as a page.
+    w.pages["/p18"] = 200;
     w.pages["/p19"] = 200;
     await w.run();
     expect(await w.alerts()).toEqual(["check_failing:sitemap_pages", "check_failing:sitemap_pages", "check_recovered:sitemap_pages"]);
@@ -149,7 +156,7 @@ describe("disappeared pages", () => {
     expect(urls).toContain(`${origin}/new`);
     w.requests = [];
     await w.run();
-    expect(w.requests.filter((r) => r.includes("/p1"))).toEqual([]);
+    expect(w.requests.filter((r) => /\/p1[789]$/.test(r))).toEqual([]);
   });
 
   it("gives no verdict on a page that answers 403 or 500, and asks again", async () => {
@@ -169,7 +176,7 @@ describe("disappeared pages", () => {
     w.requests = [];
     publish(names(100));
     await w.run();
-    expect(new Set(w.requests.filter((r) => /\/p\d+$/.test(r)).map((r) => r.split(" ")[1])).size).toBe(50);
+    expect(new Set(w.requests.filter((r) => /\/p[1-3]\d\d$/.test(r)).map((r) => r.split(" ")[1])).size).toBe(50);
     await w.run();
     await w.run();
     const all = await w.events();
@@ -226,6 +233,95 @@ describe("disappeared pages", () => {
     expect(await w.alerts()).toHaveLength(1);
     const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id));
     expect(log.find((l) => l.action === "monitoring.accept_change")).toMatchObject({ data: { kind: "sitemap" } });
+  });
+
+  const lines = async () => (await w.events()).map((e) => e.payload.lines);
+
+  it("finds a listed page that fails, sends one alert, and closes it when it works", async () => {
+    w.pages["/p7"] = 404;
+    await w.run();
+    await w.run();
+    await w.run();
+    expect(await w.alerts()).toEqual(["check_failing:sitemap_pages"]);
+    expect((await w.events())[0]!.payload).toMatchObject({ cause: "1 page in the sitemap is not found", lines: [`${origin}/p7 (HTTP 404)`] });
+    expect((await getSiteContent(w.owner, site.id)).sitemap.seen?.missing).toEqual([{ url: `${origin}/p7`, status: 404, listed: true }]);
+    // It leaves the sitemap too. That was already reported.
+    publish(names(20).filter((p) => p !== "p7"));
+    await w.run();
+    expect(await w.alerts()).toHaveLength(1);
+    w.pages["/p7"] = 200;
+    await w.run();
+    expect(await w.alerts()).toEqual(["check_failing:sitemap_pages", "check_recovered:sitemap_pages"]);
+  });
+
+  it("asks for 20 listed pages a run, in turn, until it had them all", async () => {
+    publish(names(50));
+    const asked: string[][] = [];
+    for (let i = 0; i < 3; i++) {
+      w.requests = [];
+      await w.run();
+      asked.push(w.requests.filter((r) => /\/p\d+$/.test(r)));
+    }
+    expect(asked.map((a) => a.length)).toEqual([20, 20, 20]);
+    expect(new Set(asked.flat()).size).toBe(50);
+    const all = Object.fromEntries(SETTING_KEYS.map((k) => [k, { enabled: true }])) as SiteChecksInput;
+    for (const n of [5, 0]) {
+      await saveSiteChecks(w.owner, site.id, { ...all, sitemap: { enabled: true, config: { sitemapSample: String(n) } } });
+      w.requests = [];
+      await w.run();
+      expect(w.requests.filter((r) => /\/p\d+$/.test(r))).toHaveLength(n);
+    }
+  });
+
+  it("puts many listed pages that fail in one urgent alert, not one an hour", async () => {
+    publish(names(200));
+    await w.run();
+    for (const p of names(200)) w.pages[`/${p}`] = 404;
+    for (let i = 0; i < 4; i++) await w.run();
+    const all = await w.events();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ severity: "critical", payload: { cause: "many pages are not found: 20 of 200 so far, 20 of them still in the sitemap" } });
+    expect((await getSiteContent(w.owner, site.id)).sitemap.seen?.missingCount).toBe(80);
+    for (const p of names(200)) w.pages[`/${p}`] = 200;
+    for (let i = 0; i < 3; i++) await w.run();
+    expect(await w.alerts()).toEqual(["check_critical:sitemap_pages", "check_recovered:sitemap_pages"]);
+  });
+
+  it("reports listed and disappeared pages together", async () => {
+    w.pages["/p3"] = 410;
+    publish(names(19));
+    await w.run();
+    expect((await w.events())[0]!.payload.cause).toBe("2 pages are not found: 1 disappeared from the sitemap, 1 still in it");
+    expect(await lines()).toEqual([[`${origin}/p19 (HTTP 404)`, `${origin}/p3 (HTTP 410)`]]);
+  });
+
+  it("gives no verdict on listed pages that answer 403 or 500", async () => {
+    w.pages["/p1"] = 403;
+    w.pages["/p2"] = 500;
+    await w.run();
+    expect(await w.alerts()).toEqual([]);
+  });
+
+  it("ignores a listed page after Intentional change, until it works and fails again", async () => {
+    w.pages["/p7"] = 404;
+    await w.run();
+    await acceptChange(w.owner, site.id, "sitemap");
+    await w.run();
+    await w.run();
+    expect(await w.alerts()).toHaveLength(1);
+    expect(await open(site.id)).toEqual([]);
+    w.pages["/p7"] = 200;
+    await w.run();
+    w.pages["/p7"] = 404;
+    await w.run();
+    expect(await lines()).toEqual([[`${origin}/p7 (HTTP 404)`], [`${origin}/p7 (HTTP 404)`]]);
+  });
+
+  it("goes on after the cursor, also when that page is gone", () => {
+    expect(nextSample(["c", "a", "b"], undefined, 2)).toEqual(["a", "b"]);
+    expect(nextSample(["c", "a", "d"], "b", 2)).toEqual(["c", "d"]);
+    expect(nextSample(["a", "b", "c"], "b", 2)).toEqual(["c", "a"]);
+    expect(nextSample(["a", "b"], "z", 5)).toEqual(["a", "b"]);
   });
 
   it("drops its result when someone accepts the change in the meantime", async () => {
@@ -352,11 +448,39 @@ describe("WooCommerce", () => {
     expect(await w.alerts()).toHaveLength(1);
   });
 
+  it("ignores small losses in small categories, but not an empty or missing one", async () => {
+    shop.Hats = 4;
+    await w.run();
+    await acceptChange(w.owner, site.id, "woo");
+    shop.Hats = 2;
+    await w.run();
+    expect(await w.alerts()).toHaveLength(1);
+    shop.Hats = 1;
+    await w.run();
+    expect((await w.events()).at(-1)!.payload.cause).toBe("products disappeared from Hats: 4 → 1 products");
+  });
+
+  it("uses the site's own minimum", async () => {
+    const all = Object.fromEntries(SETTING_KEYS.map((k) => [k, { enabled: true }])) as SiteChecksInput;
+    await saveSiteChecks(w.owner, site.id, { ...all, woo: { enabled: true, config: { wooMinDrop: "6" } } });
+    shop.Hats = 5;
+    await w.run();
+    expect(await w.alerts()).toEqual([]);
+    shop.Hats = 4;
+    await w.run();
+    expect(await w.alerts()).toEqual(["check_critical:woo"]);
+  });
+
   it("compares by category, not by name", () => {
     const c = (id: number, count: number) => ({ id, name: "x", count });
-    expect(findDrops([c(1, 10), c(2, 0)], [c(1, 8)], 20)).toEqual([]);
-    expect(findDrops([c(1, 10)], [c(1, 7)], 20)).toEqual([{ id: 1, name: "x", from: 10, to: 7 }]);
-    expect(findDrops([c(1, 10)], [c(2, 10)], 20)).toEqual([{ id: 1, name: "x", from: 10, to: null }]);
+    const drops = (from: ReturnType<typeof c>[], to: ReturnType<typeof c>[]) => findDrops(from, to, 20, 3).map((d) => [d.id, d.from, d.to]);
+    expect(drops([c(1, 10), c(2, 0)], [c(1, 8)])).toEqual([]);
+    expect(drops([c(1, 10)], [c(1, 7)])).toEqual([[1, 10, 7]]);
+    expect(drops([c(1, 10)], [c(2, 10)])).toEqual([[1, 10, null]]);
+    // Both limits count: 3 of 100 is too small a part, 2 of 3 too few products.
+    expect(drops([c(1, 100), c(2, 3)], [c(1, 97), c(2, 1)])).toEqual([]);
+    // Nothing left always counts.
+    expect(drops([c(1, 1), c(2, 2)], [c(2, 0)])).toEqual([[1, 1, null], [2, 2, 0]]);
   });
 });
 

@@ -21,7 +21,7 @@ export function SiteContent({ siteId, data: { sitemap, woo, noindex }, timezone,
       <section id="sitemap" className="scroll-mt-6">
         <Card
           title="Sitemap"
-          actions={sitemap.changed && canAccept && accept("sitemap", "Were these pages removed on purpose? The pages in the sitemap now become the normal ones.")}
+          actions={sitemap.changed && canAccept && accept("sitemap", "Were these pages removed on purpose? The pages in the sitemap now become the normal ones, and the listed ones that are not found are ignored.")}
         >
           <div className="space-y-4">
             <Details
@@ -36,11 +36,12 @@ export function SiteContent({ siteId, data: { sitemap, woo, noindex }, timezone,
             {!sitemap.seen && !sitemap.broken && <p className="text-muted">{NOT_YET} {!sitemap.url && "No sitemap was found so far. You can enter its URL in the site's settings."}</p>}
             {sitemap.seen && sitemap.seen.missing.length > 0 && (
               <>
-                <Table head={["Disappeared page", "Answer"]}>
+                <Table head={["Page not found", "Answer", "In the sitemap"]}>
                   {sitemap.seen.missing.map((m) => (
                     <tr key={m.url}>
                       <td className="break-all">{m.url}</td>
                       <td className="whitespace-nowrap">{m.status ? `HTTP ${m.status}` : "not checked"}</td>
+                      <td>{m.listed ? "yes" : "no"}</td>
                     </tr>
                   ))}
                 </Table>

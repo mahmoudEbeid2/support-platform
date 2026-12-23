@@ -109,11 +109,15 @@ export interface Missing {
   url: string;
   /** Null when there were too many to ask for each one. */
   status: number | null;
+  /** Still in the sitemap. */
+  listed?: boolean;
 }
 /** The baseline. The snapshot has the same, plus the pages that are missing now. */
 export interface SitemapData {
   domain: string;
   urls: string[];
+  /** Listed pages that are not found, and that someone accepted. */
+  accepted?: string[];
 }
 export interface SitemapSnapshot extends SitemapData {
   missing: Missing[];
@@ -122,6 +126,23 @@ export interface SitemapSummary {
   count: number;
   missingCount: number;
   missing: Missing[];
+  many?: boolean;
+  /** The last listed page we asked for. The next run goes on after it. */
+  cursor?: string;
+}
+
+/** "Intentional change": the current pages, without alerts for the listed ones that are known to fail. */
+export function acceptSitemap(old: object | undefined, seen: object): SitemapData {
+  const { domain, urls, missing } = seen as SitemapSnapshot;
+  const accepted = [...((old as SitemapData | undefined)?.accepted ?? []), ...missing.filter((m) => m.listed).map((m) => m.url)];
+  return { domain, urls, ...(accepted.length && { accepted: [...new Set(accepted)] }) };
+}
+
+/** The next `size` pages after the cursor. Sorted, so new pages don't disturb the turn. */
+export function nextSample(keys: string[], cursor: string | undefined, size: number) {
+  const sorted = [...keys].sort();
+  const start = cursor === undefined ? 0 : sorted.findIndex((k) => k > cursor);
+  return [...sorted.slice(Math.max(start, 0)), ...sorted.slice(0, Math.max(start, 0))].slice(0, size);
 }
 
 const shuffle = <T>(list: T[]) => {
@@ -141,7 +162,7 @@ async function compare(site: { id: string; domain: string }, pages: Map<string, 
   const base = stored?.data.domain === site.domain ? stored : null;
   const last = await readSnapshot<SitemapSnapshot, SitemapSummary>(db, site.id, "sitemap");
   const normal = new Map((base?.data.urls ?? []).map((u) => [pageKey(u), u]));
-  const known = (base && last?.data.missing ? last.data.missing : []).filter((m) => !pages.has(pageKey(m.url)));
+  const known = base && last?.data.missing ? last.data.missing : [];
   const knownKeys = new Set(known.map((m) => pageKey(m.url)));
   const left = [...normal].filter(([key]) => !pages.has(key) && !knownKeys.has(key)).map(([, url]) => url);
 
@@ -160,18 +181,63 @@ async function compare(site: { id: string; domain: string }, pages: Map<string, 
     fresh = [...gone, ...left.filter((url) => !asked.has(url)).map((url) => ({ url, status: null }))];
   }
 
-  // Use the rest of the budget to see if known ones came back, those we know least about first.
-  const again = [...known].sort((a, b) => Number(a.status !== null) - Number(b.status !== null)).slice(0, MAX_CHECKED - checked.length);
+  // Use the rest of the budget to see if known ones came back: first those that are in the sitemap again, then those we know least about.
+  const isListed = (m: Missing) => pages.has(pageKey(m.url));
+  const returned = (m: Missing) => isListed(m) && !m.listed;
+  const again = [...known]
+    .sort((a, b) => Number(returned(b)) - Number(returned(a)) || Number(a.status !== null) - Number(b.status !== null))
+    .slice(0, MAX_CHECKED - checked.length);
   const second = new Map((await ask(again.map((m) => m.url))).map((c) => [c.url, c.status]));
-  const back = again.filter((m) => second.get(m.url) === 200).map((m) => m.url);
-  const kept = known.filter((m) => !back.includes(m.url)).map((m) => ({ url: m.url, status: second.get(m.url) ?? m.status }));
+  // Being in the sitemap again is good news, unless the page itself says no.
+  const isBack = (m: Missing) => second.get(m.url) === 200 || (returned(m) && !second.get(m.url));
+  const back = known.filter(isBack).map((m) => m.url);
+  const kept = known.filter((m) => !isBack(m)).map((m) => ({ url: m.url, status: second.get(m.url) ?? m.status, listed: isListed(m) }));
+
+  // Some of the pages that are still listed, in turn. They can fail without leaving the sitemap.
+  const sample = nextSample([...pages.keys()].filter((key) => !knownKeys.has(key)), last?.summary.cursor, ctx.config.sitemapSample);
+  const answers = await ask(sample.map((key) => pages.get(key)!));
+  const works = new Set(answers.filter((c) => c.status === 200).map((c) => pageKey(c.url)));
+  const accepted = (base?.data.accepted ?? []).filter((url) => pages.has(pageKey(url)) && !works.has(pageKey(url)));
+  const ignored = new Set(accepted.map(pageKey));
+  const failing: Missing[] = answers
+    .filter((c) => c.status !== null && c.status !== 200 && !ignored.has(pageKey(c.url)))
+    .map((c) => ({ ...c, listed: true }));
+
   // Those we just asked for go last, so the next run asks for others.
-  const missing = [...kept.filter((m) => !second.has(m.url)), ...kept.filter((m) => second.has(m.url)), ...fresh];
+  const missing = [...kept.filter((m) => !second.has(m.url)), ...kept.filter((m) => second.has(m.url)), ...fresh, ...failing];
+  const wasMany = known.length > 0 && last?.summary.many === true;
+  // One run sees only a few listed pages. When too many of those fail, it's one big problem, and it stays one until most are back.
+  const many =
+    isMany(missing.length) ||
+    (failing.length >= 5 && (failing.length / answers.length) * 100 > ctx.config.manyPagesPercent) ||
+    (wasMany && missing.filter((m) => m.listed).length >= 5);
 
   // Pages that still work were only taken out of the sitemap. That's a normal change.
   for (const url of [...alive, ...back]) normal.delete(pageKey(url));
   for (const [key, url] of pages) normal.set(key, url);
-  return { stored, base, last, missing, fresh, many: isMany(missing.length), normal: [...normal.values()] };
+  return {
+    stored, base, last, missing, many, accepted,
+    fresh: [...fresh, ...failing],
+    // The next runs of a big problem find more of the same. Nobody needs an alert every hour for that.
+    news: fresh.length > 0 || (failing.length > 0 && !(many && wasMany)),
+    cursor: sample.at(-1) ?? last?.summary.cursor,
+    normal: [...normal.values()],
+  };
+}
+
+function describe(missing: Missing[], many: boolean, total: number) {
+  const n = missing.length;
+  const listed = missing.filter((m) => m.listed).length;
+  const errors = missing.filter((m) => m.status !== null).length;
+  if (many) {
+    return listed
+      ? `many pages are not found: ${n} of ${total} so far, ${listed} of them still in the sitemap`
+      : `many pages disappeared: ${n} of ${total} left the sitemap (${errors} checked, not found)`;
+  }
+  const be = n === 1 ? "is" : "are";
+  if (!listed) return `${plural(n, "page")} disappeared from the sitemap and ${be} not found`;
+  if (listed === n) return `${plural(n, "page")} in the sitemap ${be} not found`;
+  return `${n} pages are not found: ${n - listed} disappeared from the sitemap, ${listed} still in it`;
 }
 
 export const sitemapCheck: HourlyCheck = {
@@ -202,29 +268,26 @@ export const sitemapCheck: HourlyCheck = {
       if (!site.sitemapUrl) await tx.update(sites).set({ sitemapUrl: url }).where(and(eq(sites.id, site.id), isNull(sites.sitemapUrl)));
       await syncProblem(tx, site, "sitemap_broken", null, now);
 
-      const { missing, fresh, many } = r;
-      const errors = missing.filter((m) => m.status !== null).length;
+      const { missing, fresh, many, accepted } = r;
       const list = (fresh.length ? fresh : missing).filter((m) => m.status !== null).slice(0, 20);
       const more = (fresh.length || missing.length) - list.length;
       await syncProblem(tx, site, "sitemap_pages", missing.length ? {
         severity: many ? "critical" : "warning",
-        cause: many
-          ? `many pages disappeared: ${missing.length} of ${r.normal.length} left the sitemap (${errors} checked, not found)`
-          : `${plural(missing.length, "page")} disappeared from the sitemap and ${missing.length === 1 ? "is" : "are"} not found`,
+        cause: describe(missing, many, r.normal.length),
         lines: [...list.map((m) => `${m.url} (HTTP ${m.status})`), ...(more > 0 ? [`…and ${more} more`] : [])],
         accept: "sitemap",
-        news: fresh.length > 0,
+        news: r.news,
       } : null, now);
 
       const domain = site.domain;
       const urls = [...pages.values()];
-      if (!r.base || !sameUrls(r.base.data.urls, r.normal)) {
-        await saveBaseline(tx, site, "sitemap", { domain, urls: r.normal } satisfies SitemapData, now, { restart: !r.base });
+      if (!r.base || !sameUrls(r.base.data.urls, r.normal) || (r.base.data.accepted?.length ?? 0) !== accepted.length) {
+        await saveBaseline(tx, site, "sitemap", { domain, urls: r.normal, ...(accepted.length && { accepted }) } satisfies SitemapData, now, { restart: !r.base });
       }
       const same = r.last?.data.urls && sameUrls(r.last.data.urls, urls) && JSON.stringify(r.last.data.missing) === JSON.stringify(missing);
       await saveSnapshot(tx, site, "sitemap", now, {
         ...(!same && { data: { domain, urls, missing } satisfies SitemapSnapshot }),
-        summary: { count: urls.length, missingCount: missing.length, missing: [...missing].reverse().slice(0, 50) } satisfies SitemapSummary,
+        summary: { count: urls.length, missingCount: missing.length, missing: [...missing].reverse().slice(0, 50), many, cursor: r.cursor } satisfies SitemapSummary,
       });
     };
   },

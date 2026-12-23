@@ -15,6 +15,7 @@ import { CHECK_KEYS, checkLabel, SETTING_KEYS, type SettingKey } from "./checks/
 import type { CheckResult } from "./checks/types";
 import { siteConfig, siteConfigSchemas, type MonitoringSettings, type SiteConfigs } from "./config";
 import { daysLeft, effectiveExpiry } from "./expiry";
+import { acceptSitemap } from "./hourly/sitemap";
 import { syncProblem, type BaselineKind } from "./problems";
 import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteState, snapshots, sslInfo } from "./schema";
 
@@ -216,11 +217,12 @@ export async function acceptChange(user: CurrentUser, siteId: string, kind: Base
     const [old] = await tx.select().from(baselines).where(and(eq(baselines.siteId, siteId), eq(baselines.kind, kind)));
     // DNS keeps what this run couldn't see. The sitemap's snapshot also lists the missing pages, which are settled now.
     const { missing, ...current } = seen.data;
-    const set = { data: kind === "dns" ? { ...old?.data, ...current } : current, setAt: now, setBy: user.id };
+    const data = kind === "dns" ? { ...old?.data, ...current } : kind === "sitemap" ? { ...acceptSitemap(old?.data, seen.data) } : current;
+    const set = { data, setAt: now, setBy: user.id };
     if (missing) {
       await tx
         .update(snapshots)
-        .set({ data: { ...current, missing: [] }, summary: { ...seen.summary, missingCount: 0, missing: [] } })
+        .set({ data: { ...current, missing: [] }, summary: { ...seen.summary, missingCount: 0, missing: [], many: false } })
         .where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind)));
     }
     await tx

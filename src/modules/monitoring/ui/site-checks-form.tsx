@@ -30,14 +30,24 @@ export function SiteChecksForm({ siteId, data: { switches, config, defaults } }:
       </Field>
     ),
     sitemap: (
-      <Field label="Many missing pages (%)">
-        <Input name="manyPagesPercent" type="number" min={1} max={99} defaultValue={config.sitemap.manyPagesPercent} placeholder={`Default: ${defaults.manyPagesPercent}`} />
-      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Many missing pages (%)">
+          <Input name="manyPagesPercent" type="number" min={1} max={99} defaultValue={config.sitemap.manyPagesPercent} placeholder={`Default: ${defaults.manyPagesPercent}`} />
+        </Field>
+        <Field label="Pages per run">
+          <Input name="sitemapSample" type="number" min={0} max={200} defaultValue={config.sitemap.sitemapSample} placeholder={`Default: ${defaults.sitemapSample}`} />
+        </Field>
+      </div>
     ),
     woo: (
-      <Field label="Product drop (%)">
-        <Input name="wooDropPercent" type="number" min={1} max={99} defaultValue={config.woo.wooDropPercent} placeholder={`Default: ${defaults.wooDropPercent}`} />
-      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Product drop (%)">
+          <Input name="wooDropPercent" type="number" min={1} max={99} defaultValue={config.woo.wooDropPercent} placeholder={`Default: ${defaults.wooDropPercent}`} />
+        </Field>
+        <Field label="At least (products)">
+          <Input name="wooMinDrop" type="number" min={1} max={1000} defaultValue={config.woo.wooMinDrop} placeholder={`Default: ${defaults.wooMinDrop}`} />
+        </Field>
+      </div>
     ),
     page_size: (
       <Field label="Drop (%)">

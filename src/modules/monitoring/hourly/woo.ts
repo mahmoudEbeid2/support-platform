@@ -70,11 +70,12 @@ export interface Drop {
   /** Null when the category is gone. */
   to: number | null;
 }
-export function findDrops(normal: Category[], now: Category[], percent: number): Drop[] {
+/** A big enough loss, or a category with nothing left. */
+export function findDrops(normal: Category[], now: Category[], percent: number, minDrop: number): Drop[] {
   return normal.flatMap((c) => {
     const to = now.find((x) => x.id === c.id)?.count ?? null;
     const lost = c.count - (to ?? 0);
-    return c.count > 0 && (to === null || (lost / c.count) * 100 > percent) ? [{ id: c.id, name: c.name, from: c.count, to }] : [];
+    return c.count > 0 && (!to || (lost >= minDrop && (lost / c.count) * 100 > percent)) ? [{ id: c.id, name: c.name, from: c.count, to }] : [];
   });
 }
 
@@ -90,7 +91,7 @@ export const wooCheck: HourlyCheck = {
     const attempt = async () => {
       try {
         const store = await readStore(origin, get, signal);
-        return { store, drops: base ? findDrops(base.data.categories, store.categories, config.wooDropPercent) : [] };
+        return { store, drops: base ? findDrops(base.data.categories, store.categories, config.wooDropPercent, config.wooMinDrop) : [] };
       } catch (err) {
         if (err instanceof StoreApiError) return { reason: err.message };
         throw err;

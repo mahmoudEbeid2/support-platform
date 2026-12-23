@@ -19,6 +19,12 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
         <Field label="Product drop (%)" hint="Alerts when a WooCommerce category loses more than this.">
           <Input name="wooDropPercent" type="number" min={1} max={99} defaultValue={settings.wooDropPercent} required />
         </Field>
+        <Field label="Product drop (at least)" hint="Smaller losses are ignored, unless the category is empty or gone.">
+          <Input name="wooMinDrop" type="number" min={1} max={1000} defaultValue={settings.wooMinDrop} required />
+        </Field>
+        <Field label="Sitemap pages per run" hint="Pages to open every hour, in turn, to see that they still work. 0 turns it off.">
+          <Input name="sitemapSample" type="number" min={0} max={200} defaultValue={settings.sitemapSample} required />
+        </Field>
         <Field label="Many missing pages (%)" hint="More missing pages than this part of the sitemap is one urgent alert.">
           <Input name="manyPagesPercent" type="number" min={1} max={99} defaultValue={settings.manyPagesPercent} required />
         </Field>

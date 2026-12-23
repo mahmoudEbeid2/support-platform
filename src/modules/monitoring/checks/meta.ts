@@ -28,7 +28,7 @@ export const HOURLY = {
   domain: { label: "Domain", hint: "Expiry date, registry status, transfer lock and nameservers." },
   dns_records: { label: "DNS records", hint: "Warns when the A or MX records change." },
   ssl: { label: "SSL certificate", hint: "The certificate is valid, and not about to expire." },
-  sitemap: { label: "Sitemap and pages", hint: "Pages that leave the sitemap and are not found any more." },
+  sitemap: { label: "Sitemap and pages", hint: "Pages that are not found any more, in the sitemap or after they left it." },
   woo: { label: "WooCommerce products", hint: "Categories that lose products or disappear. Only for WooCommerce sites." },
   noindex: { label: "Visible to Google", hint: "No noindex, and robots.txt doesn't close the whole site." },
 } as const satisfies Record<string, { label: string; hint: string }>;

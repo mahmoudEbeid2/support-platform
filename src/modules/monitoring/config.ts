@@ -7,17 +7,22 @@ const slowSeconds = z.coerce.number().min(0.5).max(30);
 const pageSizeDropPercent = z.coerce.number().int().min(10).max(99);
 
 const wooDropPercent = z.coerce.number().int().min(1).max(99);
+const wooMinDrop = z.coerce.number().int().min(1).max(1000);
 const manyPagesPercent = z.coerce.number().int().min(1).max(99);
+const sitemapSample = z.coerce.number().int().min(0).max(200);
 
 /** Workspace defaults. The limits keep a full run inside the job timeout. */
 export const monitoringSettingsSchema = z.object({
   timeoutSeconds,
   slowSeconds,
   pageSizeDropPercent,
-  /** A category that loses more than this is an alert. */
+  /** A category that loses more than this, and at least `wooMinDrop` products, is an alert. */
   wooDropPercent,
+  wooMinDrop,
   /** More missing pages than this part of the sitemap are one urgent alert. */
   manyPagesPercent,
+  /** Pages in the sitemap to ask for in each run, in turn. 0 turns it off. */
+  sitemapSample,
   /** A site that blocks us this long is no longer monitored, so say it once. */
   blockedAlertMinutes: z.coerce.number().int().min(5).max(1440),
   retries: z.coerce.number().int().min(0).max(2),
@@ -37,7 +42,9 @@ export const monitoringDefaults: MonitoringSettings = {
   slowSeconds: 5,
   pageSizeDropPercent: 70,
   wooDropPercent: 20,
+  wooMinDrop: 3,
   manyPagesPercent: 20,
+  sitemapSample: 20,
   blockedAlertMinutes: 60,
   retries: 2,
   concurrency: 10,
@@ -58,8 +65,8 @@ export const siteConfigSchemas = {
   domain: z.object({}),
   dns_records: z.object({}),
   ssl: z.object({}),
-  sitemap: z.object({ manyPagesPercent: optional(manyPagesPercent) }),
-  woo: z.object({ wooDropPercent: optional(wooDropPercent) }),
+  sitemap: z.object({ manyPagesPercent: optional(manyPagesPercent), sitemapSample: optional(sitemapSample) }),
+  woo: z.object({ wooDropPercent: optional(wooDropPercent), wooMinDrop: optional(wooMinDrop) }),
   noindex: z.object({}),
   page_size: z.object({ pageSizeDropPercent: optional(pageSizeDropPercent) }),
 } satisfies Record<SettingKey, z.ZodType>;
@@ -72,7 +79,9 @@ export interface CheckConfig {
   slowSeconds: number;
   pageSizeDropPercent: number;
   wooDropPercent: number;
+  wooMinDrop: number;
   manyPagesPercent: number;
+  sitemapSample: number;
   /** Hosts without `www.`. */
   allowedHosts: string[];
   text: string;
@@ -96,7 +105,9 @@ export function mergeConfig(settings: MonitoringSettings, rows: StoredCheckSetti
     slowSeconds: siteConfig(rows, "slow").slowSeconds ?? settings.slowSeconds,
     pageSizeDropPercent: siteConfig(rows, "page_size").pageSizeDropPercent ?? settings.pageSizeDropPercent,
     wooDropPercent: siteConfig(rows, "woo").wooDropPercent ?? settings.wooDropPercent,
+    wooMinDrop: siteConfig(rows, "woo").wooMinDrop ?? settings.wooMinDrop,
     manyPagesPercent: siteConfig(rows, "sitemap").manyPagesPercent ?? settings.manyPagesPercent,
+    sitemapSample: siteConfig(rows, "sitemap").sitemapSample ?? settings.sitemapSample,
     allowedHosts: siteConfig(rows, "redirect").allowedHosts,
     text: siteConfig(rows, "must_contain").text,
   };

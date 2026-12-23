@@ -17,7 +17,9 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       slowSeconds: fd.get("slowSeconds"),
       pageSizeDropPercent: fd.get("pageSizeDropPercent"),
       wooDropPercent: fd.get("wooDropPercent"),
+      wooMinDrop: fd.get("wooMinDrop"),
       manyPagesPercent: fd.get("manyPagesPercent"),
+      sitemapSample: fd.get("sitemapSample"),
       blockedAlertMinutes: fd.get("blockedAlertMinutes"),
       retries: fd.get("retries"),
       concurrency: fd.get("concurrency"),
@@ -41,8 +43,8 @@ export async function saveSiteChecksAction(siteId: string, _: FormState, fd: For
       domain: { enabled: enabled("domain") },
       dns_records: { enabled: enabled("dns_records") },
       ssl: { enabled: enabled("ssl") },
-      sitemap: { enabled: enabled("sitemap"), config: { manyPagesPercent: fd.get("manyPagesPercent") } },
-      woo: { enabled: enabled("woo"), config: { wooDropPercent: fd.get("wooDropPercent") } },
+      sitemap: { enabled: enabled("sitemap"), config: { manyPagesPercent: fd.get("manyPagesPercent"), sitemapSample: fd.get("sitemapSample") } },
+      woo: { enabled: enabled("woo"), config: { wooDropPercent: fd.get("wooDropPercent"), wooMinDrop: fd.get("wooMinDrop") } },
       noindex: { enabled: enabled("noindex") },
     };
     await saveSiteChecks(await requireUser(), siteId, input);
