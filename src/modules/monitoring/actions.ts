@@ -16,6 +16,8 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       timeoutSeconds: fd.get("timeoutSeconds"),
       slowSeconds: fd.get("slowSeconds"),
       pageSizeDropPercent: fd.get("pageSizeDropPercent"),
+      wooDropPercent: fd.get("wooDropPercent"),
+      manyPagesPercent: fd.get("manyPagesPercent"),
       blockedAlertMinutes: fd.get("blockedAlertMinutes"),
       retries: fd.get("retries"),
       concurrency: fd.get("concurrency"),
@@ -39,6 +41,9 @@ export async function saveSiteChecksAction(siteId: string, _: FormState, fd: For
       domain: { enabled: enabled("domain") },
       dns_records: { enabled: enabled("dns_records") },
       ssl: { enabled: enabled("ssl") },
+      sitemap: { enabled: enabled("sitemap"), config: { manyPagesPercent: fd.get("manyPagesPercent") } },
+      woo: { enabled: enabled("woo"), config: { wooDropPercent: fd.get("wooDropPercent") } },
+      noindex: { enabled: enabled("noindex") },
     };
     await saveSiteChecks(await requireUser(), siteId, input);
     return "Saved. The next run uses it.";

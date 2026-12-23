@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
 import { clients } from "@/core/clients/schema";
@@ -36,6 +37,10 @@ export interface MonitoringFilters {
   status?: SiteStatus;
 }
 
+const sitemapSeen = alias(snapshots, "sitemap_seen");
+const wooSeen = alias(snapshots, "woo_seen");
+const number = (t: typeof sitemapSeen | typeof wooSeen, field: string) => sql<number | null>`(${t.summary}->>${field}::text)::int`;
+
 /** Every site the user may see, the ones with problems first. */
 export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {}) {
   authorize(user, "monitoring.read");
@@ -52,11 +57,15 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
         expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
       },
       sslExpiresAt: sslInfo.validTo,
+      pages: number(sitemapSeen, "count"),
+      products: number(wooSeen, "total"),
     })
     .from(sites)
     .leftJoin(siteState, eq(siteState.siteId, sites.id))
     .leftJoin(domainInfo, and(eq(domainInfo.siteId, sites.id), eq(domainInfo.domain, sites.registrableDomain)))
     .leftJoin(sslInfo, eq(sslInfo.siteId, sites.id))
+    .leftJoin(sitemapSeen, and(eq(sitemapSeen.siteId, sites.id), eq(sitemapSeen.kind, "sitemap")))
+    .leftJoin(wooSeen, and(eq(wooSeen.siteId, sites.id), eq(wooSeen.kind, "woo"), eq(sites.hasWoocommerce, true)))
     .leftJoin(clients, eq(clients.id, sites.clientId))
     .where(and(...where))
     .orderBy(asc(sites.name));
@@ -181,7 +190,9 @@ export async function acceptPageSize(user: CurrentUser, siteId: string) {
 }
 
 /** Incidents that "Intentional change" settles, for each baseline. */
-const ACCEPTS: Partial<Record<BaselineKind, string[]>> = {
+const ACCEPTS: Record<BaselineKind, string[]> = {
+  sitemap: ["sitemap_pages"],
+  woo: ["woo"],
   dns: ["dns_a", "dns_mx", "domain_ns", "domain_lock"],
 };
 
@@ -189,6 +200,7 @@ const ACCEPTS: Partial<Record<BaselineKind, string[]>> = {
 export async function acceptChange(user: CurrentUser, siteId: string, kind: BaselineKind) {
   authorize(user, "monitoring.ack", { siteId });
   const kinds = ACCEPTS[kind];
+  // Comes from the browser.
   if (!kinds) throw new UserError("Unknown change.");
   await db.transaction(async (tx) => {
     const site = await findSite(tx, user, siteId);
@@ -202,7 +214,15 @@ export async function acceptChange(user: CurrentUser, siteId: string, kind: Base
     const [seen] = await tx.select().from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind)));
     if (!open || !seen) throw new UserError("There is no change to accept.");
     const [old] = await tx.select().from(baselines).where(and(eq(baselines.siteId, siteId), eq(baselines.kind, kind)));
-    const set = { data: { ...old?.data, ...seen.data }, setAt: now, setBy: user.id };
+    // DNS keeps what this run couldn't see. The sitemap's snapshot also lists the missing pages, which are settled now.
+    const { missing, ...current } = seen.data;
+    const set = { data: kind === "dns" ? { ...old?.data, ...current } : current, setAt: now, setBy: user.id };
+    if (missing) {
+      await tx
+        .update(snapshots)
+        .set({ data: { ...current, missing: [] }, summary: { ...seen.summary, missingCount: 0, missing: [] } })
+        .where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind)));
+    }
     await tx
       .insert(baselines)
       .values({ workspaceId: user.workspace.id, siteId, kind, ...set })

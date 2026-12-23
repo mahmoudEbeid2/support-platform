@@ -65,7 +65,7 @@ export default async function MonitoringPage({ searchParams }: PageProps<"/monit
         {filtered && <LinkButton href="/monitoring" variant="ghost">Clear</LinkButton>}
       </form>
       {sites.length ? (
-        <Table head={["Site", "Client", "Status", "Problem", "Response", "Domain", "SSL", "Last check"]}>
+        <Table head={["Site", "Client", "Status", "Problem", "Response", "Domain", "SSL", "Pages", "Products", "Last check"]}>
           {sites.map((s) => (
             <tr key={s.id}>
               <td>
@@ -85,6 +85,8 @@ export default async function MonitoringPage({ searchParams }: PageProps<"/monit
               <td className="whitespace-nowrap">{formatDuration(s.lastMs)}</td>
               <td><DaysLeft days={s.domainDays} /></td>
               <td><DaysLeft days={s.sslDays} /></td>
+              <td>{s.pages?.toLocaleString("en") ?? "–"}</td>
+              <td>{s.products?.toLocaleString("en") ?? "–"}</td>
               <td className="whitespace-nowrap">{formatDate(s.lastCheckedAt, user.workspace.timezone)}</td>
             </tr>
           ))}

@@ -29,6 +29,16 @@ export function SiteChecksForm({ siteId, data: { switches, config, defaults } }:
         <Input name="slowSeconds" type="number" min={0.5} max={30} step={0.5} defaultValue={config.slow.slowSeconds} placeholder={`Default: ${defaults.slowSeconds}`} />
       </Field>
     ),
+    sitemap: (
+      <Field label="Many missing pages (%)">
+        <Input name="manyPagesPercent" type="number" min={1} max={99} defaultValue={config.sitemap.manyPagesPercent} placeholder={`Default: ${defaults.manyPagesPercent}`} />
+      </Field>
+    ),
+    woo: (
+      <Field label="Product drop (%)">
+        <Input name="wooDropPercent" type="number" min={1} max={99} defaultValue={config.woo.wooDropPercent} placeholder={`Default: ${defaults.wooDropPercent}`} />
+      </Field>
+    ),
     page_size: (
       <Field label="Drop (%)">
         <Input name="pageSizeDropPercent" type="number" min={10} max={99} defaultValue={config.page_size.pageSizeDropPercent} placeholder={`Default: ${defaults.pageSizeDropPercent}`} />

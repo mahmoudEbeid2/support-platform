@@ -16,6 +16,12 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
         <Field label="Page size drop (%)" hint="Warns when the homepage is this much smaller than usual.">
           <Input name="pageSizeDropPercent" type="number" min={10} max={99} defaultValue={settings.pageSizeDropPercent} required />
         </Field>
+        <Field label="Product drop (%)" hint="Alerts when a WooCommerce category loses more than this.">
+          <Input name="wooDropPercent" type="number" min={1} max={99} defaultValue={settings.wooDropPercent} required />
+        </Field>
+        <Field label="Many missing pages (%)" hint="More missing pages than this part of the sitemap is one urgent alert.">
+          <Input name="manyPagesPercent" type="number" min={1} max={99} defaultValue={settings.manyPagesPercent} required />
+        </Field>
         <Field label="Blocked alert after (minutes)" hint="Warns once when a site refuses our checks for this long. 5 to 1440.">
           <Input name="blockedAlertMinutes" type="number" min={5} max={1440} defaultValue={settings.blockedAlertMinutes} required />
         </Field>

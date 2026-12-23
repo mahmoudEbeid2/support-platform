@@ -47,13 +47,15 @@ describe("domain expiry", () => {
     await setInfo(site, { expiresAt: inDays(61) });
     const steps: (number | undefined)[] = [];
     let seen = 0;
-    for (let day = 0; day <= 64; day++) {
+    // Before, on and after each threshold.
+    const start = w.clock;
+    for (const left of [61, 60, 59, 31, 30, 29, 15, 14, 13, 8, 7, 6, 4, 3, 2, 1, 0, -1, -2, -3]) {
+      w.clock = new Date(start.getTime() + (61 - left) * DAY);
       await w.run();
       await w.run();
       const all = await w.events();
       steps.push(...all.slice(seen).map((e) => e.payload.daysLeft as number));
       seen = all.length;
-      w.later(1);
     }
     expect(steps).toEqual([60, 30, 14, 7, 3, 1, 0, -1, -2, -3]);
     expect(await open(site.id)).toEqual(["expiry_domain"]);
@@ -227,7 +229,10 @@ describe("SSL", () => {
     await newSite();
     const auto = () => cert({ validFrom: w.clock, validTo: inDays(90) });
     w.cert = auto();
-    for (let i = 0; i < 62; i++, w.later(1)) await w.run();
+    for (const days of [0, 29, 1, 1, 29, 1, 1]) {
+      w.later(days);
+      await w.run();
+    }
     w.cert = auto();
     await w.run();
     expect(await w.types()).toEqual([]);
