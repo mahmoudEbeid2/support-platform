@@ -9,5 +9,7 @@ export const dbUrl = (name: string) => {
 };
 
 export const TEMPLATE = new URL(base).pathname.slice(1);
+/** Stays empty until `seed.test.ts` fills it: the seeder looks at the whole database. */
+export const SEED_DB = `${TEMPLATE}_seed`;
 /** Test files run in parallel, each worker on its own database. */
 export const workerDb = (n: number | string) => `${TEMPLATE}_${n}`;

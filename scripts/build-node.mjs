@@ -2,7 +2,7 @@ import { build } from "esbuild";
 
 // One self-contained file per entry point: the Docker image has no dev dependencies.
 await build({
-  entryPoints: { worker: "worker/index.ts", migrate: "scripts/migrate.ts", "create-owner": "scripts/create-owner.ts" },
+  entryPoints: { worker: "worker/index.ts", migrate: "scripts/migrate.ts", "create-owner": "scripts/create-owner.ts", seed: "scripts/seed.ts" },
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,

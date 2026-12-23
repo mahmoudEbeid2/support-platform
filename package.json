@@ -15,6 +15,7 @@
     "worker:dev": "tsx watch --env-file=.env worker/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/migrate.mjs",
+    "db:seed": "node dist/seed.mjs",
     "owner:create": "node dist/create-owner.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

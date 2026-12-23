@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
-import { dbUrl, TEMPLATE, workerDb, WORKERS } from "./db-url";
+import { dbUrl, SEED_DB, TEMPLATE, workerDb, WORKERS } from "./db-url";
 
 // Recreates the test databases on every run. Never point it at real data.
 export default async function setup() {
@@ -18,5 +18,6 @@ export default async function setup() {
   await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
   await client.end();
   for (let n = 1; n <= WORKERS; n++) await recreate(workerDb(n), `template "${TEMPLATE}"`);
+  await recreate(SEED_DB, `template "${TEMPLATE}"`);
   await admin.end();
 }
