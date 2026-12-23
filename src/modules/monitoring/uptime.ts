@@ -190,7 +190,7 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
       continue;
     }
     try {
-      await applyOutcome(t.site, { results: t.results, active: t.active, attempts: t.attempts, failedAt: t.failedAt, now });
+      await applyOutcome(t.site, { results: t.results, active: t.active, attempts: t.attempts, failedAt: t.failedAt, now, blockedAlertMinutes: settings.blockedAlertMinutes });
     } catch (err) {
       errors.push({ siteId: t.site.id, message: `${t.site.domain}: ${(err as Error).message}` });
     }

@@ -1,40 +1,49 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { logUserAction } from "@/core/activity/service";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
+import { users } from "@/core/users/schema";
 import { eventDef, getModule } from "@/registry";
 import { events } from "./schema";
 import { renderEvent } from "./service";
 
-/** Events that need a person: not acknowledged, and their problem isn't over. */
+/** Events whose problem isn't over. Acknowledged ones stay, after those that still need a person. */
 export async function listOpenEvents(user: CurrentUser, module: string, siteId?: string) {
   const types = Object.entries(getModule(module)?.events ?? {})
     .filter(([, def]) => def.ackPermission && can(user, def.readPermission))
     .map(([type]) => type);
   if (!types.length) return [];
   const rows = await db
-    .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain } })
+    .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain }, ackedByName: users.name, ackedByEmail: users.email })
     .from(events)
+    .leftJoin(users, eq(users.id, events.ackedBy))
     .leftJoin(sites, eq(sites.id, events.siteId))
     .where(
       and(
         eq(events.workspaceId, user.workspace.id),
         eq(events.module, module),
         inArray(events.type, types),
-        isNull(events.ackedAt),
+        isNull(events.resolvedAt),
         siteId ? eq(events.siteId, siteId) : undefined,
         // Events without a site are about the system, so limited roles don't see them.
         user.siteScope === "all" ? or(isNull(events.siteId), siteScope(user)) : siteScope(user),
       ),
     )
-    .orderBy(desc(events.createdAt))
+    .orderBy(sql`${events.ackedAt} is not null`, desc(events.createdAt))
     .limit(100);
-  return rows.map(({ event, site }) => {
+  return rows.map(({ event, site, ackedByName, ackedByEmail }) => {
     const { title, lines } = renderEvent(module, { ...event, site }, user.workspace.timezone);
-    return { id: event.id, severity: event.severity, createdAt: event.createdAt, siteId: event.siteId, title, lines, canAck: mayAck(user, module, event) };
+    const allowed = mayAck(user, module, event);
+    return {
+      id: event.id, severity: event.severity, createdAt: event.createdAt, siteId: event.siteId, title, lines,
+      canAck: allowed && !event.ackedAt,
+      ackedAt: event.ackedAt,
+      // Clients don't need to know who on the team did it.
+      ackedBy: allowed ? ackedByName || ackedByEmail : null,
+    };
   });
 }
 
@@ -44,7 +53,7 @@ function mayAck(user: CurrentUser, module: string, event: { type: string; siteId
   return event.siteId ? can(user, permission, { siteId: event.siteId }) : canEverywhere(user, permission);
 }
 
-/** "I have seen it." The check itself goes on, and so do its reminders. */
+/** "I'm on it." The event stays open until its problem is over, but modules stop reminding about it. */
 export async function ackEvent(user: CurrentUser, eventId: string) {
   const [event] = await db
     .select()
@@ -55,7 +64,7 @@ export async function ackEvent(user: CurrentUser, eventId: string) {
     const done = await tx
       .update(events)
       .set({ ackedAt: new Date(), ackedBy: user.id })
-      .where(and(eq(events.id, eventId), isNull(events.ackedAt)))
+      .where(and(eq(events.id, eventId), isNull(events.ackedAt), isNull(events.resolvedAt)))
       .returning({ id: events.id });
     if (done.length) {
       await logUserAction(tx, user, {

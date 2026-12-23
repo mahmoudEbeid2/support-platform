@@ -1,10 +1,12 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
-import { db } from "@/core/db/client";
+import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { db, type Tx } from "@/core/db/client";
+import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { sites } from "@/core/sites/schema";
 import type { Results } from "./checks";
-import { CHECKS, CHECK_KEYS, type CheckKey } from "./checks/meta";
+import { BLOCKED, CHECKS, CHECK_KEYS, type CheckKey } from "./checks/meta";
 import type { Site } from "./checks/types";
+import { monitoringDefaults } from "./config";
 import { checkResults, checkState, incidents, siteState } from "./schema";
 
 const DAY = 86_400_000;
@@ -19,13 +21,40 @@ export interface Outcome {
   /** When the first attempt of this run failed. */
   failedAt?: Date;
   now: Date;
+  blockedAlertMinutes?: number;
+}
+
+type Incident = typeof incidents.$inferSelect;
+
+/** Open incidents someone has acknowledged, by any of the events that reported them. */
+async function acknowledged(tx: Tx, siteId: string, downSince: Date | null) {
+  const acked = await tx
+    .select({ type: events.type, payload: events.payload })
+    .from(events)
+    .where(
+      and(
+        eq(events.siteId, siteId),
+        eq(events.module, "monitoring"),
+        isNotNull(events.ackedBy),
+      ),
+    );
+  const outage = downSince?.toISOString();
+  return (i: Incident) =>
+    acked.some(({ type, payload }) => {
+      // One outage is one problem, even when its cause changes.
+      if (outage && (CHECKS as Record<string, { down: boolean }>)[i.kind]?.down) {
+        return type === "monitoring.site_down" ? payload.since === outage : payload.downSince === outage;
+      }
+      const listed = type === "monitoring.reminder" ? (payload.incidents as { check: string; since: string }[]) : [payload];
+      return listed.some((p) => p.check === i.kind && p.since === i.startedAt.toISOString());
+    });
 }
 
 /**
  * Saves one run of one site: history, state, incidents and events, all in one
  * transaction. Events are sent on changes only.
  */
-export async function applyOutcome(site: Site, { results, active, attempts, failedAt, now }: Outcome) {
+export async function applyOutcome(site: Site, { results, active, attempts, failedAt, now, blockedAlertMinutes = monitoringDefaults.blockedAlertMinutes }: Outcome) {
   const { workspaceId, id: siteId } = site;
   await db.transaction(async (tx) => {
     // Paused or archived while the run was going on.
@@ -149,6 +178,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
     const status = isBlocked ? "blocked" : cause ? "down" : DOWN_CHECKS.some((c) => results[c]?.ok) ? "up" : "unknown";
     // While a down site only blocks us, we can't say that it is back: the outage stays open.
     let downSince = before!.downSince;
+    let isBack = false;
     if (status === "down" && !downSince) {
       downSince = since;
       await emitEvent(tx, {
@@ -161,6 +191,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
       await closeEvents(tx, { ...event, types: ["monitoring.site_down"] });
       // Nothing recovered when the failing check was only turned off.
       if (status === "up" && recovered) {
+        isBack = true;
         await emitEvent(tx, {
           ...event,
           type: "monitoring.site_up",
@@ -170,12 +201,50 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
       }
       downSince = null;
     }
+
+    let blockedSince = before!.blockedSince;
+    if (isBlocked) {
+      blockedSince ??= now;
+      if (now.getTime() - blockedSince.getTime() >= blockedAlertMinutes * 60_000) {
+        const [incident] = await tx
+          .insert(incidents)
+          .values({ workspaceId, siteId, kind: BLOCKED, cause: http.details, startedAt: blockedSince })
+          .onConflictDoNothing()
+          .returning();
+        if (incident) {
+          await emitEvent(tx, {
+            ...event,
+            type: "monitoring.site_blocked",
+            dedupeKey: `monitoring.site_blocked:${incident.id}`,
+            payload: { check: BLOCKED, cause: http.details, since: blockedSince.toISOString() },
+          });
+        }
+      }
+    } else if (blockedSince) {
+      const [incident] = await tx
+        .update(incidents)
+        .set({ resolvedAt: now })
+        .where(and(eq(incidents.siteId, siteId), eq(incidents.kind, BLOCKED), isNull(incidents.resolvedAt)))
+        .returning();
+      await closeEvents(tx, { ...event, types: ["monitoring.site_blocked"] });
+      // Quiet when it is down now, or when "back after X" was just sent.
+      if (incident && status === "up" && http?.ok && !isBack) {
+        await emitEvent(tx, {
+          ...event,
+          type: "monitoring.site_unblocked",
+          dedupeKey: `monitoring.site_unblocked:${incident.id}`,
+          payload: { since: blockedSince.toISOString(), until: now.toISOString() },
+        });
+      }
+      blockedSince = null;
+    }
     const problem = (cause && results[cause]) || (isBlocked ? http : undefined);
     await tx
       .update(siteState)
       .set({
         status,
         downSince,
+        blockedSince,
         consecutiveFailures: status === "down" ? before!.consecutiveFailures + 1 : isBlocked ? before!.consecutiveFailures : 0,
         lastHttpStatus: http?.httpStatus ?? null,
         lastMs: http?.ms ?? null,
@@ -184,16 +253,23 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
       })
       .where(eq(siteState.siteId, siteId));
 
-    /* ---------- Daily reminder: one per site, with everything that is still open ---------- */
+    /* ---------- Daily reminder: one per site, with every open incident nobody acknowledged ---------- */
 
+    // A blocked site gets one alert and no reminders.
     const open = await tx
       .select()
       .from(incidents)
-      .where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt)))
+      .where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt), ne(incidents.kind, BLOCKED)))
       .orderBy(incidents.startedAt);
     if (!open.length) {
       await closeEvents(tx, { ...event, types: ["monitoring.reminder"] });
-    } else if (open.some((i) => now.getTime() - (i.lastRemindedAt ?? i.startedAt).getTime() >= DAY)) {
+      return;
+    }
+    const isDue = (i: Incident) => now.getTime() - (i.lastRemindedAt ?? i.startedAt).getTime() >= DAY;
+    if (!open.some(isDue)) return;
+    const isAcked = await acknowledged(tx, siteId, downSince);
+    const waiting = open.filter((i) => !isAcked(i));
+    if (waiting.some(isDue)) {
       // The new reminder replaces yesterday's in the open events list.
       await closeEvents(tx, { ...event, types: ["monitoring.reminder"] });
       await emitEvent(tx, {
@@ -202,10 +278,11 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
         dedupeKey: `monitoring.reminder:${siteId}:${now.toISOString()}`,
         payload: {
           status,
-          incidents: open.map((i) => ({ check: i.kind, cause: i.cause, since: i.startedAt.toISOString() })),
+          downSince: downSince?.toISOString() ?? null,
+          incidents: waiting.map((i) => ({ check: i.kind, cause: i.cause, since: i.startedAt.toISOString() })),
         },
       });
-      await tx.update(incidents).set({ lastRemindedAt: now }).where(inArray(incidents.id, open.map((i) => i.id)));
+      await tx.update(incidents).set({ lastRemindedAt: now }).where(inArray(incidents.id, waiting.map((i) => i.id)));
     }
   });
 }

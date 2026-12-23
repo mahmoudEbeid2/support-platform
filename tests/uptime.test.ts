@@ -4,10 +4,13 @@ import { db } from "@/core/db/client";
 import { events, notifications } from "@/core/events/schema";
 import { renderEvent } from "@/core/events/service";
 import type { FetchResult } from "@/core/http/safe-fetch";
+import { ackEvent, listOpenEvents } from "@/core/events/inbox";
 import { runJob } from "@/core/jobs/runner";
 import type { CurrentUser } from "@/core/permissions/can";
 import { sites } from "@/core/sites/schema";
+import { updateModuleSettings, updateWorkspaceSettings } from "@/core/settings/service";
 import { setSiteArchived, setSiteStatus } from "@/core/sites/service";
+import { monitoringDefaults } from "@/modules/monitoring/config";
 import { checkResults, checkState, incidents, siteCheckSettings, siteState } from "@/modules/monitoring/schema";
 import { applyOutcome } from "@/modules/monitoring/state";
 import { cleanupResults, runUptime } from "@/modules/monitoring/uptime";
@@ -130,7 +133,7 @@ describe("down and up", () => {
     });
     expect(up!.title).toBe(`🟢 ${site.domain} is back after 17 minutes`);
     // The alert closes by itself.
-    expect((await sent()).find((e) => e.type === "monitoring.site_down")?.ackedAt).not.toBeNull();
+    expect((await sent()).find((e) => e.type === "monitoring.site_down")?.resolvedAt).not.toBeNull();
   });
 
   it("alerts for a new site whose domain doesn't exist, on every channel, and leaves the real one up", async () => {
@@ -221,11 +224,142 @@ describe("daily reminder", () => {
     await run();
     expect(await types()).toEqual(["site_down", "reminder", "reminder"]);
     // Only the latest one waits in the open list.
-    expect((await sent()).filter((e) => e.type === "monitoring.reminder" && !e.ackedAt)).toHaveLength(1);
+    expect((await sent()).filter((e) => e.type === "monitoring.reminder" && !e.resolvedAt)).toHaveLength(1);
     answers[site.domain] = 200;
     later(5);
     await run();
-    expect((await sent()).filter((e) => !e.ackedAt).map((e) => e.type)).toEqual(["monitoring.site_up"]);
+    expect((await sent()).filter((e) => !e.resolvedAt).map((e) => e.type)).toEqual(["monitoring.site_up"]);
+  });
+});
+
+describe("acknowledge", () => {
+  const ackLatest = async (type: string) => ackEvent(owner, (await sent()).findLast((e) => e.type === `monitoring.${type}`)!.id);
+
+  it("stops the reminders of the outage, but keeps the event open until the site is back", async () => {
+    await neighbours();
+    const site = await newSite();
+    answers[site.domain] = "timeout";
+    await run();
+    await ackLatest("site_down");
+    // The same outage with another cause is still the acknowledged problem.
+    answers[site.domain] = 500;
+    nxdomain.add(site.domain);
+    for (let day = 0; day < 3; day++) {
+      later(24 * 60);
+      await run();
+    }
+    expect(await types()).toEqual(["site_down"]);
+    expect(await listOpenEvents(owner, "monitoring")).toMatchObject([{ canAck: false, ackedAt: expect.any(Date), ackedBy: ws.owner.user.email }]);
+
+    nxdomain.clear();
+    answers[site.domain] = 200;
+    later(5);
+    await run();
+    expect(await types()).toEqual(["site_down", "site_up"]);
+    expect(await listOpenEvents(owner, "monitoring")).toEqual([]);
+
+    // The next outage is a new problem: it reminds again.
+    answers[site.domain] = 500;
+    later(5);
+    await run();
+    later(24 * 60);
+    await run();
+    expect(await types()).toEqual(["site_down", "site_up", "site_down", "reminder"]);
+    // Acknowledging the reminder works too.
+    await ackLatest("reminder");
+    later(24 * 60);
+    await run();
+    expect(await types()).toHaveLength(4);
+  });
+
+  it("silences only the acknowledged incident of a site", async () => {
+    await neighbours();
+    const site = await newSite();
+    answers[site.domain] = { url: "https://casino.example/" };
+    await run();
+    await ackLatest("check_failing");
+    later(5);
+    answers[site.domain] = 500;
+    await run();
+    later(25 * 60);
+    await run();
+    const reminder = (await sent()).at(-1)!;
+    expect(await types()).toEqual(["check_failing", "site_down", "reminder"]);
+    expect(reminder.payload.incidents).toMatchObject([{ check: "http" }]);
+  });
+});
+
+describe("blocked for a long time", () => {
+  it("warns once after an hour and once when it answers again", async () => {
+    await neighbours();
+    const site = await newSite();
+    answers[site.domain] = "challenge";
+    await run();
+    later(55);
+    await run();
+    expect(await types()).toEqual([]);
+    later(5);
+    await run();
+    later(48 * 60);
+    await run();
+    expect(await types()).toEqual(["site_blocked"]);
+    expect(await stateOf(site.id)).toMatchObject({ status: "blocked", downSince: null });
+    answers[site.domain] = 200;
+    later(60);
+    await run();
+    later(5);
+    await run();
+    expect(await types()).toEqual(["site_blocked", "site_unblocked"]);
+    const [blocked, unblocked] = await rendered(site.domain);
+    expect(blocked!.title).toBe(`🟡 ${site.domain} blocks our checks`);
+    expect(blocked!.lines[1]).toBe("Since: 23 Dec 20:40");
+    expect(unblocked!.lines).toEqual(["It blocked us for 2 days 2 hours."]);
+    expect(await openIncidents(site.id)).toEqual([]);
+    expect(await listOpenEvents(owner, "monitoring")).toEqual([]);
+  });
+
+  it("starts counting again after a normal answer, and uses the setting", async () => {
+    await updateModuleSettings(owner, "monitoring", { ...monitoringDefaults, blockedAlertMinutes: 10 });
+    await neighbours();
+    const site = await newSite();
+    for (const answer of ["challenge", 200, "challenge", "challenge"] as const) {
+      answers[site.domain] = answer;
+      await run();
+      later(5);
+    }
+    expect(await types()).toEqual([]);
+    await run();
+    expect(await types()).toEqual(["site_blocked"]);
+  });
+
+  it("sends one recovery when the site was also down", async () => {
+    await neighbours();
+    const site = await newSite();
+    answers[site.domain] = 500;
+    await run();
+    answers[site.domain] = "challenge";
+    later(5);
+    await run();
+    later(60);
+    await run();
+    answers[site.domain] = 200;
+    later(5);
+    await run();
+    expect(await types()).toEqual(["site_down", "site_blocked", "site_up"]);
+  });
+
+  it("becomes a normal down alert when the site breaks", async () => {
+    await neighbours();
+    const site = await newSite();
+    answers[site.domain] = "challenge";
+    await run();
+    later(60);
+    await run();
+    answers[site.domain] = 500;
+    later(5);
+    await run();
+    expect(await types()).toEqual(["site_blocked", "site_down"]);
+    expect((await openIncidents(site.id)).map((i) => i.kind)).toEqual(["http"]);
   });
 });
 
@@ -298,7 +432,7 @@ describe("network sanity check", () => {
     later(5);
     await run();
     expect(await types()).toEqual(["monitor_network_issue", "monitor_network_recovered"]);
-    expect((await sent())[0]!.ackedAt).not.toBeNull();
+    expect((await sent())[0]!.resolvedAt).not.toBeNull();
     // A second outage alerts again.
     networkDown = true;
     later(60);
@@ -321,6 +455,39 @@ describe("network sanity check", () => {
     answers["www.cloudflare.com"] = 403;
     await run();
     expect(await types()).toEqual(["site_down", "site_down", "site_down"]);
+  });
+});
+
+describe("shared hosting outage", () => {
+  // 3 of 10 trips the "several at once" rule, 7 of 10 the "more than half" rule.
+  it.each([3, 7])("alerts normally for %i of 10 sites when a control URL answers", async (n) => {
+    await updateWorkspaceSettings(owner, { name: "Test", timezone: "Africa/Cairo", settings: { alertEmails: ["ops@example.com"], telegramChatId: "-100123" } });
+    const all: Awaited<ReturnType<typeof newSite>>[] = [];
+    for (let i = 0; i < 10; i++) all.push(await newSite());
+    const broken = all.slice(0, n);
+    await run();
+    later(5);
+    for (const s of broken) answers[s.domain] = "timeout";
+    // One working control URL is enough.
+    answers["www.cloudflare.com"] = "timeout";
+    answers["www.google.com"] = "timeout";
+    requests = [];
+    await run();
+    expect(requests).toContain("www.wikipedia.org");
+
+    const byId = (list: { id: string }[]) => list.map((s) => s.id).sort();
+    expect((await sent()).map((e) => e.type)).toEqual(Array(n).fill("monitoring.site_down"));
+    expect((await sent()).map((e) => e.siteId!).sort()).toEqual(byId(broken));
+    for (const s of all) expect((await stateOf(s.id))?.status).toBe(broken.includes(s) ? "down" : "up");
+    for (const s of broken) expect(await openIncidents(s.id)).toHaveLength(1);
+    const queued = await db.select().from(notifications).where(eq(notifications.workspaceId, ws.workspace.id));
+    expect(queued.filter((q) => q.channel === "email")).toHaveLength(n);
+    expect(queued.filter((q) => q.channel === "telegram")).toHaveLength(n);
+
+    for (const s of broken) answers[s.domain] = 200;
+    later(5);
+    await run();
+    expect((await types()).filter((t) => t === "site_up")).toHaveLength(n);
   });
 });
 

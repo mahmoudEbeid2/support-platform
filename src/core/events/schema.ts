@@ -18,6 +18,8 @@ export const events = pgTable(
     createdAt: createdAt(),
     ackedAt: ts(),
     ackedBy: uuid().references(() => users.id),
+    /** Set by the system when the problem is over. */
+    resolvedAt: ts(),
   },
   (t) => [
     unique().on(t.workspaceId, t.dedupeKey),

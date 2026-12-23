@@ -11,6 +11,8 @@ export const monitoringSettingsSchema = z.object({
   timeoutSeconds,
   slowSeconds,
   pageSizeDropPercent,
+  /** A site that blocks us this long is no longer monitored, so say it once. */
+  blockedAlertMinutes: z.coerce.number().int().min(5).max(1440),
   retries: z.coerce.number().int().min(0).max(2),
   concurrency: z.coerce.number().int().min(5).max(30),
   controlUrls: z.array(httpUrl).min(1, "Enter at least one URL").max(5),
@@ -21,6 +23,7 @@ export const monitoringDefaults: MonitoringSettings = {
   timeoutSeconds: 15,
   slowSeconds: 5,
   pageSizeDropPercent: 70,
+  blockedAlertMinutes: 60,
   retries: 2,
   concurrency: 10,
   controlUrls: ["https://www.cloudflare.com", "https://www.google.com", "https://www.wikipedia.org"],

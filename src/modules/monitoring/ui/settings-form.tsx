@@ -16,6 +16,9 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
         <Field label="Page size drop (%)" hint="Warns when the homepage is this much smaller than usual.">
           <Input name="pageSizeDropPercent" type="number" min={10} max={99} defaultValue={settings.pageSizeDropPercent} required />
         </Field>
+        <Field label="Blocked alert after (minutes)" hint="Warns once when a site refuses our checks for this long. 5 to 1440.">
+          <Input name="blockedAlertMinutes" type="number" min={5} max={1440} defaultValue={settings.blockedAlertMinutes} required />
+        </Field>
         <Field label="Retries" hint="Extra attempts, 15 seconds apart, before a new problem counts. 0 to 2.">
           <Input name="retries" type="number" min={0} max={2} defaultValue={settings.retries} required />
         </Field>

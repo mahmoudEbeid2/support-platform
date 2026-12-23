@@ -41,23 +41,20 @@ export async function emitEvent(ex: Executor, e: NewEvent): Promise<boolean> {
   });
 }
 
-/**
- * Closes events whose problem is over, so nobody has to acknowledge them.
- * `ackedAt` without `ackedBy` means the system did it.
- */
+/** Resolves events whose problem is over: they leave the open list, acknowledged or not. */
 export async function closeEvents(
   ex: Executor,
   e: { workspaceId: string; module: string; types: string[]; siteId?: string; payload?: Record<string, unknown> },
 ) {
   await ex
     .update(events)
-    .set({ ackedAt: new Date() })
+    .set({ resolvedAt: new Date() })
     .where(
       and(
         eq(events.workspaceId, e.workspaceId),
         eq(events.module, e.module),
         inArray(events.type, e.types),
-        isNull(events.ackedAt),
+        isNull(events.resolvedAt),
         e.siteId ? eq(events.siteId, e.siteId) : undefined,
         e.payload ? sql`${events.payload} @> ${JSON.stringify(e.payload)}::jsonb` : undefined,
       ),

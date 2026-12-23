@@ -22,6 +22,7 @@ export const siteState = pgTable("site_state", {
   workspaceId: workspaceId(),
   status: text({ enum: ["up", "down", "blocked", "unknown"] }).notNull().default("unknown"),
   downSince: ts(),
+  blockedSince: ts(),
   consecutiveFailures: integer().notNull().default(0),
   lastHttpStatus: integer(),
   lastMs: integer(),

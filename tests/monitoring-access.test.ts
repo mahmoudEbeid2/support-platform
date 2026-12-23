@@ -95,14 +95,17 @@ describe("the dashboard", () => {
 });
 
 describe("acknowledge", () => {
-  it("takes the event off the list and records who did it", async () => {
+  it("keeps the event open, marks it and records who did it", async () => {
     const dev = (await ws.add("developer")).ctx;
     const before = await listOpenEvents(dev, "monitoring");
     expect(before).toHaveLength(3);
     const event = before.find((e) => e.siteId === other.id)!;
     await ackEvent(dev, event.id);
     await ackEvent(dev, event.id);
-    expect((await listOpenEvents(dev, "monitoring")).map((e) => e.id)).not.toContain(event.id);
+    const after = await listOpenEvents(dev, "monitoring");
+    expect(after).toHaveLength(3);
+    // Those that still need a person come first.
+    expect(after.at(-1)).toMatchObject({ id: event.id, canAck: false, ackedBy: dev.email });
     expect((await db.select().from(events).where(eq(events.id, event.id)))[0]).toMatchObject({ ackedBy: dev.id });
     const log = await db.select().from(activityLog).where(eq(activityLog.targetId, event.id));
     expect(log).toHaveLength(1);

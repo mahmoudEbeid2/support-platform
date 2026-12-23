@@ -70,6 +70,27 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
         actions: openSite(e, ctx),
       }),
     },
+    "monitoring.site_blocked": {
+      ...alert,
+      severity: "warning",
+      render: (e, ctx) => ({
+        title: `🟡 ${siteName(e)} blocks our checks`,
+        lines: [
+          String(e.payload.cause),
+          `Since: ${ctx.date(time(e.payload.since))}`,
+          "Until this is solved, we can't tell if the site is up or down.",
+        ],
+        actions: openSite(e, ctx),
+      }),
+    },
+    "monitoring.site_unblocked": {
+      ...notice,
+      render: (e, ctx) => ({
+        title: `🟢 ${siteName(e)} answers our checks again`,
+        lines: [`It blocked us for ${lasted(e)}.`],
+        actions: openSite(e, ctx),
+      }),
+    },
     "monitoring.reminder": {
       ...alert,
       severity: "warning",

@@ -23,4 +23,6 @@ export const CHECKS = {
 export type CheckKey = keyof typeof CHECKS;
 export const CHECK_KEYS = Object.keys(CHECKS) as CheckKey[];
 export const isCheckKey = (k: string): k is CheckKey => Object.hasOwn(CHECKS, k);
-export const checkLabel = (k: unknown) => (typeof k === "string" && isCheckKey(k) ? CHECKS[k].label : String(k));
+/** Incident kind of a site that refuses our requests. Not a check of its own. */
+export const BLOCKED = "blocked";
+export const checkLabel = (k: unknown) => (k === BLOCKED ? "Blocked" : typeof k === "string" && isCheckKey(k) ? CHECKS[k].label : String(k));

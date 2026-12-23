@@ -13,6 +13,7 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       timeoutSeconds: fd.get("timeoutSeconds"),
       slowSeconds: fd.get("slowSeconds"),
       pageSizeDropPercent: fd.get("pageSizeDropPercent"),
+      blockedAlertMinutes: fd.get("blockedAlertMinutes"),
       retries: fd.get("retries"),
       concurrency: fd.get("concurrency"),
       controlUrls: lines(fd.get("controlUrls")),

@@ -1,9 +1,9 @@
 import { ackEventAction } from "@/core/events/actions";
 import type { listOpenEvents } from "@/core/events/inbox";
 import { ActionButton } from "@/ui/form";
-import { Card } from "@/ui/kit";
+import { Badge, Card } from "@/ui/kit";
 
-/** Hidden when there is nothing to do. */
+/** Hidden when no problem is open. */
 export function OpenEvents({ events }: { events: Awaited<ReturnType<typeof listOpenEvents>> }) {
   if (!events.length) return null;
   return (
@@ -16,6 +16,7 @@ export function OpenEvents({ events }: { events: Awaited<ReturnType<typeof listO
               {e.lines.map((l, i) => <p key={i} className="break-words text-muted">{l}</p>)}
             </div>
             {e.canAck && <ActionButton action={ackEventAction.bind(null, e.id)}>Acknowledge</ActionButton>}
+            {e.ackedAt && <Badge>{e.ackedBy ? `Acknowledged by ${e.ackedBy}` : "Acknowledged"}</Badge>}
           </li>
         ))}
       </ul>
