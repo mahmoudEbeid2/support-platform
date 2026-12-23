@@ -7,6 +7,7 @@ import { can, canEverywhere } from "@/core/permissions/can";
 import { assignableUsers } from "@/core/sites/service";
 import { isUuid } from "@/core/validation";
 import { listMonitoring, SITE_STATUSES } from "@/modules/monitoring/service";
+import { DaysLeft } from "@/modules/monitoring/ui/days-left";
 import { OpenEvents } from "@/modules/monitoring/ui/open-events";
 import { STATUS_LABELS, StatusBadge } from "@/modules/monitoring/ui/status";
 import { AutoRefresh } from "@/ui/auto-refresh";
@@ -64,7 +65,7 @@ export default async function MonitoringPage({ searchParams }: PageProps<"/monit
         {filtered && <LinkButton href="/monitoring" variant="ghost">Clear</LinkButton>}
       </form>
       {sites.length ? (
-        <Table head={["Site", "Client", "Status", "Problem", "Response", "Last check"]}>
+        <Table head={["Site", "Client", "Status", "Problem", "Response", "Domain", "SSL", "Last check"]}>
           {sites.map((s) => (
             <tr key={s.id}>
               <td>
@@ -82,6 +83,8 @@ export default async function MonitoringPage({ searchParams }: PageProps<"/monit
                 {!s.problems.length && (s.status === "blocked" ? s.lastError : "–")}
               </td>
               <td className="whitespace-nowrap">{formatDuration(s.lastMs)}</td>
+              <td><DaysLeft days={s.domainDays} /></td>
+              <td><DaysLeft days={s.sslDays} /></td>
               <td className="whitespace-nowrap">{formatDate(s.lastCheckedAt, user.workspace.timezone)}</td>
             </tr>
           ))}

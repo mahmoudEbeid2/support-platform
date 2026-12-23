@@ -25,6 +25,9 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
         <Field label="Sites at the same time" hint="5 to 30.">
           <Input name="concurrency" type="number" min={5} max={30} defaultValue={settings.concurrency} required />
         </Field>
+        <Field label="Expiry alerts (days before)" hint="For domains, SSL and renewals. After the date, one alert a day.">
+          <Input name="expiryDays" defaultValue={settings.expiryDays.join(", ")} required />
+        </Field>
       </div>
       <Field label="Control URLs" hint="One per line. When many sites fail together and none of these answers, the problem is our own network and no site is marked as down.">
         <Textarea name="controlUrls" rows={3} defaultValue={settings.controlUrls.join("\n")} required />

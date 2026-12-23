@@ -19,7 +19,8 @@ type Ws = Awaited<ReturnType<typeof setupWorkspace>>;
 type NewSite = Awaited<ReturnType<typeof addSite>>;
 const input = (o: Partial<SiteChecksInput> = {}): SiteChecksInput => ({
   dns: { enabled: true }, http: { enabled: true }, wp_error: { enabled: true }, redirect: { enabled: true },
-  must_contain: { enabled: true }, slow: { enabled: true }, page_size: { enabled: true }, ...o,
+  must_contain: { enabled: true }, slow: { enabled: true }, page_size: { enabled: true },
+  domain: { enabled: true }, dns_records: { enabled: true }, ssl: { enabled: true }, ...o,
 });
 const down = (site: NewSite) =>
   applyOutcome(site, { results: { http: fail("HTTP 500") }, active: new Set(["http"]), attempts: 3, now: new Date() });
@@ -126,7 +127,7 @@ describe("settings", () => {
     expect(data.config).toMatchObject({ http: { timeoutSeconds: 20 }, redirect: { allowedHosts: ["other.com"] }, must_contain: { text: "Hello" }, slow: {} });
     await saveSiteChecks(ws.owner.ctx, mine.id, input());
     const rows = await db.select().from(siteCheckSettings).where(eq(siteCheckSettings.siteId, mine.id));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(10);
     expect(rows.every((r) => r.enabled)).toBe(true);
     await expect(saveSiteChecks(ws.owner.ctx, mine.id, input({ http: { enabled: true, config: { timeoutSeconds: "500" } } }))).rejects.toThrow();
   });

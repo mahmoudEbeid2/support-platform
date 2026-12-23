@@ -17,9 +17,9 @@ describe("navFor", () => {
       const { main, admin } = navFor((await ws.add(key)).ctx);
       return [...main, ...admin].map((i) => i.href);
     };
-    expect(await hrefs("client")).toEqual(["/monitoring", "/sites"]);
-    expect(await hrefs("designer")).toEqual(["/monitoring", "/sites", "/clients"]);
-    expect(await hrefs("developer")).toEqual(["/monitoring", "/sites", "/clients", "/admin/jobs"]);
-    expect(await hrefs("owner")).toHaveLength(8);
+    expect(await hrefs("client")).toEqual(["/monitoring", "/renewals", "/sites"]);
+    expect(await hrefs("designer")).toEqual(["/monitoring", "/renewals", "/sites", "/clients"]);
+    expect(await hrefs("developer")).toEqual(["/monitoring", "/renewals", "/sites", "/clients", "/admin/jobs"]);
+    expect(await hrefs("owner")).toHaveLength(9);
   });
 });

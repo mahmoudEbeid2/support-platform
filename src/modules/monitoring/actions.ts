@@ -1,9 +1,12 @@
 "use server";
 
-import { mutate, type FormState } from "@/core/actions";
+import { formFields, mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
-import { acceptPageSize, saveSiteChecks, type SiteChecksInput } from "./service";
+import type { z } from "zod";
+import { redirect } from "next/navigation";
+import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
+import { acceptChange, acceptPageSize, saveSiteChecks, type SiteChecksInput } from "./service";
 
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
 
@@ -16,6 +19,7 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       blockedAlertMinutes: fd.get("blockedAlertMinutes"),
       retries: fd.get("retries"),
       concurrency: fd.get("concurrency"),
+      expiryDays: lines(fd.get("expiryDays")),
       controlUrls: lines(fd.get("controlUrls")),
     }),
   );
@@ -32,6 +36,9 @@ export async function saveSiteChecksAction(siteId: string, _: FormState, fd: For
       must_contain: { enabled: enabled("must_contain"), config: { text: String(fd.get("text") ?? "") } },
       slow: { enabled: enabled("slow"), config: { slowSeconds: fd.get("slowSeconds") } },
       page_size: { enabled: enabled("page_size"), config: { pageSizeDropPercent: fd.get("pageSizeDropPercent") } },
+      domain: { enabled: enabled("domain") },
+      dns_records: { enabled: enabled("dns_records") },
+      ssl: { enabled: enabled("ssl") },
     };
     await saveSiteChecks(await requireUser(), siteId, input);
     return "Saved. The next run uses it.";
@@ -42,5 +49,37 @@ export async function acceptPageSizeAction(siteId: string) {
   return mutate(async () => {
     await acceptPageSize(await requireUser(), siteId);
     return "Done. The next run closes the warning.";
+  });
+}
+
+export async function acceptChangeAction(siteId: string, kind: Parameters<typeof acceptChange>[2]) {
+  return mutate(async () => {
+    await acceptChange(await requireUser(), siteId, kind);
+    return "Done. This is the normal state now.";
+  });
+}
+
+export async function saveManualExpiryAction(siteId: string, _: FormState, fd: FormData) {
+  return mutate(async () => saveManualExpiry(await requireUser(), siteId, String(fd.get("date") ?? "")));
+}
+
+export async function saveRenewalAction(id: string | null, _: FormState, fd: FormData) {
+  return mutate(async () => {
+    await saveRenewal(await requireUser(), id, formFields(fd) as z.input<typeof renewalInput>);
+    redirect("/renewals");
+  });
+}
+
+export async function markRenewedAction(id: string, _: FormState, fd: FormData) {
+  return mutate(async () => {
+    await markRenewed(await requireUser(), id, String(fd.get("date") ?? ""));
+    redirect("/renewals");
+  });
+}
+
+export async function archiveRenewalAction(id: string) {
+  return mutate(async () => {
+    await archiveRenewal(await requireUser(), id);
+    redirect("/renewals");
   });
 }

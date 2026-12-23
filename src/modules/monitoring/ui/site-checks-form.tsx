@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { saveSiteChecksAction } from "@/modules/monitoring/actions";
-import { CHECKS, type CheckKey } from "@/modules/monitoring/checks/meta";
+import { SETTINGS_META, type SettingKey } from "@/modules/monitoring/checks/meta";
 import type { getSiteMonitoring } from "@/modules/monitoring/service";
 import { ActionForm } from "@/ui/form";
 import { Card, Field, Input, Textarea } from "@/ui/kit";
 
-type Data = Pick<Awaited<ReturnType<typeof getSiteMonitoring>>, "checks" | "config" | "defaults">;
+type Data = Pick<Awaited<ReturnType<typeof getSiteMonitoring>>, "switches" | "config" | "defaults">;
 
-export function SiteChecksForm({ siteId, data: { checks, config, defaults } }: { siteId: string; data: Data }) {
-  const overrides: Partial<Record<CheckKey, ReactNode>> = {
+export function SiteChecksForm({ siteId, data: { switches, config, defaults } }: { siteId: string; data: Data }) {
+  const overrides: Partial<Record<SettingKey, ReactNode>> = {
     http: (
       <Field label="Timeout (seconds)">
         <Input name="timeoutSeconds" type="number" min={3} max={30} defaultValue={config.http.timeoutSeconds} placeholder={`Default: ${defaults.timeoutSeconds}`} />
@@ -39,13 +39,13 @@ export function SiteChecksForm({ siteId, data: { checks, config, defaults } }: {
     <Card title="Check settings">
       <ActionForm action={saveSiteChecksAction.bind(null, siteId)} submit="Save check settings">
         <ul className="divide-y divide-line">
-          {checks.map(({ key, enabled }) => (
+          {switches.map(({ key, enabled }) => (
             <li key={key} className="grid gap-3 py-4 first:pt-0 sm:grid-cols-2">
               <label className="flex items-start gap-2.5">
                 <input type="checkbox" name={`enabled.${key}`} defaultChecked={enabled} className="mt-1 accent-accent" />
                 <span>
-                  <span className="font-medium">{CHECKS[key].label}</span>
-                  <span className="block text-xs text-muted">{CHECKS[key].hint}</span>
+                  <span className="font-medium">{SETTINGS_META[key].label}</span>
+                  <span className="block text-xs text-muted">{SETTINGS_META[key].hint}</span>
                 </span>
               </label>
               {overrides[key]}

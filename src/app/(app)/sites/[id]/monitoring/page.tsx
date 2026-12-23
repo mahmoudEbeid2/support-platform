@@ -6,8 +6,10 @@ import { acceptPageSizeAction } from "@/modules/monitoring/actions";
 import { CHECKS } from "@/modules/monitoring/checks/meta";
 import { duration } from "@/modules/monitoring/duration";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
+import { getSiteRenewals } from "@/modules/monitoring/renewals";
 import { OpenEvents } from "@/modules/monitoring/ui/open-events";
 import { SiteChecksForm } from "@/modules/monitoring/ui/site-checks-form";
+import { SiteRenewals } from "@/modules/monitoring/ui/site-renewals";
 import { StatusBadge } from "@/modules/monitoring/ui/status";
 import { AutoRefresh } from "@/ui/auto-refresh";
 import { ActionButton } from "@/ui/form";
@@ -19,10 +21,15 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
   const { user, site } = await loadSite((await params).id);
   const resource = { siteId: site.id };
   if (!can(user, "monitoring.read", resource)) forbidden();
-  const [data, events] = await Promise.all([getSiteMonitoring(user, site.id), listOpenEvents(user, "monitoring", site.id)]);
+  const [data, events, renewals] = await Promise.all([
+    getSiteMonitoring(user, site.id),
+    listOpenEvents(user, "monitoring", site.id),
+    getSiteRenewals(user, site.id),
+  ]);
   const { state, status, checks, incidents } = data;
   const tz = user.workspace.timezone;
   const runs = site.status === "active" && !site.archivedAt;
+  const run = runs && can(user, "core.jobs.run", resource);
   return (
     <>
       <AutoRefresh seconds={15} />
@@ -30,8 +37,11 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
       <div className="space-y-5">
         <Card
           title={<StatusBadge status={status} />}
-          actions={runs && can(user, "core.jobs.run", resource) && (
-            <ActionButton action={runJobAction.bind(null, "monitoring.uptime", site.id)} showOk>Check now</ActionButton>
+          actions={run && (
+            <div className="flex flex-wrap items-start gap-2">
+              <ActionButton action={runJobAction.bind(null, "monitoring.hourly", site.id)} showOk>Run hourly checks</ActionButton>
+              <ActionButton action={runJobAction.bind(null, "monitoring.uptime", site.id)} showOk>Check now</ActionButton>
+            </div>
           )}
         >
           {state ? (
@@ -77,6 +87,12 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
             );
           })}
         </Table>
+        <SiteRenewals
+          siteId={site.id}
+          data={renewals}
+          timezone={tz}
+          can={{ manage: can(user, "monitoring.renewals.manage", resource), run, accept: can(user, "monitoring.ack", resource) }}
+        />
         <Card title="Incidents">
           {incidents.length ? (
             <ol className="ml-1.5 border-l border-line">

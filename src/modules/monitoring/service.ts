@@ -6,13 +6,16 @@ import { db, type Executor } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
+import { events } from "@/core/events/schema";
 import { getSettings } from "@/core/settings/service";
 import { parseDomain } from "@/core/sites/domain";
 import { siteAccess, sites } from "@/core/sites/schema";
-import { CHECK_KEYS, checkLabel, type CheckKey } from "./checks/meta";
+import { CHECK_KEYS, checkLabel, SETTING_KEYS, type SettingKey } from "./checks/meta";
 import type { CheckResult } from "./checks/types";
 import { siteConfig, siteConfigSchemas, type MonitoringSettings, type SiteConfigs } from "./config";
-import { checkState, incidents, siteCheckSettings, siteState } from "./schema";
+import { daysLeft, effectiveExpiry } from "./expiry";
+import { syncProblem, type BaselineKind } from "./problems";
+import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteState, snapshots, sslInfo } from "./schema";
 
 /* ---------- Dashboard ---------- */
 
@@ -45,9 +48,15 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     .select({
       id: sites.id, name: sites.name, domain: sites.domain, siteStatus: sites.status, client: clients.name,
       status: siteState.status, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
+      domainInfo: {
+        expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
+      },
+      sslExpiresAt: sslInfo.validTo,
     })
     .from(sites)
     .leftJoin(siteState, eq(siteState.siteId, sites.id))
+    .leftJoin(domainInfo, and(eq(domainInfo.siteId, sites.id), eq(domainInfo.domain, sites.registrableDomain)))
+    .leftJoin(sslInfo, eq(sslInfo.siteId, sites.id))
     .leftJoin(clients, eq(clients.id, sites.clientId))
     .where(and(...where))
     .orderBy(asc(sites.name));
@@ -57,10 +66,12 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     .from(incidents)
     .where(and(eq(incidents.workspaceId, user.workspace.id), isNull(incidents.resolvedAt)))
     .orderBy(asc(incidents.startedAt));
+  const now = new Date();
+  const left = (d: Date | null | undefined) => (d ? daysLeft(d, now) : null);
   const list = rows
-    .map(({ siteStatus, status, ...site }) => {
+    .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, ...site }) => {
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
-      return { ...site, status: overall(siteStatus === "paused", status, problems.length), problems };
+      return { ...site, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), status: overall(siteStatus === "paused", status, problems.length), problems };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
   return { sites: f.status ? list.filter((s) => s.status === f.status) : list, counts: countStatuses(list) };
@@ -106,18 +117,20 @@ export async function getSiteMonitoring(user: CurrentUser, siteId: string) {
       };
     }),
     incidents: history.map((i) => ({ id: i.id, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt, resolvedAt: i.resolvedAt })),
-    config: Object.fromEntries(CHECK_KEYS.map((key) => [key, siteConfig(settings, key)])) as SiteConfigs,
+    /** For the settings form: every check, the hourly ones too. */
+    switches: SETTING_KEYS.map((key) => ({ key, enabled: settings.find((s) => s.check === key)?.enabled ?? true })),
+    config: Object.fromEntries(SETTING_KEYS.map((key) => [key, siteConfig(settings, key)])) as SiteConfigs,
     defaults,
   };
 }
 
 const oneCheck = z.object({ enabled: z.boolean(), config: z.record(z.string(), z.unknown()).default({}) });
-export type SiteChecksInput = Record<CheckKey, z.input<typeof oneCheck>>;
+export type SiteChecksInput = Record<SettingKey, z.input<typeof oneCheck>>;
 
 /** Saves all the checks of a site at once, as the form shows them. */
 export async function saveSiteChecks(user: CurrentUser, siteId: string, input: SiteChecksInput) {
   authorize(user, "monitoring.settings", { siteId });
-  const rows = CHECK_KEYS.map((check) => {
+  const rows = SETTING_KEYS.map((check) => {
     const { enabled, config } = oneCheck.parse(input[check]);
     const clean: Record<string, unknown> = siteConfigSchemas[check].parse(config);
     if (Array.isArray(clean.allowedHosts)) {
@@ -130,7 +143,7 @@ export async function saveSiteChecks(user: CurrentUser, siteId: string, input: S
     const old = await tx.select().from(siteCheckSettings).where(eq(siteCheckSettings.siteId, siteId));
     const flat = (list: { check: string; enabled: boolean; config: Record<string, unknown> }[]) =>
       Object.fromEntries(list.map(({ check, enabled, config }) => [check, { enabled, ...config }]));
-    const before = flat(CHECK_KEYS.map((check) => ({ check, enabled: old.find((o) => o.check === check)?.enabled ?? true, config: siteConfig(old, check) })));
+    const before = flat(SETTING_KEYS.map((check) => ({ check, enabled: old.find((o) => o.check === check)?.enabled ?? true, config: siteConfig(old, check) })));
     await tx
       .insert(siteCheckSettings)
       .values(rows.map((r) => ({ ...r, siteId, workspaceId: user.workspace.id })))
@@ -163,6 +176,51 @@ export async function acceptPageSize(user: CurrentUser, siteId: string) {
       action: "monitoring.accept_page_size",
       target: { type: "site", id: siteId, name: site.domain },
       data: { from: last.metrics.average, to: last.metrics.size },
+    });
+  });
+}
+
+/** Incidents that "Intentional change" settles, for each baseline. */
+const ACCEPTS: Partial<Record<BaselineKind, string[]>> = {
+  dns: ["dns_a", "dns_mx", "domain_ns", "domain_lock"],
+};
+
+/** "Intentional change": what we see now becomes the normal state, and its alerts are acknowledged. */
+export async function acceptChange(user: CurrentUser, siteId: string, kind: BaselineKind) {
+  authorize(user, "monitoring.ack", { siteId });
+  const kinds = ACCEPTS[kind];
+  if (!kinds) throw new UserError("Unknown change.");
+  await db.transaction(async (tx) => {
+    const site = await findSite(tx, user, siteId);
+    const now = new Date();
+    // The hourly job works on the same rows.
+    await tx.select({ id: siteState.siteId }).from(siteState).where(eq(siteState.siteId, siteId)).for("update");
+    const [open] = await tx
+      .select({ id: incidents.id })
+      .from(incidents)
+      .where(and(eq(incidents.siteId, siteId), inArray(incidents.kind, kinds), isNull(incidents.resolvedAt)));
+    const [seen] = await tx.select().from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind)));
+    if (!open || !seen) throw new UserError("There is no change to accept.");
+    const [old] = await tx.select().from(baselines).where(and(eq(baselines.siteId, siteId), eq(baselines.kind, kind)));
+    const set = { data: { ...old?.data, ...seen.data }, setAt: now, setBy: user.id };
+    await tx
+      .insert(baselines)
+      .values({ workspaceId: user.workspace.id, siteId, kind, ...set })
+      .onConflictDoUpdate({ target: [baselines.siteId, baselines.kind], set });
+    await tx
+      .update(events)
+      .set({ ackedAt: now, ackedBy: user.id })
+      .where(
+        and(
+          eq(events.siteId, siteId), eq(events.module, "monitoring"), isNull(events.resolvedAt), isNull(events.ackedAt),
+          inArray(sql`${events.payload}->>'check'`, kinds),
+        ),
+      );
+    for (const k of kinds) await syncProblem(tx, { id: siteId, workspaceId: user.workspace.id }, k, null, now, { silent: true });
+    await logUserAction(tx, user, {
+      action: "monitoring.accept_change",
+      target: { type: "site", id: siteId, name: site.domain },
+      data: { kind },
     });
   });
 }
