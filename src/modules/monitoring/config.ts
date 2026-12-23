@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { httpUrl } from "@/core/validation";
-import type { CheckKey } from "./checks/meta";
+import type { SettingKey } from "./checks/meta";
 
 const timeoutSeconds = z.coerce.number().int().min(3).max(30);
 const slowSeconds = z.coerce.number().min(0.5).max(30);
@@ -15,6 +15,12 @@ export const monitoringSettingsSchema = z.object({
   blockedAlertMinutes: z.coerce.number().int().min(5).max(1440),
   retries: z.coerce.number().int().min(0).max(2),
   concurrency: z.coerce.number().int().min(5).max(30),
+  /** Days before an expiry date to send an alert. */
+  expiryDays: z
+    .array(z.coerce.number().int().min(1).max(365))
+    .min(1, "Enter at least one number")
+    .max(12)
+    .transform((days) => [...new Set(days)].sort((a, b) => b - a)),
   controlUrls: z.array(httpUrl).min(1, "Enter at least one URL").max(5),
 });
 export type MonitoringSettings = z.infer<typeof monitoringSettingsSchema>;
@@ -26,6 +32,7 @@ export const monitoringDefaults: MonitoringSettings = {
   blockedAlertMinutes: 60,
   retries: 2,
   concurrency: 10,
+  expiryDays: [60, 30, 14, 7, 3, 1],
   controlUrls: ["https://www.cloudflare.com", "https://www.google.com", "https://www.wikipedia.org"],
 };
 
@@ -39,10 +46,13 @@ export const siteConfigSchemas = {
   redirect: z.object({ allowedHosts: z.array(z.string().max(253)).max(20).default([]) }),
   must_contain: z.object({ text: z.string().trim().max(500).default("") }),
   slow: z.object({ slowSeconds: optional(slowSeconds) }),
+  domain: z.object({}),
+  dns_records: z.object({}),
+  ssl: z.object({}),
   page_size: z.object({ pageSizeDropPercent: optional(pageSizeDropPercent) }),
-} satisfies Record<CheckKey, z.ZodType>;
+} satisfies Record<SettingKey, z.ZodType>;
 
-export type SiteConfigs = { [K in CheckKey]: z.output<(typeof siteConfigSchemas)[K]> };
+export type SiteConfigs = { [K in SettingKey]: z.output<(typeof siteConfigSchemas)[K]> };
 
 /** What the checks of one site run with: workspace defaults, then the site's overrides. */
 export interface CheckConfig {
@@ -60,7 +70,7 @@ export interface StoredCheckSettings {
   config: Record<string, unknown>;
 }
 
-export function siteConfig<K extends CheckKey>(rows: StoredCheckSettings[], check: K): SiteConfigs[K] {
+export function siteConfig<K extends SettingKey>(rows: StoredCheckSettings[], check: K): SiteConfigs[K] {
   const parsed = siteConfigSchemas[check].safeParse(rows.find((r) => r.check === check)?.config ?? {});
   // A value that is no longer valid falls back to the defaults instead of stopping the checks.
   return (parsed.success ? parsed.data : siteConfigSchemas[check].parse({})) as SiteConfigs[K];
@@ -77,7 +87,7 @@ export function mergeConfig(settings: MonitoringSettings, rows: StoredCheckSetti
 }
 
 /** Enabled for this site, and with everything it needs to run. */
-export function isActive(check: CheckKey, rows: StoredCheckSettings[], config: CheckConfig) {
+export function isActive(check: SettingKey, rows: StoredCheckSettings[], config: CheckConfig) {
   if (rows.find((r) => r.check === check)?.enabled === false) return false;
   return check !== "must_contain" || config.text !== "";
 }

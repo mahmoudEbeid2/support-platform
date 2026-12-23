@@ -132,9 +132,39 @@ export const renewals = pgTable(
     ownerId: uuid().references(() => users.id),
     siteId: uuid().references(() => sites.id),
     notes: text().notNull().default(""),
+    archivedAt: ts(),
     ...timestamps(),
   },
   (t) => [index().on(t.workspaceId, t.renewsAt)],
+);
+
+/** The last expiry date we judged, so we notice when it moves. */
+export const expiryState = pgTable(
+  "expiry_state",
+  {
+    workspaceId: workspaceId(),
+    kind: text({ enum: ["domain", "ssl", "renewal"] }).notNull(),
+    /** Registrable domain, site id or renewal id. */
+    refId: text().notNull(),
+    expiresAt: ts().notNull(),
+    source: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.kind, t.refId] })],
+);
+
+/** What the hourly checks saw last. "Intentional change" copies `data` to the baseline. */
+export const snapshots = pgTable(
+  "snapshots",
+  {
+    siteId: siteId(),
+    kind: text({ enum: ["sitemap", "woo", "dns", "noindex"] }).notNull(),
+    workspaceId: workspaceId(),
+    data: jsonb().$type<Json>().notNull(),
+    /** Small numbers and lists for the pages; `data` can be megabytes. */
+    summary: jsonb().$type<Json>().notNull().default({}),
+    takenAt: ts().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.kind] })],
 );
 
 export const baselines = pgTable(

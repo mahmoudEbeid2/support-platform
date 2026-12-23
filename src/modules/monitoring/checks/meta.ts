@@ -23,6 +23,32 @@ export const CHECKS = {
 export type CheckKey = keyof typeof CHECKS;
 export const CHECK_KEYS = Object.keys(CHECKS) as CheckKey[];
 export const isCheckKey = (k: string): k is CheckKey => Object.hasOwn(CHECKS, k);
+/** Checks of the hourly job. They never mark a site as down. */
+export const HOURLY = {
+  domain: { label: "Domain", hint: "Expiry date, registry status, transfer lock and nameservers." },
+  dns_records: { label: "DNS records", hint: "Warns when the A or MX records change." },
+  ssl: { label: "SSL certificate", hint: "The certificate is valid, and not about to expire." },
+} as const satisfies Record<string, { label: string; hint: string }>;
+export type HourlyKey = keyof typeof HOURLY;
+export const HOURLY_KEYS = Object.keys(HOURLY) as HourlyKey[];
+
+/** Everything with a row in `site_check_settings`. */
+export const SETTINGS_META: Record<CheckKey | HourlyKey, { label: string; hint: string }> = { ...CHECKS, ...HOURLY };
+export type SettingKey = keyof typeof SETTINGS_META;
+export const SETTING_KEYS = Object.keys(SETTINGS_META) as SettingKey[];
+
+/** Problems the hourly checks report, one open incident of each per site. */
+export const KIND_LABELS: Record<string, string> = {
+  domain_status: "Domain status",
+  domain_lock: "Transfer lock",
+  domain_ns: "Nameservers",
+  dns_a: "A record",
+  dns_mx: "MX record",
+  ssl: "SSL certificate",
+  expiry_domain: "Domain expired",
+  expiry_renewal: "Renewal overdue",
+};
+
 /** Incident kind of a site that refuses our requests. Not a check of its own. */
 export const BLOCKED = "blocked";
-export const checkLabel = (k: unknown) => (k === BLOCKED ? "Blocked" : typeof k === "string" && isCheckKey(k) ? CHECKS[k].label : String(k));
+export const checkLabel = (k: unknown) => (k === BLOCKED ? "Blocked" : typeof k !== "string" ? String(k) : isCheckKey(k) ? CHECKS[k].label : (KIND_LABELS[k.split(":")[0]!] ?? k));

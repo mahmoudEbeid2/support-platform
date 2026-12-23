@@ -1,0 +1,37 @@
+** Domain Name: turkiye.gov.tr
+Domain Status: Active
+Frozen Status: -
+Transfer Status: The domain is LOCKED to transfer.
+
+** Registrant:
+Example Company
+Hidden upon user request
+Hidden upon user request
+Hidden upon user request
+Hidden upon user request
+
+
+** Registrar:
+NIC Handle		: xx0000
+Organization Name	: TRABİS KK
+Address			: Example Street
+			  Example
+			  Example
+Phone			: -
+Fax			: -
+
+
+** Domain Servers:
+ns1.turkiye.gov.tr 94.55.117.7 2a00:1d58:0:1901:94:55:117:7
+ns2.turkiye.gov.tr 94.55.118.8 2a00:1d58:0:1901:94:55:118:8
+
+
+** Additional Info:
+Created on..............: 2001-Jun-07.
+Expires on..............: 2027-Jun-06.
+
+
+** Whois Server:
+Last Update Time: 2026-12-23T22:16:33+03:00
+
+

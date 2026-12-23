@@ -60,6 +60,7 @@ export interface FetchResult {
 }
 
 export interface FetchOptions {
+  method?: "GET" | "HEAD";
   timeoutMs?: number;
   maxBytes?: number;
   headers?: Record<string, string>;
@@ -73,6 +74,7 @@ export const safeFetch: Fetcher = async (url, o = {}) => {
   const timeout = AbortSignal.timeout(timeoutMs);
   const res = await fetch(url, {
     dispatcher: agent,
+    method: o.method ?? "GET",
     headers: { "user-agent": USER_AGENT, ...o.headers },
     signal: o.signal ? AbortSignal.any([o.signal, timeout]) : timeout,
   });
