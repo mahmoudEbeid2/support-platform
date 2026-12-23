@@ -57,6 +57,30 @@ export async function updateWorkspaceSettings(user: CurrentUser, input: z.input<
   });
 }
 
+/** Settings of a module, checked by the schema in its manifest. */
+export async function updateModuleSettings(user: CurrentUser, module: string, input: unknown) {
+  authorize(user, "core.settings.manage");
+  const def = getModule(module);
+  if (module === "core" || !def?.settings) throw new UserError("Unknown module.");
+  const data = def.settings.schema.parse(input) as Record<string, unknown>;
+  const workspaceId = user.workspace.id;
+  await db.transaction(async (tx) => {
+    const before = await getSettings<Record<string, unknown>>(tx, workspaceId, module);
+    await tx
+      .insert(workspaceSettings)
+      .values({ workspaceId, namespace: module, data })
+      .onConflictDoUpdate({
+        target: [workspaceSettings.workspaceId, workspaceSettings.namespace],
+        set: { data, updatedAt: new Date() },
+      });
+    await logUserAction(tx, user, {
+      action: "module.settings_change",
+      target: { type: "module", id: module, name: def.name },
+      data: diff(before, data),
+    });
+  });
+}
+
 export async function listModules(user: CurrentUser) {
   authorize(user, "core.settings.manage");
   return modules.filter((m) => m.key !== "core").map((m) => ({ key: m.key, name: m.name, enabled: user.enabledModules.has(m.key) }));

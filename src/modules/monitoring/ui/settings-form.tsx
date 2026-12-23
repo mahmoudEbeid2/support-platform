@@ -1,0 +1,31 @@
+import { saveMonitoringSettingsAction } from "@/modules/monitoring/actions";
+import type { MonitoringSettings } from "@/modules/monitoring/config";
+import { ActionForm } from "@/ui/form";
+import { Card, Field, Input, Textarea } from "@/ui/kit";
+
+export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSettings }) => (
+  <Card title="Monitoring" className="lg:col-span-2">
+    <ActionForm action={saveMonitoringSettingsAction} submit="Save monitoring settings">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="Timeout (seconds)" hint="No answer in this time means down. 3 to 30.">
+          <Input name="timeoutSeconds" type="number" min={3} max={30} defaultValue={settings.timeoutSeconds} required />
+        </Field>
+        <Field label="Slow after (seconds)" hint="Warns after 3 slow runs in a row.">
+          <Input name="slowSeconds" type="number" min={0.5} max={30} step={0.5} defaultValue={settings.slowSeconds} required />
+        </Field>
+        <Field label="Page size drop (%)" hint="Warns when the homepage is this much smaller than usual.">
+          <Input name="pageSizeDropPercent" type="number" min={10} max={99} defaultValue={settings.pageSizeDropPercent} required />
+        </Field>
+        <Field label="Retries" hint="Extra attempts, 15 seconds apart, before a new problem counts. 0 to 2.">
+          <Input name="retries" type="number" min={0} max={2} defaultValue={settings.retries} required />
+        </Field>
+        <Field label="Sites at the same time" hint="5 to 30.">
+          <Input name="concurrency" type="number" min={5} max={30} defaultValue={settings.concurrency} required />
+        </Field>
+      </div>
+      <Field label="Control URLs" hint="One per line. When many sites fail together and none of these answers, the problem is our own network and no site is marked as down.">
+        <Textarea name="controlUrls" rows={3} defaultValue={settings.controlUrls.join("\n")} required />
+      </Field>
+    </ActionForm>
+  </Card>
+);

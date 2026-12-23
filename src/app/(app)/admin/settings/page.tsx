@@ -3,7 +3,9 @@ import { requirePage } from "@/core/auth/session";
 import { db } from "@/core/db/client";
 import { recentNotifications } from "@/core/notifications/service";
 import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/settings/actions";
-import { getCoreSettings, listModules } from "@/core/settings/service";
+import { getCoreSettings, getSettings, listModules } from "@/core/settings/service";
+import type { MonitoringSettings } from "@/modules/monitoring/config";
+import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
 import { ActionButton, ActionForm } from "@/ui/form";
 import { formatDate } from "@/ui/format";
 import { Badge, Card, Field, Input, PageHeader, Select, Table, Textarea } from "@/ui/kit";
@@ -13,7 +15,12 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   const user = await requirePage("core.settings.manage");
   const { id, name, timezone } = user.workspace;
-  const [settings, modules, sent] = await Promise.all([getCoreSettings(db, id), listModules(user), recentNotifications(user)]);
+  const [settings, modules, sent, monitoring] = await Promise.all([
+    getCoreSettings(db, id),
+    listModules(user),
+    recentNotifications(user),
+    user.enabledModules.has("monitoring") ? getSettings<MonitoringSettings>(db, id, "monitoring") : null,
+  ]);
   const zones = [...new Set([timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
   return (
     <>
@@ -45,6 +52,7 @@ export default async function SettingsPage() {
             ))}
           </ul>
         </Card>
+        {monitoring && <MonitoringSettingsCard settings={monitoring} />}
         <Card title="Latest notifications" className="lg:col-span-2" actions={<ActionButton action={testAlertAction} showOk>Send test alert</ActionButton>}>
           {sent.length ? (
             <Table head={["When", "Event", "Channel", "Recipient", "Result"]}>
