@@ -30,6 +30,40 @@ Run every command from the project folder.
 
 If `HEALTHCHECK_PING_URL` is set, configure that check for a period of 1 minute and a grace time of 5 minutes.
 
+## First admin
+
+Instead of `owner:create` and its link, `db:seed` can create the first Owner with a password from `.env`. Fill in `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME` and `SEED_ADMIN_PASSWORD` (at least 10 characters), then:
+
+```sh
+docker compose run --rm web npm run db:seed
+```
+
+It also creates the workspace, the roles and their permissions when they are missing. Running it again changes nothing for a user who exists. To set the password from `.env` and sign out that user everywhere:
+
+```sh
+docker compose run --rm web npm run db:seed -- --update-password
+```
+
+In production, generate a new password for this, never one from a local run. After seeding, empty `SEED_ADMIN_PASSWORD` in `.env` and run `docker compose up -d`, so the running containers don't keep it.
+
+## Local run
+
+To try everything on your own computer, with ports 80 and 443 free:
+
+1. Copy `.env.example` to `.env` and fill it in. Use `http://localhost` for both `AUTH_URL` and `APP_DOMAIN`: Caddy then serves plain HTTP, without a certificate. The Resend, Telegram and healthchecks.io values can stay empty: the app runs, but alerts and sign-in links are not sent.
+2. Run these in order:
+   ```sh
+   docker compose build
+   docker compose up -d db
+   docker compose run --rm web npm run db:migrate
+   docker compose run --rm web npm run db:seed
+   docker compose up -d
+   docker compose ps
+   ```
+3. Open <http://localhost> and sign in with the seeded admin.
+
+`docker compose stop` stops it and keeps the data. Never reuse a local `.env` in production: generate `POSTGRES_PASSWORD`, `AUTH_SECRET` and the admin password again there.
+
 ## Update
 
 ```sh
