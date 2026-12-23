@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, notLike } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
@@ -255,11 +255,11 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
 
     /* ---------- Daily reminder: one per site, with every open incident nobody acknowledged ---------- */
 
-    // A blocked site gets one alert and no reminders.
+    // A blocked site gets one alert, and expiry dates have their own schedule.
     const open = await tx
       .select()
       .from(incidents)
-      .where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt), ne(incidents.kind, BLOCKED)))
+      .where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt), ne(incidents.kind, BLOCKED), notLike(incidents.kind, "expiry%")))
       .orderBy(incidents.startedAt);
     if (!open.length) {
       await closeEvents(tx, { ...event, types: ["monitoring.reminder"] });

@@ -1,12 +1,12 @@
 "use client";
 
-import { Activity, Building, Circle, Clock, Globe, List, Menu, Settings, Shield, Users, X, type LucideIcon } from "lucide-react";
+import { Activity, Building, CalendarClock, Circle, Clock, Globe, List, Menu, Settings, Shield, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { cn } from "./cn";
 
-const icons: Record<string, LucideIcon> = { activity: Activity, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, settings: Settings };
+const icons: Record<string, LucideIcon> = { activity: Activity, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, settings: Settings };
 type Item = { label: string; href: string; icon: string };
 
 export function Sidebar({ title, groups, footer }: { title: string; groups: { label?: string; items: Item[] }[]; footer: ReactNode }) {

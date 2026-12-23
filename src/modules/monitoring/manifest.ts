@@ -12,6 +12,36 @@ const openSite = (e: EventRecord, { link }: RenderCtx) =>
   e.site ? [{ label: "Open site", href: link(`/sites/${e.site.id}/monitoring`) }] : [];
 const openDashboard = ({ link }: RenderCtx) => [{ label: "Open monitoring", href: link("/monitoring") }];
 
+/** "Intentional change" is on the page, behind a login: link previews open links by themselves. */
+const openChange = (e: EventRecord, ctx: RenderCtx) => [
+  ...openSite(e, ctx),
+  ...(e.site && e.payload.accept ? [{ label: "Intentional change?", href: ctx.link(`/sites/${e.site.id}/monitoring#${e.payload.accept}`) }] : []),
+];
+const problem = (icon: string): EventTypeDef["render"] => (e, ctx) => ({
+  title: `${icon} ${siteName(e)}: ${checkLabel(e.payload.check)} problem`,
+  lines: [
+    `Check: ${checkLabel(e.payload.check)} — ${e.payload.cause}`,
+    ...((e.payload.lines ?? []) as string[]),
+    `Since: ${ctx.date(time(e.payload.since))}`,
+  ],
+  actions: openChange(e, ctx),
+});
+
+const KINDS: Record<string, string> = { domain: "Domain", ssl: "SSL certificate", renewal: "Renewal" };
+const SOURCES: Record<string, string> = { rdap: "RDAP", whois: "WHOIS", manual: "entered by hand", certificate: "live certificate" };
+const expiryName = (e: EventRecord) => `${KINDS[String(e.payload.kind)]} ${e.payload.name}`;
+const expiryLines = (e: EventRecord, ctx: RenderCtx) => [
+  ...(e.site && e.site.domain !== e.payload.name ? [`Site: ${e.site.domain}`] : []),
+  `Expires: ${ctx.date(time(e.payload.expiresAt))} ${time(e.payload.expiresAt).getUTCFullYear()}`,
+  `Source: ${SOURCES[String(e.payload.source)] ?? e.payload.source}`,
+];
+const openRenewals = (e: EventRecord, ctx: RenderCtx) => [...openSite(e, ctx), { label: "Upcoming renewals", href: ctx.link("/renewals") }];
+const expiry = (icon: string): EventTypeDef["render"] => (e, ctx) => {
+  const days = Number(e.payload.daysLeft);
+  const when = days > 0 ? `expires in ${days} day${days === 1 ? "" : "s"}` : days === 0 ? "expired today" : `expired ${-days} day${days === -1 ? "" : "s"} ago`;
+  return { title: `${icon} ${expiryName(e)} ${when}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) };
+};
+
 const alert = { readPermission: "monitoring.read", ackPermission: "monitoring.ack" } as const;
 const notice = { severity: "info", readPermission: "monitoring.read" } as const;
 
@@ -30,7 +60,10 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     designer: ["monitoring.read"],
     client: ["monitoring.read"],
   },
-  nav: [{ label: "Monitoring", href: "/monitoring", icon: "activity", permission: "monitoring.read", order: 5 }],
+  nav: [
+    { label: "Monitoring", href: "/monitoring", icon: "activity", permission: "monitoring.read", order: 5 },
+    { label: "Upcoming renewals", href: "/renewals", icon: "calendar", permission: "monitoring.read", order: 7 },
+  ],
   siteTabs: [{ key: "monitoring", label: "Monitoring", permission: "monitoring.read", order: 10 }],
   events: {
     "monitoring.site_down": {
@@ -56,11 +89,14 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     "monitoring.check_failing": {
       ...alert,
       severity: "warning",
-      render: (e, ctx) => ({
-        title: `🟡 ${siteName(e)}: ${checkLabel(e.payload.check)} problem`,
-        lines: [`Check: ${checkLabel(e.payload.check)} — ${e.payload.cause}`, `Since: ${ctx.date(time(e.payload.since))}`],
-        actions: openSite(e, ctx),
-      }),
+      render: problem("🟡"),
+    },
+    "monitoring.check_critical": { ...alert, severity: "critical", render: problem("🔴") },
+    "monitoring.expiry_soon": { ...alert, severity: "warning", render: expiry("🟡") },
+    "monitoring.expiry_urgent": { ...alert, severity: "critical", render: expiry("🔴") },
+    "monitoring.expiry_renewed": {
+      ...notice,
+      render: (e, ctx) => ({ title: `✅ Renewed: ${expiryName(e)}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) }),
     },
     "monitoring.check_recovered": {
       ...notice,
@@ -133,6 +169,14 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     {
       key: "monitoring.uptime", label: "Uptime checks", cron: "*/5 * * * *",
       perSite: true, staleAfterMinutes: 15, timeoutSeconds: 600, retries: 0,
+    },
+    {
+      key: "monitoring.hourly", label: "Hourly checks", cron: "10 * * * *",
+      perSite: true, staleAfterMinutes: 180, timeoutSeconds: 2700, retries: 0,
+    },
+    {
+      key: "monitoring.whois_refresh", label: "Domain lookup", cron: "20 4 * * *",
+      perSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 3000, retries: 0,
     },
     { key: "monitoring.cleanup", label: "Monitoring cleanup", cron: "45 3 * * *", timeoutSeconds: 300, retries: 2 },
   ],
