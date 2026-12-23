@@ -21,7 +21,8 @@ export interface Discovery {
 const looksLikeSitemap = (status: number, body: string) =>
   status === 200 && /<(urlset|sitemapindex)[\s>]/i.test(body.slice(0, 5000));
 
-async function findSitemap(origin: string, get: Fetcher) {
+/** Where the sitemap is: robots.txt first, then the usual names. */
+export async function findSitemap(origin: string, get: Fetcher) {
   const candidates: string[] = [];
   const robots = await get(`${origin}/robots.txt`).catch(() => null);
   if (robots?.status === 200) {
@@ -86,7 +87,7 @@ export function findSslExpiry(host: string): Promise<string | null> {
   });
 }
 
-const decodeEntities = (s: string) =>
+export const decodeEntities = (s: string) =>
   s
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Math.min(Number(d), 0x10ffff)))

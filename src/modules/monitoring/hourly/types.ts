@@ -1,5 +1,5 @@
 import type { Tx } from "@/core/db/client";
-import type { Fetcher } from "@/core/http/safe-fetch";
+import type { Fetcher, FetchResult } from "@/core/http/safe-fetch";
 import type { sites } from "@/core/sites/schema";
 import type { HourlyKey } from "../checks/meta";
 import type { CheckConfig, MonitoringSettings } from "../config";
@@ -24,6 +24,8 @@ export interface HourlyCtx extends HourlyDeps {
   signal: AbortSignal;
   settings: MonitoringSettings;
   config: CheckConfig;
+  /** The homepage, fetched once per run. Null when it doesn't work: then its content says nothing. */
+  home(): Promise<FetchResult | null>;
   /**
    * One site speaks for a registrable domain, so `shop.example.com` and
    * `example.com` don't both alert about it.
@@ -38,6 +40,6 @@ export interface HourlyCheck {
   key: HourlyKey;
   /** Incidents it can open. They close quietly when the check is turned off. */
   kinds: string[];
-  /** Talks to the network, outside the transaction. */
-  collect(site: HourlySite, ctx: HourlyCtx): Promise<Apply>;
+  /** Talks to the network, outside the transaction. Null when it can't tell, so nothing changes. */
+  collect(site: HourlySite, ctx: HourlyCtx): Promise<Apply | null>;
 }

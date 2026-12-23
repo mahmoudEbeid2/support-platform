@@ -6,11 +6,18 @@ const timeoutSeconds = z.coerce.number().int().min(3).max(30);
 const slowSeconds = z.coerce.number().min(0.5).max(30);
 const pageSizeDropPercent = z.coerce.number().int().min(10).max(99);
 
+const wooDropPercent = z.coerce.number().int().min(1).max(99);
+const manyPagesPercent = z.coerce.number().int().min(1).max(99);
+
 /** Workspace defaults. The limits keep a full run inside the job timeout. */
 export const monitoringSettingsSchema = z.object({
   timeoutSeconds,
   slowSeconds,
   pageSizeDropPercent,
+  /** A category that loses more than this is an alert. */
+  wooDropPercent,
+  /** More missing pages than this part of the sitemap are one urgent alert. */
+  manyPagesPercent,
   /** A site that blocks us this long is no longer monitored, so say it once. */
   blockedAlertMinutes: z.coerce.number().int().min(5).max(1440),
   retries: z.coerce.number().int().min(0).max(2),
@@ -29,6 +36,8 @@ export const monitoringDefaults: MonitoringSettings = {
   timeoutSeconds: 15,
   slowSeconds: 5,
   pageSizeDropPercent: 70,
+  wooDropPercent: 20,
+  manyPagesPercent: 20,
   blockedAlertMinutes: 60,
   retries: 2,
   concurrency: 10,
@@ -49,6 +58,9 @@ export const siteConfigSchemas = {
   domain: z.object({}),
   dns_records: z.object({}),
   ssl: z.object({}),
+  sitemap: z.object({ manyPagesPercent: optional(manyPagesPercent) }),
+  woo: z.object({ wooDropPercent: optional(wooDropPercent) }),
+  noindex: z.object({}),
   page_size: z.object({ pageSizeDropPercent: optional(pageSizeDropPercent) }),
 } satisfies Record<SettingKey, z.ZodType>;
 
@@ -59,6 +71,8 @@ export interface CheckConfig {
   timeoutSeconds: number;
   slowSeconds: number;
   pageSizeDropPercent: number;
+  wooDropPercent: number;
+  manyPagesPercent: number;
   /** Hosts without `www.`. */
   allowedHosts: string[];
   text: string;
@@ -81,6 +95,8 @@ export function mergeConfig(settings: MonitoringSettings, rows: StoredCheckSetti
     timeoutSeconds: siteConfig(rows, "http").timeoutSeconds ?? settings.timeoutSeconds,
     slowSeconds: siteConfig(rows, "slow").slowSeconds ?? settings.slowSeconds,
     pageSizeDropPercent: siteConfig(rows, "page_size").pageSizeDropPercent ?? settings.pageSizeDropPercent,
+    wooDropPercent: siteConfig(rows, "woo").wooDropPercent ?? settings.wooDropPercent,
+    manyPagesPercent: siteConfig(rows, "sitemap").manyPagesPercent ?? settings.manyPagesPercent,
     allowedHosts: siteConfig(rows, "redirect").allowedHosts,
     text: siteConfig(rows, "must_contain").text,
   };

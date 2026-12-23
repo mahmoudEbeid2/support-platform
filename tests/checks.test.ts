@@ -178,6 +178,6 @@ describe("configuration", () => {
       { check: "slow", enabled: true, config: { slowSeconds: "fast" } },
       { check: "redirect", enabled: true, config: { allowedHosts: ["other.com"] } },
     ];
-    expect(mergeConfig(monitoringDefaults, rows)).toEqual({ timeoutSeconds: 25, slowSeconds: 5, pageSizeDropPercent: 70, allowedHosts: ["other.com"], text: "" });
+    expect(mergeConfig(monitoringDefaults, rows)).toEqual({ timeoutSeconds: 25, slowSeconds: 5, pageSizeDropPercent: 70, wooDropPercent: 20, manyPagesPercent: 20, allowedHosts: ["other.com"], text: "" });
   });
 });

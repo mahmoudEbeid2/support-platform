@@ -1,21 +1,25 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import pLimit from "p-limit";
 import { db } from "@/core/db/client";
-import { safeFetch } from "@/core/http/safe-fetch";
+import { safeFetch, type FetchResult } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
 import type { JobContext, JobResult } from "@/core/modules/types";
 import { getSettings } from "@/core/settings/service";
 import { sites } from "@/core/sites/schema";
+import { blockedReason } from "../checks/http";
 import { isActive, mergeConfig, type MonitoringSettings } from "../config";
 import { applyExpiry, renewalItem } from "../expiry";
 import { syncProblem } from "../problems";
 import { renewals, siteCheckSettings, siteState } from "../schema";
 import { dnsRecordsCheck, domainCheck, liveRecords } from "./dns-records";
+import { noindexCheck } from "./noindex";
+import { sitemapCheck } from "./sitemap";
 import { inspectTls, sslCheck } from "./ssl";
+import { wooCheck } from "./woo";
 import type { Apply, HourlyCheck, HourlyDeps, HourlySite } from "./types";
 
 const realDeps: HourlyDeps = { get: safeFetch, inspectTls, records: liveRecords, now: () => new Date(), confirmDelayMs: 5_000 };
-const CHECKS: HourlyCheck[] = [domainCheck, dnsRecordsCheck, sslCheck];
+const CHECKS: HourlyCheck[] = [domainCheck, dnsRecordsCheck, sslCheck, sitemapCheck, wooCheck, noindexCheck];
 /** These checks do more work per site than the uptime ones, and nobody waits for them. */
 const CONCURRENCY = 5;
 
@@ -47,7 +51,9 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
         signal.throwIfAborted();
         const own = rows.filter((r) => r.siteId === site.id);
         const config = mergeConfig(settings, own);
-        const ctx = { ...deps, signal, settings, config, ownsDomain: owners.get(site.registrableDomain) === site.id };
+        let page: Promise<FetchResult | null> | undefined;
+        const home = () => (page ??= loadHome(site, deps, config.timeoutSeconds * 1000, signal));
+        const ctx = { ...deps, signal, settings, config, home, ownsDomain: owners.get(site.registrableDomain) === site.id };
         let failed = false;
         const attempt = async (name: string, fn: () => Promise<void>) => {
           try {
@@ -61,13 +67,14 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
         // One broken check must not hide the result of the others.
         for (const check of CHECKS) {
           await attempt(check.key, async () => {
-            const apply: Apply = isActive(check.key, own, config)
+            const on = isActive(check.key, own, config) && (check.key !== "woo" || site.hasWoocommerce);
+            const apply: Apply | null = on
               ? await check.collect(site, ctx)
               : async (tx, now) => {
                   for (const kind of check.kinds) await syncProblem(tx, site, kind, null, now, { silent: true });
                 };
             signal.throwIfAborted();
-            await save(site, apply, deps.now());
+            if (apply) await save(site, apply, deps.now());
           });
         }
         if (!failed) processed++;
@@ -77,6 +84,17 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
 
   processed += await checkManualRenewals(workspaceId, siteId, settings, deps.now(), errors);
   return { processed, errors };
+}
+
+/** The uptime job reports a homepage that fails. Here it only means: don't judge the content. */
+async function loadHome(site: HourlySite, { get }: HourlyDeps, timeoutMs: number, signal: AbortSignal) {
+  try {
+    const page = await get(site.url, { timeoutMs, signal });
+    return page.status >= 400 || blockedReason(page) ? null : page;
+  } catch {
+    signal.throwIfAborted();
+    return null;
+  }
 }
 
 /** One transaction per site and check, in line with the uptime job's changes to the same site. */

@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Tx } from "@/core/db/client";
+import type { Executor, Tx } from "@/core/db/client";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { baselines, incidents, snapshots } from "./schema";
 
@@ -58,21 +58,30 @@ export async function syncProblem(tx: Tx, site: SiteRef, kind: string, problem: 
 type Json = Record<string, unknown>;
 const key = (siteId: string, kind: BaselineKind) => and(eq(baselines.siteId, siteId), eq(baselines.kind, kind));
 
-export async function readBaseline<T extends object>(tx: Tx, siteId: string, kind: BaselineKind): Promise<T | null> {
-  const [row] = await tx.select({ data: baselines.data }).from(baselines).where(key(siteId, kind));
-  return (row?.data as T | undefined) ?? null;
+export async function readBaseline<T extends object>(ex: Executor, siteId: string, kind: BaselineKind) {
+  const [row] = await ex.select({ data: baselines.data, setAt: baselines.setAt }).from(baselines).where(key(siteId, kind));
+  return row ? { data: row.data as T, setAt: row.setAt } : null;
 }
 
-/** By the system: the first one, or a growth of it. Keeps the date and author of an existing one. */
-export async function saveBaseline(tx: Tx, site: SiteRef, kind: BaselineKind, data: object, now: Date) {
+/** By the system: the first one, or a growth of it, which keeps the date and author. `restart` when the old one is void. */
+export async function saveBaseline(tx: Tx, site: SiteRef, kind: BaselineKind, data: object, now: Date, o: { restart?: boolean } = {}) {
   await tx
     .insert(baselines)
     .values({ workspaceId: site.workspaceId, siteId: site.id, kind, data: data as Json, setAt: now })
-    .onConflictDoUpdate({ target: [baselines.siteId, baselines.kind], set: { data: data as Json } });
+    .onConflictDoUpdate({ target: [baselines.siteId, baselines.kind], set: { data: data as Json, ...(o.restart && { setAt: now, setBy: null }) } });
 }
 
-export async function readSnapshot<D extends object, S extends object>(tx: Tx, siteId: string, kind: SnapshotKind) {
-  const [row] = await tx.select().from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind)));
+/** Someone accepted a change, or another run finished, while this one was still looking. */
+export async function isStale(tx: Tx, siteId: string, kind: "sitemap" | "woo", base: { setAt: Date } | null, last: { takenAt: Date } | null) {
+  const [[b], [s]] = [
+    await tx.select({ at: baselines.setAt }).from(baselines).where(key(siteId, kind)),
+    await tx.select({ at: snapshots.takenAt }).from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind))),
+  ];
+  return b?.at.getTime() !== base?.setAt.getTime() || s?.at.getTime() !== last?.takenAt.getTime();
+}
+
+export async function readSnapshot<D extends object, S extends object>(ex: Executor, siteId: string, kind: SnapshotKind) {
+  const [row] = await ex.select().from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, kind)));
   return row ? { data: row.data as D, summary: row.summary as S, takenAt: row.takenAt } : null;
 }
 

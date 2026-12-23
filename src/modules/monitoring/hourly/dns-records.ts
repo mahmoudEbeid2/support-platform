@@ -43,7 +43,7 @@ const show = (list: string[]) => list.join(", ") || "none";
 
 /** Compares what was seen with the baseline. The first value becomes the baseline. */
 async function compare(tx: Tx, site: HourlySite, seen: DnsData, now: Date) {
-  const base = (await readBaseline<DnsData>(tx, site.id, "dns")) ?? {};
+  const base = (await readBaseline<DnsData>(tx, site.id, "dns"))?.data ?? {};
   const next: DnsData = { ...base };
   // The site was edited: its old records mean nothing.
   if (seen.host && base.host !== seen.host) Object.assign(next, { host: seen.host, a: undefined });

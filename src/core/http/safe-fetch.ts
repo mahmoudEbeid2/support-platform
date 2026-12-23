@@ -1,5 +1,6 @@
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from "node:dns";
 import { BlockList, isIP, type LookupFunction } from "node:net";
+import { gunzipSync } from "node:zlib";
 import { Agent, buildConnector, fetch } from "undici";
 
 export const USER_AGENT = "SupportMonitor/1.0 (+site monitoring)";
@@ -90,9 +91,19 @@ export const safeFetch: Fetcher = async (url, o = {}) => {
     status: res.status,
     url: res.url,
     headers: res.headers,
-    body: Buffer.concat(chunks).subarray(0, maxBytes).toString("utf8"),
+    body: unzip(Buffer.concat(chunks).subarray(0, maxBytes), maxBytes).toString("utf8"),
   };
 };
+
+/** A `.gz` file, such as `sitemap.xml.gz`. The size limit also stops zip bombs. */
+export function unzip(body: Buffer, maxBytes: number) {
+  if (body[0] !== 0x1f || body[1] !== 0x8b) return body;
+  try {
+    return gunzipSync(body, { maxOutputLength: maxBytes });
+  } catch {
+    return body;
+  }
+}
 
 /** The useful part of a network error ("ENOTFOUND", "certificate has expired"…). */
 export function describeError(err: unknown): string {
