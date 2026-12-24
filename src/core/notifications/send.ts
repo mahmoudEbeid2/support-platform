@@ -1,5 +1,6 @@
-import { Resend } from "resend";
 import type { RenderedEvent } from "@/core/modules/types";
+import { emailSetup, providerName } from "./email/config";
+import { deliver, type Delivery, type DeliverOptions } from "./email/deliver";
 
 export const appUrl = (path = "/") => new URL(path, process.env.AUTH_URL ?? "http://localhost:3000").href;
 
@@ -8,7 +9,7 @@ export interface Email {
   subject: string;
   lines: string[];
   actions?: { label: string; href: string }[];
-  /** Resend drops a second send with the same key. */
+  /** The same key is never sent twice by Resend. For SMTP, `dispatchNotifications` takes care of it. */
   idempotencyKey?: string;
 }
 
@@ -27,28 +28,24 @@ ${(m.actions ?? []).map((a) => `<p style="margin:20px 0"><a href="${esc(a.href)}
 const emailText = (m: Email) =>
   [m.subject, "", ...m.lines, "", ...(m.actions ?? []).map((a) => `${a.label}: ${a.href}`)].join("\n");
 
-/** Without these the app runs, but offers nothing that needs an email. */
-export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
-
-export async function sendEmail(m: Email) {
-  if (process.env.NODE_ENV === "test") {
+/** With the primary provider, or the fallback when that one fails. Throws a `DeliveryError` when nobody could send it. */
+export async function sendEmail(m: Email, options: DeliverOptions = {}): Promise<Delivery> {
+  const { primary } = emailSetup();
+  if (process.env.NODE_ENV === "test" && !options.transports) {
     testOutbox.push(m);
-    return;
+    return { provider: options.only ?? primary ?? "resend", failures: [] };
   }
-  const { RESEND_API_KEY, EMAIL_FROM } = process.env;
-  if (!RESEND_API_KEY || !EMAIL_FROM) {
-    // Local development without Resend: the links are still usable.
-    if (process.env.NODE_ENV === "development") {
-      console.log(`[email to ${m.to}]\n${emailText(m)}`);
-      return;
-    }
-    throw new Error("RESEND_API_KEY or EMAIL_FROM is not set");
+  // Local development without a provider: the links are still usable.
+  if (!primary && process.env.NODE_ENV === "development") {
+    console.log(`[email to ${m.to}]\n${emailText(m)}`);
+    return { provider: "resend", failures: [] };
   }
-  const { error } = await new Resend(RESEND_API_KEY).emails.send(
-    { from: EMAIL_FROM, to: m.to, subject: m.subject, html: emailHtml(m), text: emailText(m) },
-    m.idempotencyKey ? { idempotencyKey: m.idempotencyKey } : undefined,
+  const sent = await deliver(
+    { from: process.env.EMAIL_FROM ?? "", to: m.to, subject: m.subject, html: emailHtml(m), text: emailText(m), key: m.idempotencyKey },
+    options,
   );
-  if (error) throw new Error(`Resend: ${error.message}`);
+  for (const f of sent.failures) console.warn(`[email] ${providerName[f.provider]} failed, sent with ${providerName[sent.provider]}: ${f.error}`);
+  return sent;
 }
 
 export async function sendTelegram(chatId: string, m: RenderedEvent) {

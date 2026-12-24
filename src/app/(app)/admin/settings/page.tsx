@@ -2,15 +2,16 @@ import { CircleCheck, CircleOff, CircleX, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { db } from "@/core/db/client";
-import { recentNotifications } from "@/core/notifications/service";
+import { type EmailProvider, providerName } from "@/core/notifications/email/config";
+import { emailStatus, recentNotifications } from "@/core/notifications/service";
 import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/settings/actions";
 import { getCoreSettings, getSettings, listModules } from "@/core/settings/service";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
 import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
-import { ActionButton, SettingsForm } from "@/ui/form";
+import { ActionButton, FormDialog, SettingsForm } from "@/ui/form";
 import { eventName, formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
-import { Badge, Card, Field, Input, PageHeader, Select, Textarea } from "@/ui/kit";
+import { Badge, Card, Details, Field, Input, Notice, PageHeader, Select, Textarea } from "@/ui/kit";
 import { SectionNav } from "./section-nav";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -21,15 +22,24 @@ const SENT = {
   pending: { label: "Waiting", tone: "neutral", icon: Clock },
 } as const;
 
+/** "at 14:05", or with the date when it wasn't today. */
+const failedAt = (at: string, timezone: string) => {
+  const full = formatDate(at, timezone);
+  const today = formatDate(new Date(), timezone, false);
+  return full.startsWith(today) ? `at ${full.slice(-5)}` : `on ${full}`;
+};
+
 export default async function SettingsPage() {
   const user = await requirePage("core.settings.manage");
   const { id, name, timezone } = user.workspace;
-  const [settings, modules, sent, monitoring] = await Promise.all([
+  const [settings, modules, sent, email, monitoring] = await Promise.all([
     getCoreSettings(db, id),
     listModules(user),
     recentNotifications(user),
+    emailStatus(user),
     user.enabledModules.has("monitoring") ? getSettings<MonitoringSettings>(db, id, "monitoring") : null,
   ]);
+  const providers = [email.primary, email.fallback].filter((p): p is EmailProvider => p !== null);
   const zones = [...new Set([timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
   const sections = [
     { id: "workspace", label: "Workspace and alerts" },
@@ -59,11 +69,36 @@ export default async function SettingsPage() {
                   </Field>
                 </div>
               </SettingsForm>
+              <section className="mt-6 space-y-3 border-t border-line pt-4">
+                <h3 className="type-label">How emails are sent</h3>
+                {email.warning && (
+                  <Notice tone="warn" title={`${providerName[email.warning.provider]} failed ${failedAt(email.warning.at, timezone)}, sent with ${providerName[email.warning.sentWith]}`}>{email.warning.error}</Notice>
+                )}
+                {email.ignored && <Notice tone="warn">EMAIL_PROVIDER is “{email.ignored}”, but that provider isn&apos;t fully set in .env.</Notice>}
+                {email.primary ? (
+                  <Details
+                    items={[
+                      ["Primary", providerName[email.primary]],
+                      ["Fallback", email.fallback ? providerName[email.fallback] : "None"],
+                      ["Last sent", email.lastSent?.at ? <><RelativeTime date={email.lastSent.at} exact={formatDate(email.lastSent.at, timezone)} />{email.lastSent.provider && ` with ${providerName[email.lastSent.provider]}`}</> : "Nothing yet"],
+                    ]}
+                  />
+                ) : <p className="text-muted">Not set up, so no emails go out. Set EMAIL_FROM and a provider (Resend or SMTP) in .env on the server.</p>}
+              </section>
             </Card>
           </div>
           {monitoring && <div id="monitoring"><MonitoringSettingsCard settings={monitoring} /></div>}
           <div id="notifications">
-            <Card title="Latest alerts" hint="What we sent, and whether it arrived" actions={<ActionButton action={testAlertAction}>Send test alert</ActionButton>}>
+            <Card title="Latest alerts" hint="What we sent, and whether it arrived" actions={
+              <FormDialog label="Send test alert" title="Send test alert" description="Shows up here in a few seconds." action={testAlertAction} submit="Send">
+                <Field label="Send with" hint="With one provider, only the emails go out: no Telegram, no fallback and no retry.">
+                  <Select name="with" defaultValue="">
+                    <option value="">{email.fallback ? `The usual way: ${providerName[email.primary!]}, then ${providerName[email.fallback]}` : `The usual way${email.primary ? `: ${providerName[email.primary]}` : ""}`}</option>
+                    {providers.map((p) => <option key={p} value={p}>Only {providerName[p]}</option>)}
+                  </Select>
+                </Field>
+              </FormDialog>
+            }>
               {sent.length ? (
                 <ul className="divide-y divide-line">
                   {sent.map((n) => {
@@ -72,7 +107,8 @@ export default async function SettingsPage() {
                       <li key={n.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                         <div className="min-w-0">
                           <p className="type-label">{eventName(n.type)}</p>
-                          <p className="type-hint wrap-anywhere text-muted">{n.channel === "telegram" ? "Telegram" : "Email"} to <span className={n.channel === "telegram" ? "num" : undefined}>{n.recipient}</span></p>
+                          <p className="type-hint wrap-anywhere text-muted">{n.channel === "telegram" ? "Telegram" : "Email"} to <span className={n.channel === "telegram" ? "num" : undefined}>{n.recipient}</span>{n.provider && ` with ${providerName[n.provider]}`}</p>
+                          {n.status === "sent" && n.failures?.map((f) => <p key={f.provider} className="type-hint mt-1 wrap-anywhere text-warn-text">{providerName[f.provider]} failed: {f.error}</p>)}
                           {n.error && <p className="type-hint mt-1 wrap-anywhere text-bad-text">{n.error}</p>}
                         </div>
                         <div className="type-hint flex items-center gap-3 text-hint"><RelativeTime date={n.createdAt} exact={formatDate(n.createdAt, timezone)} /><Badge tone={look.tone} icon={look.icon}>{look.label}</Badge></div>

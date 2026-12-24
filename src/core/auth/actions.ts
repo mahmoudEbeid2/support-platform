@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { errorMessage, formFields, type FormState } from "@/core/actions";
 import { logUserAction } from "@/core/activity/service";
 import { db } from "@/core/db/client";
-import { emailConfigured } from "@/core/notifications/send";
+import { emailConfigured } from "@/core/notifications/email/config";
 import { acceptInvitation, requestLoginLink, resetPassword } from "@/core/users/service";
 import { email as emailSchema } from "@/core/validation";
 import { signIn, signOut } from "./index";

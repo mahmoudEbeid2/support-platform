@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { acceptInviteAction } from "@/core/auth/actions";
-import { emailConfigured } from "@/core/notifications/send";
+import { emailConfigured } from "@/core/notifications/email/config";
 import { getInvitation } from "@/core/users/service";
 import { ActionForm } from "@/ui/form";
 import { Badge, Field, Input, Notice, textLink } from "@/ui/kit";

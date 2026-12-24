@@ -2,6 +2,7 @@
 
 import { mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
+import { EMAIL_PROVIDERS } from "@/core/notifications/email/config";
 import { sendTestAlert } from "@/core/notifications/service";
 import { setModuleEnabled, updateWorkspaceSettings } from "./service";
 
@@ -16,9 +17,9 @@ export async function saveSettingsAction(_: FormState, fd: FormData) {
   );
 }
 
-export async function testAlertAction() {
+export async function testAlertAction(_: FormState, fd: FormData) {
   return mutate(async () => {
-    await sendTestAlert(await requireUser());
+    await sendTestAlert(await requireUser(), EMAIL_PROVIDERS.find((p) => p === fd.get("with")));
     return "Queued. Reload in a few seconds to see the result.";
   });
 }

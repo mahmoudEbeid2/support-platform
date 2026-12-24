@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { requestResetAction } from "@/core/auth/actions";
-import { emailConfigured } from "@/core/notifications/send";
+import { emailConfigured } from "@/core/notifications/email/config";
 import { ActionForm } from "@/ui/form";
 import { Field, Input, textLink } from "@/ui/kit";
 import { AuthTitle } from "../title";

@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
 import type { EventRecord, RenderedEvent } from "@/core/modules/types";
+import type { EmailProvider } from "@/core/notifications/email/config";
 import { appUrl } from "@/core/notifications/send";
 import { roles } from "@/core/permissions/schema";
 import { getCoreSettings } from "@/core/settings/service";
@@ -16,13 +17,15 @@ export interface NewEvent {
   dedupeKey: string;
   siteId?: string;
   payload?: Record<string, unknown>;
+  /** Only emails, and only with this provider. */
+  onlyProvider?: EmailProvider;
 }
 
 /**
  * Writes the event and queues its notifications together. Pass the open
  * transaction that changed the state. Returns false for a duplicate.
  */
-export async function emitEvent(ex: Executor, e: NewEvent): Promise<boolean> {
+export async function emitEvent(ex: Executor, { onlyProvider, ...e }: NewEvent): Promise<boolean> {
   const def = eventDef(e.module, e.type);
   if (!def) throw new Error(`Unknown event type: ${e.module}/${e.type}`);
   const payload = e.payload ?? {};
@@ -35,9 +38,9 @@ export async function emitEvent(ex: Executor, e: NewEvent): Promise<boolean> {
       .returning({ id: events.id });
     if (!row) return false;
     if (def.notify === false) return true;
-    const recipients = await alertRecipients(tx, e.workspaceId);
+    const recipients = (await alertRecipients(tx, e.workspaceId)).filter((r) => !onlyProvider || r.channel === "email");
     if (recipients.length) {
-      await tx.insert(notifications).values(recipients.map((r) => ({ ...r, workspaceId: e.workspaceId, eventId: row.id })));
+      await tx.insert(notifications).values(recipients.map((r) => ({ ...r, workspaceId: e.workspaceId, eventId: row.id, onlyProvider })));
     }
     return true;
   });

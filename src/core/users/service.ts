@@ -6,7 +6,8 @@ import { consumeAuthToken, createAuthToken, hashToken, newToken, TOKEN_MINUTES }
 import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
-import { appUrl, emailConfigured, sendEmail } from "@/core/notifications/send";
+import { emailConfigured } from "@/core/notifications/email/config";
+import { appUrl, sendEmail } from "@/core/notifications/send";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { assertCanGrant, getRole } from "@/core/permissions/service";
@@ -15,7 +16,7 @@ import { workspaces } from "@/core/workspaces/schema";
 import { invitations, users, workspaceMembers } from "./schema";
 
 const INVITE_DAYS = 7;
-const NO_EMAIL = "Email sending isn't set up on this server, so no email was sent. Set RESEND_API_KEY and EMAIL_FROM first.";
+const NO_EMAIL = "Email sending isn't set up on this server, so no email was sent. Set EMAIL_FROM and a provider (Resend or SMTP) in .env first.";
 
 /* ---------- Members ---------- */
 

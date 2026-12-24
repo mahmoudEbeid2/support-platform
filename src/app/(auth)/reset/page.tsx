@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { resetPasswordAction } from "@/core/auth/actions";
 import { isTokenValid } from "@/core/auth/tokens";
-import { emailConfigured } from "@/core/notifications/send";
+import { emailConfigured } from "@/core/notifications/email/config";
 import { ActionForm } from "@/ui/form";
 import { Notice, textLink } from "@/ui/kit";
 import { PasswordField } from "@/ui/password-field";

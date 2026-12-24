@@ -215,6 +215,19 @@ docker compose logs backup
 
 The **Jobs** page shows every run, its duration and its errors.
 
+## Email
+
+Set `EMAIL_FROM` and at least one provider in `.env`, then run `docker compose up -d`:
+
+- **Resend:** `RESEND_API_KEY`.
+- **SMTP:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD`. `SMTP_SECURE` is optional: `true` for port 465, `false` for 587. The connection is always encrypted.
+
+With both, the second one sends when the first one fails. `EMAIL_PROVIDER` chooses which goes first (`resend` or `smtp`). Without it, Resend does.
+
+**Settings** shows the two providers, the last email that went out, and a warning when the first one failed. **Send test alert** can test each one alone.
+
+An alert is not sent again when nobody can know whether it arrived, for example when the connection to the SMTP server breaks after it got the whole email. Then it is marked as failed, with that reason.
+
 ## Backups
 
 A compressed dump is written to `./backups` every day and kept for 14 days. To make one now:
@@ -258,6 +271,6 @@ On a new server, do steps 1 to 4 of **First setup by hand**, put the dump in `ba
 
 After 10 wrong tries for one email, signing in pauses for 15 minutes. The login page says how long is left.
 
-**Forgot password?** and **Email link** are only on the login page when `RESEND_API_KEY` and `EMAIL_FROM` are both set in `.env`. If they are there but no email arrives, look for `[auth] email failed` in the `web` logs.
+**Forgot password?** and **Email link** are only on the login page when email is set up in `.env`. If they are there but no email arrives, look for `[auth] email failed` in the `web` logs. See **Email**.
 
 Without email, set the Owner's password from `.env`: see `--update-password` under **First admin**.

@@ -1,6 +1,8 @@
 import { index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
+import type { EmailFailure } from "@/core/notifications/email/deliver";
+import { EMAIL_PROVIDERS } from "@/core/notifications/email/config";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
 
@@ -44,6 +46,14 @@ export const notifications = pgTable(
     nextAttemptAt: createdAt(),
     sentAt: ts(),
     error: text(),
+    /** Emails: who sent it. */
+    provider: text({ enum: EMAIL_PROVIDERS }),
+    /** Emails: who failed in the last attempt, and why. Also when the fallback then worked. */
+    failures: jsonb().$type<EmailFailure[]>(),
+    /** Emails: only with this provider, and only once. For testing it alone. */
+    onlyProvider: text({ enum: EMAIL_PROVIDERS }),
+    /** Emails: set while a provider has it. Still there later means the worker died, and nobody knows if it was sent. */
+    trying: text({ enum: EMAIL_PROVIDERS }),
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.eventId, t.channel, t.recipient), index().on(t.status, t.nextAttemptAt)],

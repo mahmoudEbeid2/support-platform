@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/core/auth/safe-next";
 import { getUser } from "@/core/auth/session";
-import { emailConfigured } from "@/core/notifications/send";
+import { emailConfigured } from "@/core/notifications/email/config";
 import { Notice } from "@/ui/kit";
 import { AuthTitle } from "../title";
 import { LoginForm } from "./login-form";
