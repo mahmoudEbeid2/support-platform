@@ -127,4 +127,8 @@ On a new server, do steps 1 to 4 of **First setup**, put the dump in `backups`, 
 
 ## Locked out
 
-Use **Forgot password** on the login page. If email isn't working, fix `RESEND_API_KEY` and `EMAIL_FROM` in `.env` first, and look for `[auth] email failed` in the `web` logs.
+After 10 wrong tries for one email, signing in pauses for 15 minutes. The login page says how long is left.
+
+**Forgot password?** and **Email link** are only on the login page when `RESEND_API_KEY` and `EMAIL_FROM` are both set in `.env`. If they are there but no email arrives, look for `[auth] email failed` in the `web` logs.
+
+Without email, set the Owner's password from `.env`: see `--update-password` under **First admin**.

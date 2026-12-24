@@ -27,6 +27,9 @@ ${(m.actions ?? []).map((a) => `<p style="margin:20px 0"><a href="${esc(a.href)}
 const emailText = (m: Email) =>
   [m.subject, "", ...m.lines, "", ...(m.actions ?? []).map((a) => `${a.label}: ${a.href}`)].join("\n");
 
+/** Without these the app runs, but offers nothing that needs an email. */
+export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+
 export async function sendEmail(m: Email) {
   if (process.env.NODE_ENV === "test") {
     testOutbox.push(m);

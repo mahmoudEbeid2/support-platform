@@ -6,7 +6,7 @@ import { consumeAuthToken, createAuthToken, hashToken, newToken, TOKEN_MINUTES }
 import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
-import { appUrl, sendEmail } from "@/core/notifications/send";
+import { appUrl, emailConfigured, sendEmail } from "@/core/notifications/send";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { assertCanGrant, getRole } from "@/core/permissions/service";
@@ -15,6 +15,7 @@ import { workspaces } from "@/core/workspaces/schema";
 import { invitations, users, workspaceMembers } from "./schema";
 
 const INVITE_DAYS = 7;
+const NO_EMAIL = "Email sending isn't set up on this server, so no email was sent. Set RESEND_API_KEY and EMAIL_FROM first.";
 
 /* ---------- Members ---------- */
 
@@ -139,6 +140,7 @@ export async function sendPasswordReset(user: CurrentUser, memberId: string) {
   const target = await loadMember(db, user.workspace.id, memberId);
   assertCanGrant(user, target.role);
   if (target.member.status !== "active") throw new UserError("Enable this user first.");
+  if (!emailConfigured()) throw new UserError(NO_EMAIL);
   try {
     await emailLoginLink(target.user, "reset");
   } catch (err) {
@@ -282,7 +284,7 @@ export async function getInvitation(token: string) {
 
 export const acceptInput = z.object({
   name: z.string().trim().max(100).default(""),
-  /** Optional: without one the person signs in with magic links. */
+  /** Optional while we can send emails: without one the person signs in with magic links. */
   password: z.union([z.literal(""), password]).default(""),
 });
 
@@ -297,6 +299,7 @@ export async function acceptInvitation(token: string, input: z.input<typeof acce
     if (account?.disabledAt) throw new UserError("This account is disabled.");
     // An existing account keeps its name and password.
     if (!account) {
+      if (!passwordHash && !emailConfigured()) throw new UserError("Choose a password. It is the only way to sign in here.");
       [account] = await tx
         .insert(users)
         .values({ email: inv.email, name: data.name, passwordHash, emailVerifiedAt: new Date() })

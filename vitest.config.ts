@@ -8,6 +8,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     globalSetup: "./tests/global-setup.ts",
     setupFiles: "./tests/setup.ts",
+    // It imports "next/server" without the extension, which only a bundler finds.
+    server: { deps: { inline: ["next-auth"] } },
     testTimeout: 20_000,
     maxWorkers: WORKERS,
   },

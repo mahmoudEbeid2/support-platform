@@ -1,4 +1,4 @@
-import { and, count, eq, gt } from "drizzle-orm";
+import { and, count, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { loginAttempts } from "@/core/users/schema";
 
@@ -9,6 +9,34 @@ const LIMITS = {
   email: { ip: 20, email: 4 },
   token: { ip: 50, email: Infinity },
 } as const;
+
+export interface LoginTries {
+  /** Before the pause. */
+  left: number;
+  /** Null: not on pause. */
+  lockedUntil: Date | null;
+  windowMinutes: number;
+}
+
+/** What `allowAttempt("login", …)` will say next. Only looks. The email doesn't have to belong to anyone. */
+export async function loginTries(ip: string, email?: string, now = new Date()): Promise<LoginTries> {
+  const keys = [{ key: `login:ip:${ip}`, max: LIMITS.login.ip as number }, ...(email ? [{ key: `login:email:${email}`, max: LIMITS.login.email }] : [])];
+  const window = WINDOW_MINUTES * 60_000;
+  const states = await Promise.all(
+    keys.map(async ({ key, max }) => {
+      const last = await db
+        .select({ at: loginAttempts.at })
+        .from(loginAttempts)
+        .where(and(eq(loginAttempts.key, key), gt(loginAttempts.at, new Date(now.getTime() - window))))
+        .orderBy(desc(loginAttempts.at))
+        .limit(max);
+      // It opens again when the oldest of the last `max` tries leaves the window.
+      return { left: max - last.length, until: last.length === max ? last.at(-1)!.at.getTime() + window : 0 };
+    }),
+  );
+  const until = Math.max(...states.map((s) => s.until));
+  return { left: Math.min(...states.map((s) => s.left)), lockedUntil: until ? new Date(until) : null, windowMinutes: WINDOW_MINUTES };
+}
 
 /** Records the attempt first, then counts, so parallel requests can't slip through. */
 export async function allowAttempt(kind: keyof typeof LIMITS, ip: string, email?: string) {

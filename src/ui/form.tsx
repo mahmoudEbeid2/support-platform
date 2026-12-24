@@ -7,7 +7,7 @@ import { Button, Notice, type ButtonVariant } from "./kit";
 import { toast } from "./toast";
 
 /** A form on a server action. Keeps what was typed when the action returns an error. */
-export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className = "space-y-4", clearOnSuccess, onDone, footer, variant }: {
+export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className = "space-y-4", clearOnSuccess, onDone, footer, variant, stacked, about }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   submit: string;
   pendingLabel?: string;
@@ -19,14 +19,25 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
   footer?: ReactNode;
   /** Of the submit button. Secondary when something else on the page matters more. */
   variant?: ButtonVariant;
+  /** For a small page of its own: a wide button, with the answer under it. */
+  stacked?: boolean;
+  /** What the form is about now. An answer about something else is not shown any more. */
+  about?: string;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const [state, dispatch, pending] = useActionState(async (prev: FormState, fd: FormData) => {
-    const next = await action(prev, fd);
+  const [last, dispatch, pending] = useActionState(async (prev: { state: FormState; about: string | undefined }, fd: FormData) => {
+    const next = await action(prev.state, fd);
     if (clearOnSuccess && next?.ok) form.current?.reset();
     if (next?.ok) onDone?.(next.ok);
-    return next;
-  }, null);
+    return { state: next, about };
+  }, { state: null, about });
+  const state = last.about === about ? last.state : null;
+  const answer = (
+    <>
+      {state?.error && <Notice tone="error">{state.error}</Notice>}
+      {state?.ok && !pending && !onDone && <Notice tone="ok">{state.ok}</Notice>}
+    </>
+  );
   return (
     <form
       ref={form}
@@ -41,11 +52,11 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
       }}
     >
       {children}
-      {state?.error && <Notice tone="error">{state.error}</Notice>}
-      {state?.ok && !pending && !onDone && <Notice tone="ok">{state.ok}</Notice>}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant={variant} disabled={pending}>{pending ? pendingLabel : submit}</Button>
-        {footer}
+      {!stacked && answer}
+      <div className={stacked ? "grid gap-4 text-center" : "flex flex-wrap items-center gap-3"}>
+        <Button type="submit" variant={variant} disabled={pending} className={stacked ? "w-full" : undefined}>{pending ? pendingLabel : submit}</Button>
+        {stacked && (state?.error || (state?.ok && !pending)) && <div className="text-start">{answer}</div>}
+        {footer && <div>{footer}</div>}
       </div>
     </form>
   );
