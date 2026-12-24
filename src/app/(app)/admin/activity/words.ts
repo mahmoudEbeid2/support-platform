@@ -16,6 +16,7 @@ export const ACTIONS: Record<string, string> = {
   "module.settings_change": "changed the settings of",
   "monitoring.accept_change": "accepted a change on",
   "monitoring.accept_page_size": "accepted the new page size of",
+  "monitoring.false_alarm": "marked a false alarm on",
   "monitoring.manual_expiry": "set the domain's expiry date of",
   "monitoring.manual_provider": "set a provider of",
   "monitoring.where_we_pay": "changed where we pay for the domain of",

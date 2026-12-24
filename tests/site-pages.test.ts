@@ -124,5 +124,8 @@ describe("answers", () => {
     expect(dnsAnswer(dnsRows(normal, { ...normal, mx: ["10 other.example.com"] }), [problem("dns_mx", "warn")])).toEqual({ text: "Email (MX) changed", tone: "warn" });
     expect(dnsAnswer(dnsRows(normal, { a: ["192.0.2.2"], mx: [], locked: false }), []).text).toBe("3 records changed");
     expect(dnsAnswer(dnsRows(null, null), []).tone).toBe("off");
+    // A repeated record is shown once, and isn't a change.
+    const repeated = dnsRows({ a: ["192.0.2.1"] }, { a: ["192.0.2.1", "192.0.2.1"] })[0]!;
+    expect([repeated.now, repeated.changed]).toEqual([["192.0.2.1"], false]);
   });
 });

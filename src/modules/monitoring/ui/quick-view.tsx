@@ -54,7 +54,7 @@ export function QuickView({ site, dates, onClose, onMove }: { site: Site | null;
       className="w-full max-w-full md:w-[26rem]"
       title={site && (
         <span className="flex items-start gap-3">
-          <SiteIcon name={site.name} url={site.url} size="lg" />
+          <SiteIcon name={site.name} src={site.icon} size="lg" />
           <span className="min-w-0">
             <span className="block wrap-anywhere">{site.name}</span>
             <a href={site.url} target="_blank" rel="noreferrer" className={`type-label ${textLink} inline-flex items-center gap-1 wrap-anywhere`}>{site.domain} <ExternalLink size={12} aria-hidden className="shrink-0" /><span className="sr-only"> (opens the site)</span></a>

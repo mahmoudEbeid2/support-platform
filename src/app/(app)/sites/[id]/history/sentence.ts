@@ -1,5 +1,6 @@
 import { describeAction, describeData } from "@/app/(app)/admin/activity/words";
 import { SETTINGS_META } from "@/modules/monitoring/checks/meta";
+import { sentence } from "@/modules/monitoring/problem-text";
 import type { HistoryAction } from "@/modules/monitoring/site-history";
 import { formatDate } from "@/ui/format";
 
@@ -23,6 +24,7 @@ function hintOf(action: string, data: HistoryAction["data"]) {
   if (action === "event.ack" || !data) return null;
   if (action === "monitoring.accept_change") return ACCEPTED[String(data.kind)] ?? null;
   if (action === "monitoring.accept_page_size") return "The homepage is meant to be this small";
+  if (action === "monitoring.false_alarm") return sentence(data.cause || data.check);
   if (action === "monitoring.settings_change") {
     const checks = Object.keys(data).map((k) => (SETTINGS_META as Record<string, { label: string }>)[k]?.label ?? k);
     return checks.length ? `Changed: ${checks.join(", ")}` : null;

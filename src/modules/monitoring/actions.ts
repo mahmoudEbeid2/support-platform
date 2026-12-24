@@ -4,11 +4,12 @@ import { formFields, mutate, redirectWith, type FormState } from "@/core/actions
 import { UserError } from "@/core/errors";
 import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
+import { uuid } from "@/core/validation";
 import type { z } from "zod";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
 import { saveManualProvider, saveWhereWePay } from "./providers/service";
 import { SETTING_KEYS } from "./checks/meta";
-import { acceptChange, acceptPageSize, resetSiteCheck, saveSiteChecks, type SiteChecksInput } from "./service";
+import { acceptChange, acceptPageSize, markFalseAlarm, resetSiteCheck, saveSiteChecks, type SiteChecksInput } from "./service";
 
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
 
@@ -62,6 +63,13 @@ export async function resetSiteCheckAction(siteId: string, key: string) {
     if (!known) throw new UserError("This check doesn't exist.");
     await resetSiteCheck(await requireUser(), siteId, known);
     return "Back to the default. The next run uses it.";
+  });
+}
+
+export async function markFalseAlarmAction(incidentId: string) {
+  return mutate(async () => {
+    await markFalseAlarm(await requireUser(), uuid.parse(incidentId));
+    return "Marked as a false alarm. It doesn't count as downtime any more.";
   });
 }
 

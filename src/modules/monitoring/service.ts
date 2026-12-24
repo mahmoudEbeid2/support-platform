@@ -10,7 +10,9 @@ import { siteScope } from "@/core/permissions/scope";
 import { events } from "@/core/events/schema";
 import { getSettings } from "@/core/settings/service";
 import { parseDomain } from "@/core/sites/domain";
-import { siteAccess, sites } from "@/core/sites/schema";
+import { iconSrc } from "@/core/sites/icons";
+import { siteAccess, siteIcons, sites } from "@/core/sites/schema";
+import { users } from "@/core/users/schema";
 import { CHECK_KEYS, checkLabel, SETTING_KEYS, type SettingKey } from "./checks/meta";
 import type { CheckResult } from "./checks/types";
 import { siteConfig, siteConfigSchemas, type MonitoringSettings, type SiteConfigs } from "./config";
@@ -52,7 +54,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   }
   const rows = await db
     .select({
-      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, providers: siteProviders, siteStatus: sites.status, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt, platform: sites.platform, hasWoocommerce: sites.hasWoocommerce,
+      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, iconVersion: siteIcons.version, providers: siteProviders, siteStatus: sites.status, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt, platform: sites.platform, hasWoocommerce: sites.hasWoocommerce,
       status: siteState.status, downSince: siteState.downSince, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
       domainInfo: {
         expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
@@ -63,6 +65,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     })
     .from(sites)
     .leftJoin(siteState, eq(siteState.siteId, sites.id))
+    .leftJoin(siteIcons, eq(siteIcons.siteId, sites.id))
     .leftJoin(domainInfo, and(eq(domainInfo.siteId, sites.id), eq(domainInfo.domain, sites.registrableDomain)))
     .leftJoin(sslInfo, eq(sslInfo.siteId, sites.id))
     .leftJoin(siteProviders, eq(siteProviders.siteId, sites.id))
@@ -80,12 +83,12 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     .orderBy(asc(incidents.startedAt));
   const left = (d: Date | null | undefined) => (d ? daysLeft(d, now) : null);
   const list = rows
-    .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, ...site }) => {
+    .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, iconVersion, ...site }) => {
       const { registrar, hosting, reseller } = effectiveProviders(providers, { registrableDomain, url });
       const pay = can(user, "monitoring.renewals.manage", { siteId: site.id }) ? payOf(providers) : null;
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
       const openProblems = sortProblems(user, alerts.filter((p) => p.event.siteId === site.id), now, () => registrar.name);
-      return { ...site, url, registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainExpiresAt: effectiveExpiry(domain)?.expiresAt ?? null, sslExpiresAt, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
+      return { ...site, url, icon: iconSrc(site.id, iconVersion), registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainExpiresAt: effectiveExpiry(domain)?.expiresAt ?? null, sslExpiresAt, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
   const shown = list.filter((s) => (!f.registrar || s.registrar === f.registrar) && (!f.hosting || s.hosting === f.hosting));
@@ -113,9 +116,10 @@ export async function getSiteMonitoring(user: CurrentUser, siteId: string) {
     db.select().from(siteState).where(eq(siteState.siteId, siteId)),
     db.select().from(checkState).where(eq(checkState.siteId, siteId)),
     db.select().from(siteCheckSettings).where(eq(siteCheckSettings.siteId, siteId)),
-    db.select().from(incidents).where(eq(incidents.siteId, siteId)).orderBy(desc(incidents.startedAt)).limit(50),
+    db.select({ incident: incidents, byName: users.name, byEmail: users.email }).from(incidents).leftJoin(users, eq(users.id, incidents.falseAlarmBy)).where(eq(incidents.siteId, siteId)).orderBy(desc(incidents.startedAt)).limit(50),
     getSettings<MonitoringSettings>(db, user.workspace.id, "monitoring"),
   ]);
+  const seesTeam = can(user, "core.sites.internal", { siteId });
   return {
     state: state ?? null,
     checks: CHECK_KEYS.map((key) => {
@@ -129,7 +133,11 @@ export async function getSiteMonitoring(user: CurrentUser, siteId: string) {
         result: (own?.lastResult ?? null) as CheckResult | null,
       };
     }),
-    incidents: history.map((i) => ({ id: i.id, kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt, resolvedAt: i.resolvedAt })),
+    incidents: history.map(({ incident: i, byName, byEmail }) => ({
+      id: i.id, kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt, resolvedAt: i.resolvedAt,
+      /** `by` is null for people who don't see the team. */
+      falseAlarm: i.falseAlarmAt && { by: seesTeam ? byName || byEmail : null },
+    })),
     /** For the settings form: every check, the hourly ones too. */
     switches: SETTING_KEYS.map((key) => ({ key, enabled: settings.find((s) => s.check === key)?.enabled ?? true })),
     config: Object.fromEntries(SETTING_KEYS.map((key) => [key, siteConfig(settings, key)])) as SiteConfigs,
@@ -168,6 +176,26 @@ export async function saveSiteChecks(user: CurrentUser, siteId: string, input: S
       action: "monitoring.settings_change",
       target: { type: "site", id: siteId, name: site.domain },
       data: diff(before, flat(rows)),
+    });
+  });
+}
+
+/** It is over, and it never really happened: it leaves the online percent and the 90 days, but not the history. */
+export async function markFalseAlarm(user: CurrentUser, incidentId: string) {
+  const [incident] = await db.select().from(incidents).where(and(eq(incidents.id, incidentId), eq(incidents.workspaceId, user.workspace.id)));
+  if (!incident) throw new UserError("Incident not found.");
+  const { siteId, kind, cause, startedAt } = incident;
+  authorize(user, "monitoring.ack", { siteId });
+  await db.transaction(async (tx) => {
+    const site = await findSite(tx, user, siteId);
+    const [open] = await tx.select({ id: incidents.id }).from(incidents).where(and(eq(incidents.id, incidentId), isNull(incidents.resolvedAt)));
+    if (open) throw new UserError("This problem is still open. Only one that is over can be a false alarm.");
+    const marked = await tx.update(incidents).set({ falseAlarmAt: new Date(), falseAlarmBy: user.id }).where(and(eq(incidents.id, incidentId), isNull(incidents.falseAlarmAt))).returning({ id: incidents.id });
+    if (!marked.length) return;
+    await logUserAction(tx, user, {
+      action: "monitoring.false_alarm",
+      target: { type: "site", id: siteId, name: site.domain },
+      data: { check: checkLabel(kind), cause, startedAt: startedAt.toISOString() },
     });
   });
 }

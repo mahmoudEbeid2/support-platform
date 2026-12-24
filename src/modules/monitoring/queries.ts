@@ -55,7 +55,7 @@ export const recentLoad = (ids: string[], now: Date, minutes = 60, span = DAY) =
     .where(and(loaded(ids), gt(checkResults.at, new Date(now.getTime() - span)), lte(checkResults.at, now)))
     .groupBy(sql`1, 2`);
 
-/** The days of each site, and the incidents they come from. */
+/** The days of each site, and the incidents they come from. False alarms are not in either. */
 export async function loadHistory(user: CurrentUser, list: { id: string; createdAt: Date }[], days: Span[], now: Date) {
   const { timezone, id: workspaceId } = user.workspace;
   const ids = list.map((s) => s.id);
@@ -65,7 +65,7 @@ export async function loadHistory(user: CurrentUser, list: { id: string; created
     db
       .select({ siteId: incidents.siteId, kind: incidents.kind, startedAt: incidents.startedAt, resolvedAt: incidents.resolvedAt })
       .from(incidents)
-      .where(and(eq(incidents.workspaceId, workspaceId), ofSites(incidents.siteId, ids), lte(incidents.startedAt, now), or(isNull(incidents.resolvedAt), gt(incidents.resolvedAt, start)))),
+      .where(and(eq(incidents.workspaceId, workspaceId), ofSites(incidents.siteId, ids), isNull(incidents.falseAlarmAt), lte(incidents.startedAt, now), or(isNull(incidents.resolvedAt), gt(incidents.resolvedAt, start)))),
     // Kept forever, unlike the single results. Null: a run over all the sites.
     db
       .selectDistinct({ day: sql<string>`to_char(${jobRuns.startedAt} at time zone ${timezone}, 'YYYY-MM-DD')`, siteId: jobRuns.siteId })

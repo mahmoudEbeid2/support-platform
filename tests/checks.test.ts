@@ -46,6 +46,10 @@ describe("a healthy site", () => {
 });
 
 describe("dns", () => {
+  it("shows an address once, when a resolver repeats it", async () => {
+    const r = await probe(response(), { resolve: async () => ["185.0.2.17", "185.0.2.17", "185.0.2.4"] });
+    expect(r.results.dns?.details).toBe("185.0.2.17, 185.0.2.4");
+  });
   it.each([["ENOTFOUND", "NXDOMAIN"], ["ESERVFAIL", "SERVFAIL"], ["ENODATA", "No address"]])("%s fails and skips the rest", async (code, error) => {
     const r = await probe(response(), { resolve: dnsError(code) });
     expect(r.results.dns).toMatchObject({ status: "fail", error });

@@ -120,7 +120,7 @@ export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] })
             <tr key={s.id} className={cn("relative", open?.id === s.id && "bg-surface-3")}>
               <td className="min-w-48">
                 <div className="flex items-start gap-3 max-sm:gap-2">
-                  <SiteIcon name={s.name} url={s.url} />
+                  <SiteIcon name={s.name} src={s.icon} />
                   <div className="min-w-0">
                     <Link
                       id={rowId(s.id)} href={`/sites/${s.id}`} prefetch={false} aria-current={open?.id === s.id || undefined}

@@ -2,6 +2,7 @@ import { Resolver } from "node:dns/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/core/db/client";
+import { distinct, dnsLine } from "../dns-values";
 import { isBadStatus } from "../domain/parse";
 import { applyExpiry, effectiveExpiry } from "../expiry";
 import { renewAt } from "../providers/service";
@@ -21,8 +22,6 @@ const orNone = (err: NodeJS.ErrnoException) => {
   if (err.code === "ENODATA") return [];
   throw err;
 };
-/** Some resolvers repeat a record. */
-export const distinct = (list: string[]) => [...new Set(list)];
 export const liveRecords: DnsRecords = {
   a: async (host) => distinct(await resolver().resolve4(host).catch(orNone)).sort(),
   mx: async (domain) =>
@@ -40,7 +39,7 @@ export interface DnsData {
 }
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
-const show = (list: string[]) => list.join(", ") || "none";
+const show = (list: string[]) => dnsLine(list) || "none";
 
 /** Compares what was seen with the baseline. The first value becomes the baseline. */
 async function compare(tx: Tx, site: HourlySite, found: DnsData, now: Date) {

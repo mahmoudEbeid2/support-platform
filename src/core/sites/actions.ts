@@ -1,9 +1,11 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { errorMessage, formFields, formJson, mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import type { Discovery } from "./discovery";
+import { refreshIcon } from "./icons";
 import { importSites, previewImport, type ImportRow } from "./import";
 import { createSite, discoverForNewSite, rediscoverSite, setSiteArchived, setSiteStatus, updateSite, type SiteInput } from "./service";
 
@@ -39,6 +41,8 @@ export async function createSiteAction(_: FormState, fd: FormData) {
   return mutate(async () => {
     const discovery = discoverySchema.parse(formJson(fd, "discovery"));
     const site = await createSite(await requireUser(), readSite(fd), { discovery });
+    // Nobody has to wait for it. If it fails, the hourly job looks again.
+    after(() => refreshIcon(site).catch((err) => console.error("site icon", err)));
     await redirectWith(`/sites/${site.id}`, "Site added. Its first check runs in a few minutes.");
   });
 }
@@ -60,7 +64,7 @@ export async function setSiteArchivedAction(siteId: string, archived: boolean) {
 
 export async function rediscoverAction(siteId: string) {
   return mutate(async () => {
-    await rediscoverSite(await requireUser(), siteId);
+    await refreshIcon(await rediscoverSite(await requireUser(), siteId));
     return "Done. Nothing was changed: apply the findings from Edit.";
   });
 }

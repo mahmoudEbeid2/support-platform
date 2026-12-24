@@ -1,6 +1,7 @@
 import { History } from "lucide-react";
 import Link from "next/link";
 import { getSiteHistory, HISTORY_SHOWS, type HistoryShow } from "@/modules/monitoring/site-history";
+import { FalseAlarm } from "@/modules/monitoring/ui/false-alarm";
 import { chipStyle } from "@/ui/chip";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
@@ -46,7 +47,7 @@ export default async function SiteHistoryPage({ params, searchParams }: PageProp
           <Timeline
             items={entries.map((e) => {
               const time = <RelativeTime date={e.at} exact={formatDate(e.at, tz)} />;
-              if (e.by === "checks") return { id: e.id, tone: e.tone, title: e.title, time, children: e.text && <Numbers>{e.text}</Numbers> };
+              if (e.by === "checks") return { id: e.id, tone: e.tone, title: e.title, time, children: (e.text || e.falseAlarm) && <><Numbers>{e.text ?? ""}</Numbers>{e.falseAlarm && <FalseAlarm by={e.falseAlarm.by} />}</> };
               const { title, hint } = actionSentence(e);
               return { id: e.id, tone: e.action === "renewal.renew" ? "ok" : "team", title, time, children: hint && <Numbers>{hint}</Numbers> };
             })}

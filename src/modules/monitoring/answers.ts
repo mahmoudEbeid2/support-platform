@@ -1,5 +1,6 @@
 import { shortDuration } from "@/ui/format";
 import type { getSiteContent } from "./content";
+import { distinct } from "./dns-values";
 import type { DnsData } from "./hourly/dns-records";
 import type { ExpiryDate } from "./next-expiry";
 import type { OpenProblem } from "./open-problems";
@@ -53,7 +54,7 @@ export function missingAnswer({ sitemap, woo }: Pick<Awaited<ReturnType<typeof g
 type Values = string[] | null;
 export interface DnsRow { label: string; normal: Values; now: Values; changed: boolean }
 
-const values = (v?: string[]): Values => (v ? [...new Set(v)] : null);
+const values = (v?: string[]): Values => (v ? distinct(v) : null);
 const lock = (v?: boolean): Values => (v === undefined ? null : [v ? "On" : "Off"]);
 
 /** The records next to how they normally are. */

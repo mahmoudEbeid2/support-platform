@@ -5,6 +5,7 @@ import { safeFetch, type FetchResult } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
 import type { JobContext, JobResult } from "@/core/modules/types";
 import { getSettings } from "@/core/settings/service";
+import { refreshIconIfDue } from "@/core/sites/icons";
 import { sites } from "@/core/sites/schema";
 import { blockedReason } from "../checks/http";
 import { isActive, mergeConfig, type MonitoringSettings } from "../config";
@@ -77,6 +78,7 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
             if (apply) await save(site, apply, deps.now());
           });
         }
+        await attempt("icon", () => refreshIconIfDue(site, { get: deps.get, home, now: deps.now() }));
         if (!failed) processed++;
       }),
     ),

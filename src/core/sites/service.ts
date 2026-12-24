@@ -12,7 +12,8 @@ import { httpUrl, optionalHttpUrl, optionalText, optionalUuid, uuid } from "@/co
 import { LINK_TYPES, RESPONSIBILITIES } from "./constants";
 import { discoverSite, type Discovery } from "./discovery";
 import { parseDomain } from "./domain";
-import { siteAccess, siteLinks, sites } from "./schema";
+import { iconSrc } from "./icons";
+import { siteAccess, siteIcons, siteLinks, sites } from "./schema";
 
 /* ---------- Reading ---------- */
 
@@ -67,7 +68,7 @@ export async function getSite(user: CurrentUser, siteId: string) {
   authorize(user, "core.sites.read");
   const site = await findSite(db, user, siteId);
   const internal = can(user, "core.sites.internal", { siteId });
-  const [client, links, access] = await Promise.all([
+  const [client, links, access, [icon]] = await Promise.all([
     site.clientId ? db.select({ id: clients.id, name: clients.name }).from(clients).where(eq(clients.id, site.clientId)) : [],
     internal ? db.select().from(siteLinks).where(eq(siteLinks.siteId, siteId)).orderBy(asc(siteLinks.position)) : [],
     internal
@@ -78,9 +79,11 @@ export async function getSite(user: CurrentUser, siteId: string) {
           .where(eq(siteAccess.siteId, siteId))
           .orderBy(asc(users.email))
       : [],
+    db.select({ version: siteIcons.version }).from(siteIcons).where(eq(siteIcons.siteId, siteId)),
   ]);
   return {
     ...site,
+    icon: iconSrc(siteId, icon?.version ?? null),
     notes: internal ? site.notes : "",
     legacy: internal ? site.legacy : null,
     externalId: internal ? site.externalId : null,
@@ -341,4 +344,5 @@ export async function rediscoverSite(user: CurrentUser, siteId: string, run: typ
     await tx.update(sites).set({ discovery, finalHost: discovery.finalHost ?? site.finalHost }).where(eq(sites.id, siteId));
     await logUserAction(tx, user, { action: "site.discover", target: { type: "site", id: siteId, name: site.domain } });
   });
+  return site;
 }

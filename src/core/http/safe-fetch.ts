@@ -57,13 +57,17 @@ export interface FetchResult {
   /** After redirects. */
   url: string;
   headers: { get(name: string): string | null };
+  /** Empty when `binary` was asked for. */
   body: string;
+  /** Only with `binary`: the file as it is. */
+  bytes?: Buffer;
 }
 
 export interface FetchOptions {
   method?: "GET" | "HEAD";
   timeoutMs?: number;
   maxBytes?: number;
+  binary?: boolean;
   headers?: Record<string, string>;
   signal?: AbortSignal;
 }
@@ -87,12 +91,9 @@ export const safeFetch: Fetcher = async (url, o = {}) => {
     size += (chunk as Uint8Array).length;
     if (size >= maxBytes) break;
   }
-  return {
-    status: res.status,
-    url: res.url,
-    headers: res.headers,
-    body: unzip(Buffer.concat(chunks).subarray(0, maxBytes), maxBytes).toString("utf8"),
-  };
+  const file = Buffer.concat(chunks).subarray(0, maxBytes);
+  const answer = { status: res.status, url: res.url, headers: res.headers };
+  return o.binary ? { ...answer, body: "", bytes: file } : { ...answer, body: unzip(file, maxBytes).toString("utf8") };
 };
 
 /** A `.gz` file, such as `sitemap.xml.gz`. The size limit also stops zip bombs. */

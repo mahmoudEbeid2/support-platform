@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, timestamps, ts } from "@/core/db/columns";
 import { clients } from "@/core/clients/schema";
 import { users } from "@/core/users/schema";
@@ -38,6 +38,24 @@ export const sites = pgTable(
     index().on(t.clientId),
   ],
 );
+
+const bytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Our copy of the icon of a site, so a browser never has to ask the site for it. Without `data`: none was found. */
+export const siteIcons = pgTable("site_icons", {
+  siteId: uuid()
+    .primaryKey()
+    .references(() => sites.id),
+  workspaceId: workspaceId(),
+  data: bytes(),
+  contentType: text(),
+  sourceUrl: text(),
+  /** Changes with the file. */
+  version: text(),
+  /** The address of the site it was looked for at. */
+  siteUrl: text().notNull(),
+  checkedAt: ts().notNull(),
+});
 
 export const siteLinks = pgTable(
   "site_links",

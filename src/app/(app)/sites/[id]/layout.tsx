@@ -39,7 +39,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
       {tabs.map((t) => <Crumb key={t.href} href={t.href} name={t.label} />)}
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <SiteIcon name={site.name} url={site.url} size="lg" />
+          <SiteIcon name={site.name} src={site.icon} size="lg" />
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="type-title break-words">{site.name}</h1>

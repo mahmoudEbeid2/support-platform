@@ -1,3 +1,5 @@
+import { distinct } from "../dns-values";
+
 export interface DomainData {
   expiresAt: Date;
   /** EPP codes in camelCase, or our own words for .tr. */
@@ -21,7 +23,7 @@ export class NotRegisteredError extends Error {
   }
 }
 
-const hosts = (list: string[]) => [...new Set(list.map((h) => h.trim().toLowerCase().replace(/\.$/, "")).filter(Boolean))].sort();
+const hosts = (list: string[]) => distinct(list.map((h) => h.trim().toLowerCase().replace(/\.$/, "")).filter(Boolean)).sort();
 
 const text = (v: unknown) => (typeof v === "string" && /[^\s-]/.test(v) ? v.trim() : null);
 

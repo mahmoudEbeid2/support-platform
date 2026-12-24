@@ -1,5 +1,5 @@
 import { CircleCheck, CircleDashed, CircleX, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
-import { acceptPageSizeAction } from "@/modules/monitoring/actions";
+import { acceptPageSizeAction, markFalseAlarmAction } from "@/modules/monitoring/actions";
 import { onlineAnswer } from "@/modules/monitoring/answers";
 import type { CheckKey } from "@/modules/monitoring/checks/meta";
 import { getLoadTimes } from "@/modules/monitoring/load-times";
@@ -7,6 +7,7 @@ import { sentence } from "@/modules/monitoring/problem-text";
 import { DAY, HISTORY_DAYS } from "@/modules/monitoring/queries";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
 import { severityOf, toneOf } from "@/modules/monitoring/severity";
+import { FalseAlarm } from "@/modules/monitoring/ui/false-alarm";
 import { LoadChart } from "@/modules/monitoring/ui/load-chart";
 import { ActionButton } from "@/ui/form";
 import { formatDate, formatSeconds, shortDuration } from "@/ui/format";
@@ -31,6 +32,7 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
   const s = summary!;
   const online = onlineAnswer(s);
   const incidents = data.incidents.filter((i) => !i.resolvedAt || i.resolvedAt.getTime() > s.at.getTime() - HISTORY_DAYS * DAY);
+  const alarms = incidents.filter((i) => i.falseAlarm).length;
   const timeline = (list: typeof incidents) => (
     <Timeline
       items={list.map((i) => {
@@ -41,7 +43,16 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
           tone,
           title: sentence(i.cause).replace(/\.$/, "") || i.check,
           time: <span className="num">{formatDate(i.startedAt, tz)}</span>,
-          children: i.resolvedAt ? <Numbers>{`Lasted ${shortDuration(i.resolvedAt.getTime() - i.startedAt.getTime())}`}</Numbers> : <Badge tone={tone}>Ongoing</Badge>,
+          children: i.resolvedAt ? (
+            <>
+              <Numbers>{`Lasted ${shortDuration(i.resolvedAt.getTime() - i.startedAt.getTime())}`}</Numbers>
+              {i.falseAlarm ? <FalseAlarm by={i.falseAlarm.by} /> : may("monitoring.ack") && (
+                <div>
+                  <ActionButton variant="ghost" className="-ms-3" title="Was this a false alarm?" action={markFalseAlarmAction.bind(null, i.id)} confirm="It won't count in the online percent or in the 90 days any more. It stays in the history with your name, and there is no button to undo it.">Mark as false alarm</ActionButton>
+                </div>
+              )}
+            </>
+          ) : <Badge tone={tone}>Ongoing</Badge>,
         };
       })}
     />
@@ -81,7 +92,7 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
           })}
         </ul>
       </Card>
-      <Card title="Last 90 days" hint={<Numbers>{`${s.incidents} incident${s.incidents === 1 ? "" : "s"} · ${s.downMs ? `${shortDuration(s.downMs)} down in total` : "never down"}`}</Numbers>}>
+      <Card title="Last 90 days" hint={<Numbers>{`${s.incidents} incident${s.incidents === 1 ? "" : "s"} · ${s.downMs ? `${shortDuration(s.downMs)} down in total` : "never down"}${alarms ? ` · ${alarms} false alarm${alarms === 1 ? "" : "s"}, not counted` : ""}`}</Numbers>}>
         <div className="space-y-4">
           {/* Whole pixels per day, or the bars look uneven. */}
           <UptimeBar days={s.days} className="h-8 w-[269px] max-w-full md:w-[359px] lg:w-[449px] xl:w-[719px]" />

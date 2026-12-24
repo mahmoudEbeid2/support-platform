@@ -6,6 +6,7 @@ import { UserError } from "@/core/errors";
 import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
+import { dnsLine } from "../dns-values";
 import { emptyToNull, optionalHttpUrl } from "@/core/validation";
 import { siteProviders } from "../schema";
 import { providerUrl, tidyName, type ProviderKind } from "./providers";
@@ -123,8 +124,8 @@ export async function getSiteProviders(user: CurrentUser, siteId: string) {
     items: [
       item("registrar", [domain?.registrarRaw, domain?.registrarIanaId && `IANA ID ${domain.registrarIanaId}`].filter(Boolean).join(", ")),
       item("hosting", [host?.hostingRaw, host?.hostingAsn && `AS${host.hostingAsn}`, host?.hostingCountry, host?.hostingIp].filter(Boolean).join(", ")),
-      item("dns", domain?.dnsRaw && [...new Set(domain.dnsRaw)].join(", ")),
-      item("email", domain?.emailRaw && [...new Set(domain.emailRaw)].join(", ")),
+      item("dns", domain?.dnsRaw && dnsLine(domain.dnsRaw)),
+      item("email", domain?.emailRaw && dnsLine(domain.emailRaw)),
     ],
     proxy: p.proxy,
     reseller: domain?.reseller ? { name: domain.reseller, raw: domain.resellerRaw } : null,

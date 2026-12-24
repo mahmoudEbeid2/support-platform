@@ -40,7 +40,7 @@ export async function getSitesList(user: CurrentUser, now = new Date()) {
       const internal = can(user, "core.sites.internal", { siteId: s.id });
       const next = expiryDates([{ kind: "domain", expiresAt: s.domainExpiresAt }, { kind: "ssl", expiresAt: s.sslExpiresAt }, ...renewals.filter((r) => r.siteId === s.id)], now)[0];
       return {
-        id: s.id, name: s.name, domain: s.domain, url: s.url, clientId: s.clientId, client: s.client,
+        id: s.id, name: s.name, domain: s.domain, url: s.url, icon: s.icon, clientId: s.clientId, client: s.client,
         platform: s.platform, hasWoocommerce: s.hasWoocommerce,
         status: s.status,
         label: s.label, onlySlow: s.onlySlow, reason: shortReason(s, s.openProblems, s.pay?.at ?? s.registrar),

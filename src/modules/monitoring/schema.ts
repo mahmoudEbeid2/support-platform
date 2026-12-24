@@ -72,6 +72,9 @@ export const incidents = pgTable(
     startedAt: createdAt(),
     resolvedAt: ts(),
     lastRemindedAt: ts(),
+    /** Someone said it never happened, for example when our own network failed. It doesn't count as downtime. */
+    falseAlarmAt: ts(),
+    falseAlarmBy: uuid().references(() => users.id),
   },
   (t) => [
     uniqueIndex("incidents_open_uq").on(t.siteId, t.kind).where(sql`resolved_at is null`),

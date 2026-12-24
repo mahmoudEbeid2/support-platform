@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, not, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, not, or, sql } from "drizzle-orm";
 import { activityLog } from "@/core/activity/schema";
 import { db } from "@/core/db/client";
 import { listSiteEvents } from "@/core/events/inbox";
@@ -6,14 +6,14 @@ import { events } from "@/core/events/schema";
 import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { users } from "@/core/users/schema";
 import { siteEventText } from "./problem-text";
-import { renewals } from "./schema";
+import { incidents, renewals } from "./schema";
 
 export const HISTORY_SHOWS = ["problems", "team", "renewals"] as const;
 export type HistoryShow = (typeof HISTORY_SHOWS)[number];
 
 interface Base { id: string; at: Date }
 /** What our checks noticed. */
-export interface HistoryEvent extends Base { by: "checks"; tone: "ok" | "warn" | "bad" | "off"; title: string; text: string | null }
+export interface HistoryEvent extends Base { by: "checks"; tone: "ok" | "warn" | "bad" | "off"; title: string; text: string | null; /** Null `by`: for people who don't see the team. */ falseAlarm: { by: string | null } | null }
 /** What someone did. */
 export interface HistoryAction extends Base {
   by: "person";
@@ -38,6 +38,8 @@ export function mergeHistory<T extends Base>(lists: { entries: T[]; end: Date | 
 }
 
 const RENEWED = "monitoring.expiry_renewed";
+/** Events that say that an incident began. */
+const STARTS = ["monitoring.site_down", "monitoring.site_blocked", "monitoring.check_failing", "monitoring.check_critical"];
 const aboutRenewals = or(sql`${activityLog.action} like 'renewal.%'`, eq(activityLog.action, "monitoring.manual_expiry"))!;
 
 async function listEvents(user: CurrentUser, site: { id: string; domain: string }, show: HistoryShow | null, limit: number, seesTeam: boolean) {
@@ -47,6 +49,17 @@ async function listEvents(user: CurrentUser, site: { id: string; domain: string 
     except: ["monitoring.reminder", ...(show === "problems" ? [RENEWED] : [])],
     only: show === "renewals" ? [RENEWED] : undefined,
   });
+  // The alert of an incident has its check and its start.
+  const alarms = await db
+    .select({ kind: incidents.kind, startedAt: incidents.startedAt, name: users.name, email: users.email })
+    .from(incidents)
+    .leftJoin(users, eq(users.id, incidents.falseAlarmBy))
+    .where(and(eq(incidents.siteId, site.id), isNotNull(incidents.falseAlarmAt)));
+  const falseAlarm = (type: string, p: Record<string, unknown>) => {
+    if (!STARTS.includes(type)) return null;
+    const alarm = alarms.find((a) => a.kind === p.check && a.startedAt.toISOString() === p.since);
+    return alarm ? { by: seesTeam ? alarm.name || alarm.email : null } : null;
+  };
   return {
     end: rows.length === limit ? rows.at(-1)!.at : null,
     entries: rows
@@ -54,7 +67,7 @@ async function listEvents(user: CurrentUser, site: { id: string; domain: string 
       .filter((e) => !(seesTeam && e.type === RENEWED && e.payload.kind === "renewal"))
       .map((e): HistoryEvent => {
         const plain = siteEventText(e);
-        return { id: e.id, at: e.at, by: "checks", tone: e.tone, title: plain?.title ?? e.title, text: plain?.text ?? e.lines[0] ?? null };
+        return { id: e.id, at: e.at, by: "checks", tone: e.tone, title: plain?.title ?? e.title, text: plain?.text ?? e.lines[0] ?? null, falseAlarm: falseAlarm(e.type, e.payload) };
       }),
   };
 }
