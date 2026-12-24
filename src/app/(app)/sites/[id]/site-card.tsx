@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { can } from "@/core/permissions/can";
 import { quickLinks } from "@/modules/monitoring/quick-links";
 import { Company } from "@/modules/monitoring/ui/bought-at";
-import { EditPay, EditProvider, ProviderValue, Sourced, type Providers } from "@/modules/monitoring/ui/provider-forms";
+import { EditPay, EditProvider, ProviderValue, Sourced, type Providers } from "@/modules/monitoring/ui/site-providers";
 import { Dialog } from "@/ui/dialog";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";

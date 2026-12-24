@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { textLink } from "@/ui/kit";
 
-const TABS: Record<string, string> = { "#dns": "/renewals#dns", "#providers": "/renewals#providers", "#sitemap": "/content#sitemap", "#woo": "/content#woo" };
+const TABS: Record<string, string> = { "#dns": "/renewals#dns", "#providers": "", "#sitemap": "/content#sitemap", "#woo": "/content#woo" };
 
 /** The server never sees what comes after the #, so the browser chooses the tab. */
 export function OldLink({ siteId }: { siteId: string }) {
