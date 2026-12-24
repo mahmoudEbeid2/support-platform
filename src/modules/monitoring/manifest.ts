@@ -3,6 +3,7 @@ import { checkLabel } from "./checks/meta";
 import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings } from "./config";
 import { duration } from "./duration";
 import { changePath } from "./paths";
+import { eventSeverity } from "./severity";
 
 type RenderCtx = Parameters<EventTypeDef["render"]>[1];
 
@@ -18,8 +19,10 @@ const openChange = (e: EventRecord, ctx: RenderCtx) => [
   ...openSite(e, ctx),
   ...(e.site && e.payload.accept ? [{ label: "Intentional change?", href: ctx.link(changePath(e.site.id, String(e.payload.accept))) }] : []),
 ];
-const problem = (icon: string): EventTypeDef["render"] => (e, ctx) => ({
-  title: `${icon} ${siteName(e)}: ${checkLabel(e.payload.check)} problem`,
+/** The severity map decides it. */
+const icon = (e: EventRecord) => (e.severity === "critical" ? "🔴" : "🟡");
+const problem: EventTypeDef["render"] = (e, ctx) => ({
+  title: `${icon(e)} ${siteName(e)}: ${checkLabel(e.payload.check)} problem`,
   lines: [
     `Check: ${checkLabel(e.payload.check)} — ${e.payload.cause}`,
     ...((e.payload.lines ?? []) as string[]),
@@ -28,8 +31,8 @@ const problem = (icon: string): EventTypeDef["render"] => (e, ctx) => ({
   actions: openChange(e, ctx),
 });
 
-const providerChange = (icon: string, title: string, hint: string): EventTypeDef["render"] => (e, ctx) => ({
-  title: `${icon} ${e.payload.about}: ${title}`,
+const providerChange = (title: string, hint: string): EventTypeDef["render"] => (e, ctx) => ({
+  title: `${icon(e)} ${e.payload.about}: ${title}`,
   lines: [`${e.payload.from} → ${e.payload.to}`, hint],
   actions: openSite(e, ctx),
 });
@@ -43,13 +46,16 @@ const expiryLines = (e: EventRecord, ctx: RenderCtx) => [
   `Source: ${SOURCES[String(e.payload.source)] ?? e.payload.source}`,
 ];
 const openRenewals = (e: EventRecord, ctx: RenderCtx) => [...openSite(e, ctx), { label: "Upcoming renewals", href: ctx.link("/renewals") }];
-const expiry = (icon: string): EventTypeDef["render"] => (e, ctx) => {
+const expiry: EventTypeDef["render"] = (e, ctx) => {
   const days = Number(e.payload.daysLeft);
   const when = days > 0 ? `expires in ${days} day${days === 1 ? "" : "s"}` : days === 0 ? "expired today" : `expired ${-days} day${days === -1 ? "" : "s"} ago`;
-  return { title: `${icon} ${expiryName(e)} ${when}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) };
+  return { title: `${icon(e)} ${expiryName(e)} ${when}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) };
 };
 
-const alert = { readPermission: "monitoring.read", ackPermission: "monitoring.ack" } as const;
+const alert = (type: string) => ({
+  severity: (payload: Record<string, unknown>) => eventSeverity({ type, payload }),
+  readPermission: "monitoring.read", ackPermission: "monitoring.ack",
+} as const);
 const notice = { severity: "info", readPermission: "monitoring.read" } as const;
 
 export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
@@ -80,10 +86,9 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
   ],
   events: {
     "monitoring.site_down": {
-      ...alert,
-      severity: "critical",
+      ...alert("monitoring.site_down"),
       render: (e, ctx) => ({
-        title: `🔴 ${siteName(e)} is down`,
+        title: `${icon(e)} ${siteName(e)} is down`,
         lines: [
           `Check: ${checkLabel(e.payload.check)} — ${e.payload.cause}${Number(e.payload.attempts) > 1 ? ` (${e.payload.attempts} attempts)` : ""}`,
           `Since: ${ctx.date(time(e.payload.since))}`,
@@ -99,25 +104,21 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
         actions: openSite(e, ctx),
       }),
     },
-    "monitoring.check_failing": {
-      ...alert,
-      severity: "warning",
-      render: problem("🟡"),
-    },
-    "monitoring.check_critical": { ...alert, severity: "critical", render: problem("🔴") },
-    "monitoring.expiry_soon": { ...alert, severity: "warning", render: expiry("🟡") },
-    "monitoring.expiry_urgent": { ...alert, severity: "critical", render: expiry("🔴") },
+    "monitoring.check_failing": { ...alert("monitoring.check_failing"), render: problem },
+    "monitoring.check_critical": { ...alert("monitoring.check_critical"), render: problem },
+    "monitoring.expiry_soon": { ...alert("monitoring.expiry_soon"), render: expiry },
+    "monitoring.expiry_urgent": { ...alert("monitoring.expiry_urgent"), render: expiry },
     "monitoring.expiry_renewed": {
       ...notice,
       render: (e, ctx) => ({ title: `✅ Renewed: ${expiryName(e)}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) }),
     },
     "monitoring.registrar_changed": {
-      ...alert, severity: "warning", closeOnAck: true,
-      render: providerChange("🟡", "the registrar changed", "The domain was possibly transferred. If nobody planned it, contact the old registrar now."),
+      ...alert("monitoring.registrar_changed"), closeOnAck: true,
+      render: providerChange("the registrar changed", "The domain was possibly transferred. If nobody planned it, contact the old registrar now."),
     },
     "monitoring.email_provider_changed": {
-      ...alert, severity: "warning", closeOnAck: true,
-      render: providerChange("🟡", "the email provider changed", "The client's email is at risk if this wasn't planned."),
+      ...alert("monitoring.email_provider_changed"), closeOnAck: true,
+      render: providerChange("the email provider changed", "The client's email is at risk if this wasn't planned."),
     },
     "monitoring.hosting_changed": {
       ...notice,
@@ -140,10 +141,9 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       }),
     },
     "monitoring.site_blocked": {
-      ...alert,
-      severity: "warning",
+      ...alert("monitoring.site_blocked"),
       render: (e, ctx) => ({
-        title: `🟡 ${siteName(e)} blocks our checks`,
+        title: `${icon(e)} ${siteName(e)} blocks our checks`,
         lines: [
           String(e.payload.cause),
           `Since: ${ctx.date(time(e.payload.since))}`,
@@ -161,13 +161,12 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       }),
     },
     "monitoring.reminder": {
-      ...alert,
-      severity: "warning",
+      ...alert("monitoring.reminder"),
       render: (e, ctx) => {
         const open = (e.payload.incidents ?? []) as { check: string; cause: string; since: string }[];
         const status = e.payload.status === "down" ? "is still down" : "still has open problems";
         return {
-          title: `${e.payload.status === "down" ? "🔴" : "🟡"} Reminder: ${siteName(e)} ${status}`,
+          title: `${icon(e)} Reminder: ${siteName(e)} ${status}`,
           lines: [
             ...open.map((i) => `${checkLabel(i.check)} — ${i.cause} (since ${ctx.date(time(i.since))})`),
             ...(e.payload.status === "blocked" ? ["The site blocks our requests now, so we can't tell if it is back."] : []),
@@ -177,10 +176,9 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       },
     },
     "monitoring.monitor_network_issue": {
-      ...alert,
-      severity: "critical",
+      ...alert("monitoring.monitor_network_issue"),
       render: (e, ctx) => ({
-        title: "🔴 The monitoring server has a network problem",
+        title: `${icon(e)} The monitoring server has a network problem`,
         lines: [
           `${e.payload.failed} of ${e.payload.checked} sites failed together, and so did our control URLs.`,
           "The problem is most likely on our side. No site was marked as down, and checks can't be trusted until it is solved.",

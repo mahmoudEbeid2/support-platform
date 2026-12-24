@@ -1,6 +1,5 @@
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { formatDate } from "@/ui/format";
-import { listProblems, openProblems } from "./open-problems";
 import { average, loadHistory, localDays, recentLoad } from "./queries";
 import { listMonitoring } from "./service";
 
@@ -8,7 +7,7 @@ import { listMonitoring } from "./service";
 export async function getSiteSummary(user: CurrentUser, siteId: string, now = new Date()) {
   authorize(user, "monitoring.read", { siteId });
   const { timezone } = user.workspace;
-  const [{ sites: [site] }, days, problems] = await Promise.all([listMonitoring(user, { siteId }), localDays(timezone, now), listProblems(user, now, siteId)]);
+  const [{ sites: [site] }, days] = await Promise.all([listMonitoring(user, { siteId }, now), localDays(timezone, now)]);
   if (!site) return null;
   const [load, { history, online }] = await Promise.all([
     recentLoad([siteId], now, 30),
@@ -18,7 +17,7 @@ export async function getSiteSummary(user: CurrentUser, siteId: string, now = ne
   return {
     at: now,
     status: site.status,
-    onlySlow: site.problems.length > 0 && site.problems.every((p) => p.kind === "slow"),
+    label: site.label, onlySlow: site.onlySlow,
     downFor: site.status === "down" && site.downSince ? now.getTime() - site.downSince.getTime() : null,
     lastCheckedAt: site.lastCheckedAt,
     loadMs: average(load),
@@ -28,6 +27,6 @@ export async function getSiteSummary(user: CurrentUser, siteId: string, now = ne
     days: history.get(siteId)!.map((d, i) => ({ date: formatDate(new Date(days[i]![0]), timezone, false), status: d.status })),
     domainDays: site.domainDays, sslDays: site.sslDays,
     pages: site.pages, products: site.products,
-    problems: openProblems(user, problems, now, () => site.registrar),
+    problems: site.openProblems,
   };
 }

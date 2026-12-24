@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarX, CircleCheck, CircleDashed, CirclePause, CircleX, Gauge, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarX, CircleCheck, CircleDashed, CirclePause, CircleX, Gauge, OctagonAlert, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 import { Badge, Numbers, tones, type Tone } from "./kit";
@@ -9,6 +9,7 @@ export const STATUSES = {
   slow: { label: "Slow", icon: Gauge, tone: "warn" },
   warning: { label: "Warning", icon: TriangleAlert, tone: "warn" },
   blocked: { label: "Blocked", icon: ShieldAlert, tone: "warn" },
+  critical: { label: "Critical", icon: OctagonAlert, tone: "bad" },
   down: { label: "Down", icon: CircleX, tone: "bad" },
   expired: { label: "Expired", icon: CalendarX, tone: "bad" },
   paused: { label: "Paused", icon: CirclePause, tone: "off" },
@@ -16,16 +17,16 @@ export const STATUSES = {
 } as const satisfies Record<string, { label: string; icon: LucideIcon; tone: Tone }>;
 export type Status = keyof typeof STATUSES;
 
-/** `detail` follows the word: "Down 12 min". */
-export function StatusBadge({ status, detail }: { status: Status; detail?: string }) {
-  const { label, icon: Icon, tone } = STATUSES[status];
+/** `detail` follows the word: "Down 12 min". `label` says it better than the status: "Hidden from Google". */
+export function StatusBadge({ status, label, detail }: { status: Status; label?: string; detail?: string }) {
+  const { label: word, icon: Icon, tone } = STATUSES[status];
   return (
-    <Badge tone={tone}>
+    <Badge tone={tone} className="max-w-full">
       <span className="relative flex size-3 shrink-0 items-center justify-center">
         {status === "down" && <span aria-hidden className="pulse-dot absolute size-2 rounded-full bg-bad" />}
         <Icon size={12} aria-hidden className="relative" />
       </span>
-      {label}
+      <span className="truncate">{label ?? word}</span>
       {detail && <Numbers>{detail}</Numbers>}
     </Badge>
   );

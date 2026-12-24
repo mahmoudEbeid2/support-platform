@@ -9,20 +9,25 @@ import { users } from "@/core/users/schema";
 import { getModule } from "@/registry";
 import { formatDate } from "@/ui/format";
 import { changePath } from "./paths";
-import { problemGroup, problemKey, problemText, type ProblemGroup } from "./problem-text";
+import { problemGroup, problemKey, problemText, sentence, type ProblemGroup } from "./problem-text";
 import { DAY } from "./queries";
+import { eventSeverity, toneOf } from "./severity";
 
 export const PROBLEM_DAYS = 7;
 
 export interface OpenProblem {
   id: string;
   group: ProblemGroup;
-  /** The severity: "bad" is critical, "warn" a warning. */
+  /** In the severity map: "noindex", "expiry_urgent". */
+  kind: string;
+  /** From the severity map: "bad" is critical, "warn" a warning. */
   tone: "bad" | "warn";
   title: string;
   /** Without the duration: "Hidden from Google". */
   short: string;
   text: string;
+  /** What a check found: "Server error (HTTP 503)". */
+  cause: string;
   site: { id: string; name: string; domain: string } | null;
   /** Where the change can be accepted as intentional, inside the site's page. */
   change: string | null;
@@ -35,7 +40,7 @@ export interface OpenProblem {
 export type ProblemRow = Awaited<ReturnType<typeof listProblems>>[number];
 
 /** Problems that were open at any time in the last week, the newest first. */
-export async function listProblems(user: CurrentUser, now: Date, siteId?: string) {
+export async function listProblems(user: CurrentUser, now: Date, o: { siteId?: string; openOnly?: boolean } = {}) {
   // A reminder repeats a problem that is on the list already.
   const types = Object.entries(getModule("monitoring")!.events).filter(([type, def]) => def.ackPermission && type !== "monitoring.reminder").map(([type]) => type);
   const rows = await db
@@ -48,9 +53,9 @@ export async function listProblems(user: CurrentUser, now: Date, siteId?: string
         eq(events.workspaceId, user.workspace.id),
         eq(events.module, "monitoring"),
         inArray(events.type, types),
-        siteId ? eq(events.siteId, siteId) : undefined,
+        o.siteId ? eq(events.siteId, o.siteId) : undefined,
         isNull(sites.archivedAt),
-        or(isNull(events.resolvedAt), gt(events.resolvedAt, new Date(now.getTime() - PROBLEM_DAYS * DAY))),
+        o.openOnly ? isNull(events.resolvedAt) : or(isNull(events.resolvedAt), gt(events.resolvedAt, new Date(now.getTime() - PROBLEM_DAYS * DAY))),
         // Events without a site are about the system, so limited roles don't see them.
         user.siteScope === "all" ? or(isNull(events.siteId), siteScope(user)) : siteScope(user),
       ),
@@ -71,7 +76,9 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
       const allowed = mayAck(user, "monitoring", event);
       return {
         id: event.id, group, site,
-        tone: event.severity === "critical" ? "bad" : "warn",
+        kind: String(event.payload.check ?? event.type.replace("monitoring.", "")),
+        tone: toneOf(eventSeverity(event, now)),
+        cause: sentence(event.payload.cause).replace(/\.$/, ""),
         ...problemText(event, { now, date: (d) => formatDate(d, user.workspace.timezone, false), registrar: registrarOf(String(event.payload.name)) }),
         change: allowed && site && event.payload.accept ? changePath(site.id, String(event.payload.accept)) : null,
         canAck: allowed && !event.ackedAt,

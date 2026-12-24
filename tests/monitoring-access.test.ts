@@ -50,7 +50,7 @@ describe("a Client user", () => {
     expect(counts.down).toBe(1);
     const open = await listOpenEvents(clientUser, "monitoring");
     expect(open.map((e) => [e.siteId, e.canAck])).toEqual([[mine.id, false]]);
-    expect((await getSiteMonitoring(clientUser, mine.id)).status).toBe("down");
+    expect((await getSiteMonitoring(clientUser, mine.id)).state?.status).toBe("down");
     await expect(getSiteMonitoring(clientUser, other.id)).rejects.toThrow("permission");
     expect(await listOpenEvents(clientUser, "monitoring", other.id)).toEqual([]);
   });

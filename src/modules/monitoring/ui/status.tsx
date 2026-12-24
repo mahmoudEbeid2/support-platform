@@ -1,8 +1,13 @@
+import type { SiteLook } from "@/modules/monitoring/site-status";
 import type { SiteStatus } from "@/modules/monitoring/statuses";
-import { StatusBadge as Badge, STATUSES, type Status } from "@/ui/status";
+import { shortDuration } from "@/ui/format";
+import { StatusBadge, STATUSES, type Status } from "@/ui/status";
 
-export const LOOK: Record<SiteStatus, Status> = { down: "down", warning: "warning", blocked: "blocked", unknown: "unknown", up: "working", paused: "paused" };
+const LOOK: Record<SiteStatus, Status> = { down: "down", critical: "critical", warning: "warning", blocked: "blocked", unknown: "unknown", up: "working", paused: "paused" };
 
 export const STATUS_LABELS = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, STATUSES[v].label])) as Record<SiteStatus, string>;
 
-export const StatusBadge = ({ status }: { status: SiteStatus }) => <Badge status={LOOK[status]} />;
+/** The one badge for a site, in the table and on its page. */
+export const SiteBadge = ({ status, label, onlySlow, downFor }: Pick<SiteLook, "status" | "label" | "onlySlow"> & { downFor: number | null }) => (
+  <StatusBadge status={onlySlow ? "slow" : LOOK[status]} label={label ?? undefined} detail={downFor === null ? undefined : shortDuration(downFor)} />
+);

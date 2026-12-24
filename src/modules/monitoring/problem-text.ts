@@ -1,7 +1,7 @@
 import type { events } from "@/core/events/schema";
 import { shortDuration } from "@/ui/format";
-import { checkLabel, DOWN_KINDS } from "./checks/meta";
-import { daysLeft } from "./expiry";
+import { checkLabel } from "./checks/meta";
+import { daysLeft } from "./duration";
 
 type Event = Pick<typeof events.$inferSelect, "type" | "payload" | "severity" | "createdAt" | "siteId">;
 export type ProblemGroup = "down" | "expiry" | "other";
@@ -31,26 +31,15 @@ const SHORT: Record<string, string> = {
   slow: "Loads slowly",
   redirect: "Redirects to another domain",
   noindex: "Hidden from Google",
+  domain_status: "Blocked by the registry",
   blocked: "Blocks our checks",
   expiry_domain: "Domain expired",
   expiry_renewal: "Renewal overdue",
 };
 const short = (kind: string) => SHORT[kind.split(":")[0]!] ?? `${checkLabel(kind)} problem`;
-/** Of the problems that don't take a site down, the ones that are critical. */
-const SERIOUS = ["noindex", "ssl", "woo", "domain_status", "expiry_domain"];
-
-/** Why a site is not simply "Working", in a few words: "Email records changed", "Server error (HTTP 500), and 1 more". */
-export function siteReason(problems: { kind: string; cause: string }[]) {
-  const rank = (kind: string) => (DOWN_KINDS.includes(kind) ? 0 : SERIOUS.includes(kind) ? 1 : 2);
-  const [worst] = [...problems].sort((a, b) => rank(a.kind) - rank(b.kind));
-  if (!worst) return null;
-  const text = DOWN_KINDS.includes(worst.kind) ? sentence(worst.cause).replace(/\.$/, "") : short(worst.kind);
-  return problems.length > 1 ? `${text}, and ${problems.length - 1} more` : text;
-}
-
 const NAMES: Record<string, string> = { domain: "Domain", ssl: "SSL certificate", renewal: "Renewal" };
 
-const sentence = (text: unknown) => {
+export const sentence = (text: unknown) => {
   const s = String(text ?? "").trim();
   return s && `${s[0]!.toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
 };

@@ -2,15 +2,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
+import { daysLeft } from "./duration";
+import { expiryKind } from "./severity";
 import { expiryState, incidents, type domainInfo, type renewals } from "./schema";
 
-const DAY = 86_400_000;
-
-/** Whole days: 1 on the last day, 0 on the day after it expired, then negative. */
-export const daysLeft = (expiresAt: Date, now: Date) => {
-  const ms = expiresAt.getTime() - now.getTime();
-  return ms > 0 ? Math.ceil(ms / DAY) : -Math.floor(-ms / DAY) || 0;
-};
+export { daysLeft };
 
 export type ExpirySource = "rdap" | "whois" | "manual";
 
@@ -126,7 +122,7 @@ export async function applyExpiry(tx: Tx, item: ExpiryItem, now: Date) {
   await closeEvents(tx, { workspaceId, module: "monitoring", types: TYPES, payload: ref });
   await emitEvent(tx, {
     ...base,
-    type: expired || days <= 7 ? "monitoring.expiry_urgent" : "monitoring.expiry_soon",
+    type: `monitoring.${expiryKind(days)}`,
     dedupeKey,
     payload: { ...payload, daysLeft: days, expired },
   });

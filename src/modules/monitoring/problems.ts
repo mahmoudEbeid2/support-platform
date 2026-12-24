@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Executor, Tx } from "@/core/db/client";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { baselines, incidents, snapshots } from "./schema";
+import { alertType, severityOf } from "./severity";
 
 export type BaselineKind = typeof baselines.$inferSelect["kind"];
 export type SnapshotKind = typeof snapshots.$inferSelect["kind"];
@@ -9,7 +10,8 @@ type SiteRef = { id: string; workspaceId: string };
 
 export interface Problem {
   cause: string;
-  severity: "warning" | "critical";
+  /** More than usual of the same: `<kind>_many` in the severity map. */
+  many?: boolean;
   /** More lines for the alert. */
   lines?: string[];
   /** Can be accepted with "Intentional change". */
@@ -47,7 +49,7 @@ export async function syncProblem(tx: Tx, site: SiteRef, kind: string, problem: 
   if (!opened && !problem.news) return;
   await emitEvent(tx, {
     ...base,
-    type: problem.severity === "critical" ? "monitoring.check_critical" : "monitoring.check_failing",
+    type: alertType(severityOf(problem.many ? `${kind}_many` : kind)),
     dedupeKey: `monitoring.problem:${incident!.id}${opened ? "" : `:${now.toISOString()}`}`,
     payload: { check: kind, cause: problem.cause, lines: problem.lines, accept: problem.accept, since: incident!.startedAt.toISOString() },
   });

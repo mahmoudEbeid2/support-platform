@@ -14,7 +14,7 @@ import { monitoringDefaults } from "@/modules/monitoring/config";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { healthScore, type HealthProblem, type HealthWeights } from "@/modules/monitoring/health";
 import { merge, pausedSpans, siteDays, subtract } from "@/modules/monitoring/history";
-import { siteEventText, siteReason } from "@/modules/monitoring/problem-text";
+import { siteEventText } from "@/modules/monitoring/problem-text";
 import { checkResults, domainInfo, incidents } from "@/modules/monitoring/schema";
 import { getSiteSummary } from "@/modules/monitoring/site-summary";
 import { getSitesList } from "@/modules/monitoring/sites-list";
@@ -48,16 +48,6 @@ describe("healthScore", () => {
   });
   it("stops at 0", () => expect(score(Array(60).fill(down)).score).toBe(0));
   it("follows the weights in the settings", () => expect(score([down, mail], { scoreCritical: 25, scoreWarning: 0 }).score).toBe(75));
-});
-
-describe("siteReason", () => {
-  it("says it shortly, the worst first", () => {
-    expect(siteReason([])).toBeNull();
-    expect(siteReason([{ kind: "dns_mx", cause: "changed: a → b" }])).toBe("Email records changed");
-    expect(siteReason([{ kind: "dns_mx", cause: "" }, { kind: "noindex", cause: "" }])).toBe("Hidden from Google, and 1 more");
-    expect(siteReason([{ kind: "slow", cause: "" }, { kind: "http", cause: "server error (HTTP 500)" }])).toBe("Server error (HTTP 500), and 1 more");
-    expect(siteReason([{ kind: "expiry_renewal:123", cause: "" }])).toBe("Renewal overdue");
-  });
 });
 
 it("tells the history of a site in plain words", () => {

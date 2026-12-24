@@ -18,7 +18,7 @@ const PROBLEM_STEP = 6 * HOUR;
 export async function getDashboard(user: CurrentUser, now = new Date()) {
   const { timezone, id: workspaceId } = user.workspace;
   const [{ sites: list }, days, renewals, settings, problems] = await Promise.all([
-    listMonitoring(user),
+    listMonitoring(user, {}, now),
     localDays(timezone, now),
     listRenewals(user, {}, now),
     getSettings<MonitoringSettings>(db, workspaceId, "monitoring"),
@@ -130,7 +130,7 @@ export async function getDashboard(user: CurrentUser, now = new Date()) {
     },
     glance: {
       total: active.length,
-      working: active.filter((s) => s.status === "up" || s.status === "warning").length,
+      working: active.filter((s) => s.status === "up" || s.status === "warning" || s.status === "critical").length,
       ssl: active.filter((s) => s.sslValid && s.sslDays !== null && s.sslDays > 7).length,
       sslUnknown: active.filter((s) => s.sslDays === null).length,
       domain: active.filter((s) => s.domainDays !== null && s.domainDays > 30).length,

@@ -257,7 +257,7 @@ export const sitemapCheck: HourlyCheck = {
       return async (tx, now) => {
         // The baseline stays, and no page is called missing because of this.
         await syncProblem(tx, site, "sitemap_broken", {
-          severity: "warning", cause: `the sitemap is broken: ${err.message}`,
+          cause: `the sitemap is broken: ${err.message}`,
           lines: ["Google can't read it either. Missing pages are not checked until it works again."],
         }, now);
       };
@@ -272,7 +272,7 @@ export const sitemapCheck: HourlyCheck = {
       const list = (fresh.length ? fresh : missing).filter((m) => m.status !== null).slice(0, 20);
       const more = (fresh.length || missing.length) - list.length;
       await syncProblem(tx, site, "sitemap_pages", missing.length ? {
-        severity: many ? "critical" : "warning",
+        many,
         cause: describe(missing, many, r.normal.length),
         lines: [...list.map((m) => `${m.url} (HTTP ${m.status})`), ...(more > 0 ? [`…and ${more} more`] : [])],
         accept: "sitemap",

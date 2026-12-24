@@ -1,7 +1,8 @@
 import { acceptPageSizeAction } from "@/modules/monitoring/actions";
-import { CHECKS, DOWN_KINDS } from "@/modules/monitoring/checks/meta";
+import { CHECKS } from "@/modules/monitoring/checks/meta";
 import { slowest } from "@/modules/monitoring/dashboard";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
+import { severityOf, toneOf } from "@/modules/monitoring/severity";
 import { BarChart } from "@/ui/charts";
 import { ActionButton } from "@/ui/form";
 import { formatDate, formatSeconds, shortDuration } from "@/ui/format";
@@ -37,14 +38,14 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
       <section aria-labelledby="checks" className="space-y-3">
         <div>
           <h2 id="checks" className="type-heading">Checks</h2>
-          <p className="type-hint text-hint">{runs ? "Every 5 minutes. A red one means the site is down, an amber one is a warning." : "Not running: the site is paused or archived. These are the last results."}</p>
+          <p className="type-hint text-hint">{runs ? "Every 5 minutes. Red is critical, amber is a warning." : "Not running: the site is paused or archived. These are the last results."}</p>
         </div>
         <Table head={["Check", "Status", "Latest result", { label: "Answered in", className: "max-md:hidden" }, { label: "Last run", className: "max-sm:hidden" }]}>
           {data.checks.map((c) => {
             const off = !c.enabled || (c.key === "must_contain" && !data.config.must_contain.text);
             const [label, tone, icon]: [string, Tone, LucideIcon] = off
               ? ["Off", "off", CircleDashed]
-              : c.status === "failing" ? (CHECKS[c.key].down ? ["Failing", "bad", CircleX] : ["Warning", "warn", TriangleAlert])
+              : c.status === "failing" ? (severityOf(c.key) === "critical" ? ["Failing", "bad", CircleX] : ["Warning", "warn", TriangleAlert])
               : c.result?.status === "blocked" ? ["Blocked", "warn", ShieldAlert]
               : c.status === "ok" ? ["OK", "ok", CircleCheck] : ["Not run yet", "off", CircleDashed];
             return (
@@ -71,7 +72,8 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
           <Timeline
             items={data.incidents.map((i) => ({
               id: i.id,
-              tone: i.resolvedAt ? "off" : DOWN_KINDS.includes(i.kind) ? "bad" : "warn",
+              // Like its card, which knows more: missing pages can be either.
+              tone: i.resolvedAt ? "off" : (summary!.problems.find((p) => p.kind === i.kind)?.tone ?? toneOf(severityOf(i.kind))),
               title: `${i.check}: ${i.cause}`,
               time: <RelativeTime date={i.startedAt} exact={formatDate(i.startedAt, tz)} />,
               children: i.resolvedAt ? <Numbers>{`Lasted ${shortDuration(i.resolvedAt.getTime() - i.startedAt.getTime())}, until ${formatDate(i.resolvedAt, tz)}`}</Numbers> : "Still open",

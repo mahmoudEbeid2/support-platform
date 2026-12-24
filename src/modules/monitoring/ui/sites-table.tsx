@@ -6,13 +6,13 @@ import type { SitesList } from "@/modules/monitoring/sites-list";
 import { SITE_STATUSES } from "@/modules/monitoring/statuses";
 import { cn } from "@/ui/cn";
 import { FilterBar, useFilters } from "@/ui/filters";
-import { formatSeconds, shortDuration } from "@/ui/format";
+import { formatSeconds } from "@/ui/format";
 import { Button, Empty, Numbers, Table } from "@/ui/kit";
 import { plain } from "@/ui/plain";
 import { PlatformIcon } from "@/ui/platform";
-import { DaysLeft, StatusBadge as Badge } from "@/ui/status";
+import { DaysLeft } from "@/ui/status";
 import { UptimeBar, UptimeLegend } from "@/ui/uptime";
-import { LOOK, STATUS_LABELS } from "./status";
+import { SiteBadge, STATUS_LABELS } from "./status";
 
 type Site = SitesList["sites"][number];
 interface Option { value: string; label: string }
@@ -76,8 +76,8 @@ export function SitesTable({ sites, dates, clients, people }: { sites: Site[]; d
                 </td>
                 <td className="text-fg-2 max-xl:hidden">{s.client ?? "–"}</td>
                 <td>
-                  <Badge status={s.onlySlow && s.status === "warning" ? "slow" : LOOK[s.status]} detail={s.downFor === null ? undefined : shortDuration(s.downFor)} />
-                  {s.reason && !s.onlySlow && <p className="type-hint mt-1 max-w-44 break-words text-muted"><Numbers>{s.reason}</Numbers></p>}
+                  <SiteBadge {...s} />
+                  {s.reason && <p className="type-hint mt-1 max-w-44 break-words text-muted"><Numbers>{s.reason}</Numbers></p>}
                 </td>
                 <td className="max-lg:hidden"><UptimeBar days={s.days.map((d, i) => ({ date: dates[i]!, status: d }))} className={cn("z-10 w-[179px]", !showRegistrar && "xl:w-[269px]")} /></td>
                 <td className="num whitespace-nowrap max-md:hidden">{formatSeconds(s.loadMs)}</td>

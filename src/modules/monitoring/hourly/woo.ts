@@ -109,7 +109,7 @@ export const wooCheck: HourlyCheck = {
         // Shops that never had it open are simply not available to us.
         if (base) {
           await syncProblem(tx, site, "woo_api", {
-            severity: "warning", cause: `the product list stopped answering: ${seen.reason}`,
+            cause: `the product list stopped answering: ${seen.reason}`,
             lines: ["Product counts are not checked until the WooCommerce Store API works again."],
           }, now);
         }
@@ -122,7 +122,6 @@ export const wooCheck: HourlyCheck = {
       const known = last?.summary.dropped ?? [];
       const describe = (d: Drop) => `${d.name}: ${d.from} → ${d.to === null ? "gone or empty" : `${d.to} products`}`;
       await syncProblem(tx, site, "woo", drops.length ? {
-        severity: "critical",
         cause: drops.length === 1
           ? `products disappeared from ${describe(drops[0]!)}`
           : `products disappeared from ${drops.length} categories`,

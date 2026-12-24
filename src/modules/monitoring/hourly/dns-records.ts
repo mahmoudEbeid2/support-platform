@@ -58,7 +58,7 @@ async function compare(tx: Tx, site: HourlySite, found: DnsData, now: Date) {
     const normal = (next[field] = distinct(next[field] ?? current));
     const problem: Problem | null = same(normal, current)
       ? null
-      : { severity: "warning", cause: `changed: ${show(normal)} → ${show(current)}`, lines: [hint], accept: "dns" };
+      : { cause: `changed: ${show(normal)} → ${show(current)}`, lines: [hint], accept: "dns" };
     await syncProblem(tx, site, kind, problem, now);
   };
   await list("a", "dns_a", "The site may have moved to another server.");
@@ -68,7 +68,7 @@ async function compare(tx: Tx, site: HourlySite, found: DnsData, now: Date) {
     // A lock that was added is good news, so it becomes the normal state.
     if (next.locked === undefined || seen.locked) next.locked = seen.locked;
     const removed = next.locked && !seen.locked;
-    await syncProblem(tx, site, "domain_lock", removed ? { severity: "warning", cause: "the transfer lock was removed", lines: ["The domain can be moved to another registrar."], accept: "dns" } : null, now);
+    await syncProblem(tx, site, "domain_lock", removed ? { cause: "the transfer lock was removed", lines: ["The domain can be moved to another registrar."], accept: "dns" } : null, now);
   }
   if (JSON.stringify(next) !== JSON.stringify(base)) await saveBaseline(tx, site, "dns", next, now);
   const snapshot = await readSnapshot<DnsData, object>(tx, site.id, "dns");
@@ -123,7 +123,7 @@ export const domainCheck: HourlyCheck = {
       if (!info.rawCachedAt) return;
       const bad = info.statuses.filter(isBadStatus);
       await syncProblem(tx, site, "domain_status", bad.length
-        ? { severity: "critical", cause: `the registry status is ${bad.join(", ")}`, lines: ["The site and its email stop working while this lasts. Contact the registrar now."] }
+        ? { cause: `the registry status is ${bad.join(", ")}`, lines: ["The site and its email stop working while this lasts. Contact the registrar now."] }
         : null, now);
       await compare(tx, site, {
         domain: site.registrableDomain,

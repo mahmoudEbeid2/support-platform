@@ -25,10 +25,12 @@ export interface NewEvent {
 export async function emitEvent(ex: Executor, e: NewEvent): Promise<boolean> {
   const def = eventDef(e.module, e.type);
   if (!def) throw new Error(`Unknown event type: ${e.module}/${e.type}`);
+  const payload = e.payload ?? {};
+  const severity = typeof def.severity === "function" ? def.severity(payload) : def.severity;
   return ex.transaction(async (tx) => {
     const [row] = await tx
       .insert(events)
-      .values({ ...e, severity: def.severity, payload: e.payload ?? {} })
+      .values({ ...e, severity, payload })
       .onConflictDoNothing({ target: [events.workspaceId, events.dedupeKey] })
       .returning({ id: events.id });
     if (!row) return false;

@@ -8,8 +8,10 @@ import { BLOCKED, CHECKS, CHECK_KEYS, type CheckKey } from "./checks/meta";
 import type { Site } from "./checks/types";
 import { monitoringDefaults } from "./config";
 import { checkResults, checkState, incidents, siteState } from "./schema";
+import { alertType, eventSeverity, severityOf, worst } from "./severity";
 
 const DAY = 86_400_000;
+const PROBLEM_TYPES = (["critical", "warning"] as const).map(alertType);
 /** The first one that failed is the cause in the alert. */
 const DOWN_CHECKS: CheckKey[] = ["dns", "wp_error", "http"];
 
@@ -84,7 +86,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
         .set({ resolvedAt: now })
         .where(and(eq(incidents.siteId, siteId), eq(incidents.kind, check), isNull(incidents.resolvedAt)))
         .returning();
-      await closeEvents(tx, { ...event, types: ["monitoring.check_failing"], payload: { check } });
+      await closeEvents(tx, { ...event, types: PROBLEM_TYPES, payload: { check } });
       return row;
     };
 
@@ -136,7 +138,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
           if (incident && !CHECKS[check].down) {
             await emitEvent(tx, {
               ...event,
-              type: "monitoring.check_failing",
+              type: alertType(severityOf(check)),
               dedupeKey: `monitoring.check_failing:${incident.id}`,
               payload: { check, cause: result.details, since: incident.startedAt.toISOString() },
             });
@@ -270,6 +272,12 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
     const isAcked = await acknowledged(tx, siteId, downSince);
     const waiting = open.filter((i) => !isAcked(i));
     if (waiting.some(isDue)) {
+      // As its alert said it: missing pages are a warning or critical.
+      const alerts = await tx
+        .select({ type: events.type, payload: events.payload })
+        .from(events)
+        .where(and(eq(events.siteId, siteId), eq(events.module, "monitoring"), inArray(events.type, PROBLEM_TYPES), isNull(events.resolvedAt)));
+      const severity = (kind: string) => worst([severityOf(kind), ...alerts.filter((a) => a.payload.check === kind).map((a) => eventSeverity(a))]);
       // The new reminder replaces yesterday's in the open events list.
       await closeEvents(tx, { ...event, types: ["monitoring.reminder"] });
       await emitEvent(tx, {
@@ -279,7 +287,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
         payload: {
           status,
           downSince: downSince?.toISOString() ?? null,
-          incidents: waiting.map((i) => ({ check: i.kind, cause: i.cause, since: i.startedAt.toISOString() })),
+          incidents: waiting.map((i) => ({ check: i.kind, cause: i.cause, since: i.startedAt.toISOString(), severity: severity(i.kind) })),
         },
       });
       await tx.update(incidents).set({ lastRemindedAt: now }).where(inArray(incidents.id, waiting.map((i) => i.id)));

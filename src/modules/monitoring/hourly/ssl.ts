@@ -91,7 +91,7 @@ export const sslCheck: HourlyCheck = {
       // A server that doesn't answer is the uptime check's business.
       if (!cert) return;
       await syncProblem(tx, site, "ssl", cert.invalid
-        ? { severity: "critical", cause: `the certificate of ${url.hostname} is not valid: ${cert.invalid}`, lines: ["Visitors see a security warning instead of the site.", `Issuer: ${cert.issuer || "unknown"}`] }
+        ? { cause: `the certificate of ${url.hostname} is not valid: ${cert.invalid}`, lines: ["Visitors see a security warning instead of the site.", `Issuer: ${cert.issuer || "unknown"}`] }
         : null, now);
       const automatic = cert.validTo.getTime() - cert.validFrom.getTime() <= AUTOMATIC_DAYS * 86_400_000;
       await applyExpiry(tx, {

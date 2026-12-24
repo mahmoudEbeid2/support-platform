@@ -53,7 +53,8 @@ export interface RenderedEvent {
 }
 
 export interface EventTypeDef {
-  severity: Severity;
+  /** A function when it depends on what happened. */
+  severity: Severity | ((payload: Record<string, unknown>) => Severity);
   readPermission: Permission;
   ackPermission?: Permission;
   /** For news without an end, such as "X changed": acknowledging it takes it off the open list. */

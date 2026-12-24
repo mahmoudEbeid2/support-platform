@@ -69,7 +69,7 @@ export const noindexCheck: HourlyCheck = {
     return async (tx, now) => {
       if (unsure) return;
       await syncProblem(tx, site, "noindex", hidden.length ? {
-        severity: "critical", cause: `the site is hidden from Google: ${hidden.join(", and ")}`,
+        cause: `the site is hidden from Google: ${hidden.join(", and ")}`,
         lines: ["It drops out of the search results while this stays. In WordPress, look at Settings → Reading → Search engine visibility."],
       } : null, now);
       await saveSnapshot(tx, site, "noindex", now, { summary: { hidden } satisfies NoindexSummary });

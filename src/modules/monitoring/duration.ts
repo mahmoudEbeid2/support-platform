@@ -11,3 +11,10 @@ export function duration(ms: number) {
   const units = minutes < 1440 ? ["hour", "minute"] : ["day", "hour"];
   return plural(first, units[0]!) + (rest ? ` ${plural(rest, units[1]!)}` : "");
 }
+
+const DAY = 86_400_000;
+/** Whole days: 1 on the last day, 0 on the day after it expired, then negative. */
+export const daysLeft = (expiresAt: Date, now: Date) => {
+  const ms = expiresAt.getTime() - now.getTime();
+  return ms > 0 ? Math.ceil(ms / DAY) : -Math.floor(-ms / DAY) || 0;
+};

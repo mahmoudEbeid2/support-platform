@@ -16,22 +16,16 @@ import type { CheckResult } from "./checks/types";
 import { siteConfig, siteConfigSchemas, type MonitoringSettings, type SiteConfigs } from "./config";
 import { daysLeft, effectiveExpiry } from "./expiry";
 import { acceptSitemap } from "./hourly/sitemap";
+import { listProblems, openProblems as sortProblems } from "./open-problems";
 import { syncProblem, type BaselineKind } from "./problems";
 import { effectiveProviders } from "./providers/service";
+import { siteLook } from "./site-status";
 import { SITE_STATUSES, type SiteStatus } from "./statuses";
 import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteProviders, siteState, snapshots, sslInfo } from "./schema";
 
 /* ---------- Dashboard ---------- */
 
 export { SITE_STATUSES, type SiteStatus };
-
-/** One word for a site: an open warning on a working site is `warning`. */
-function overall(paused: boolean, status: string | null, openProblems: number): SiteStatus {
-  if (paused) return "paused";
-  if (status === "down" || status === "blocked") return status;
-  if (openProblems > 0) return "warning";
-  return status === "up" ? "up" : "unknown";
-}
 
 export interface MonitoringFilters {
   clientId?: string;
@@ -49,7 +43,7 @@ const wooSeen = alias(snapshots, "woo_seen");
 const number = (t: typeof sitemapSeen | typeof wooSeen, field: string) => sql<number | null>`(${t.summary}->>${field}::text)::int`;
 
 /** Every site the user may see, the ones with problems first. */
-export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {}) {
+export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {}, now = new Date()) {
   authorize(user, "monitoring.read");
   const where: (SQL | undefined)[] = [siteScope(user), f.siteId ? eq(sites.id, f.siteId) : isNull(sites.archivedAt)];
   if (f.clientId) where.push(eq(sites.clientId, f.clientId));
@@ -78,18 +72,19 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     .where(and(...where))
     .orderBy(asc(sites.name));
   if (!rows.length) return { sites: [], counts: countStatuses([]) };
+  const alerts = await listProblems(user, now, { siteId: f.siteId, openOnly: true });
   const open = await db
     .select({ siteId: incidents.siteId, kind: incidents.kind, cause: incidents.cause, startedAt: incidents.startedAt })
     .from(incidents)
     .where(and(eq(incidents.workspaceId, user.workspace.id), isNull(incidents.resolvedAt)))
     .orderBy(asc(incidents.startedAt));
-  const now = new Date();
   const left = (d: Date | null | undefined) => (d ? daysLeft(d, now) : null);
   const list = rows
     .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, ...site }) => {
       const { registrar, hosting } = effectiveProviders(providers, { registrableDomain, url });
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
-      return { ...site, registrar: registrar.name, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), status: overall(siteStatus === "paused", status, problems.length), problems };
+      const openProblems = sortProblems(user, alerts.filter((p) => p.event.siteId === site.id), now, () => registrar.name);
+      return { ...site, registrar: registrar.name, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
   const shown = list.filter((s) => (!f.registrar || s.registrar === f.registrar) && (!f.hosting || s.hosting === f.hosting));
@@ -112,7 +107,7 @@ async function findSite(ex: Executor, user: CurrentUser, siteId: string) {
 
 export async function getSiteMonitoring(user: CurrentUser, siteId: string) {
   authorize(user, "monitoring.read", { siteId });
-  const site = await findSite(db, user, siteId);
+  await findSite(db, user, siteId);
   const [[state], states, settings, history, defaults] = await Promise.all([
     db.select().from(siteState).where(eq(siteState.siteId, siteId)),
     db.select().from(checkState).where(eq(checkState.siteId, siteId)),
@@ -120,9 +115,7 @@ export async function getSiteMonitoring(user: CurrentUser, siteId: string) {
     db.select().from(incidents).where(eq(incidents.siteId, siteId)).orderBy(desc(incidents.startedAt)).limit(50),
     getSettings<MonitoringSettings>(db, user.workspace.id, "monitoring"),
   ]);
-  const open = history.filter((i) => !i.resolvedAt).length;
   return {
-    status: overall(site.status === "paused", state?.status ?? null, open),
     state: state ?? null,
     checks: CHECK_KEYS.map((key) => {
       const own = states.find((s) => s.check === key);

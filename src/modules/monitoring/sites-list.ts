@@ -3,7 +3,6 @@ import { db } from "@/core/db/client";
 import { canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { siteAccess } from "@/core/sites/schema";
 import { formatDate } from "@/ui/format";
-import { siteReason } from "./problem-text";
 import { average, loadHistory, localDays, recentLoad } from "./queries";
 import { listMonitoring } from "./service";
 
@@ -16,7 +15,7 @@ async function listAssignments(user: CurrentUser) {
 /** The table on the Sites page. */
 export async function getSitesList(user: CurrentUser, now = new Date()) {
   const { timezone } = user.workspace;
-  const [{ sites: list }, days, assigned] = await Promise.all([listMonitoring(user), localDays(timezone, now), listAssignments(user)]);
+  const [{ sites: list }, days, assigned] = await Promise.all([listMonitoring(user, {}, now), localDays(timezone, now), listAssignments(user)]);
   const [load, { history }] = await Promise.all([recentLoad(list.map((s) => s.id), now, 24 * 60), loadHistory(user, list, days, now)]);
   return {
     at: now,
@@ -26,9 +25,7 @@ export async function getSitesList(user: CurrentUser, now = new Date()) {
       id: s.id, name: s.name, domain: s.domain, clientId: s.clientId, client: s.client,
       platform: s.platform, hasWoocommerce: s.hasWoocommerce,
       status: s.status,
-      /** Its only problem is that it is slow. */
-      onlySlow: s.problems.length > 0 && s.problems.every((p) => p.kind === "slow"),
-      reason: s.status === "down" || s.status === "warning" ? siteReason(s.problems) : null,
+      label: s.label, onlySlow: s.onlySlow, reason: s.reason,
       downFor: s.status === "down" && s.downSince ? now.getTime() - s.downSince.getTime() : null,
       loadMs: average(load.filter((r) => r.siteId === s.id)),
       domainDays: s.domainDays, sslDays: s.sslDays, registrar: s.registrar, hosting: s.hosting,

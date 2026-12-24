@@ -5,12 +5,12 @@ import type { ReactNode } from "react";
 import { runJobAction } from "@/core/jobs/actions";
 import { can } from "@/core/permissions/can";
 import type { getSiteSummary } from "@/modules/monitoring/site-summary";
-import { LOOK } from "@/modules/monitoring/ui/status";
+import { SiteBadge } from "@/modules/monitoring/ui/status";
 import { modules } from "@/registry";
 import { cn } from "@/ui/cn";
 import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
-import { formatSeconds, shortDuration } from "@/ui/format";
+import { formatSeconds } from "@/ui/format";
 import { Badge, Numbers, textLink } from "@/ui/kit";
 import { LiveRefresh } from "@/ui/live-refresh";
 import { Tabs } from "@/ui/nav";
@@ -36,7 +36,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
     .filter((t) => can(user, t.permission, resource))
     .sort((a, b) => a.order - b.order)
     .map((t) => ({ label: t.label, href: `/sites/${id}/${t.key}` }));
-  const badge = site.archivedAt ? <Badge tone="off">Archived</Badge> : summary ? <SiteStatus {...summary} /> : site.status === "paused" ? <StatusBadge status="paused" /> : <Badge>Active</Badge>;
+  const badge = site.archivedAt ? <Badge tone="off">Archived</Badge> : summary ? <SiteBadge {...summary} /> : site.status === "paused" ? <StatusBadge status="paused" /> : <Badge>Active</Badge>;
   return (
     <>
       <Crumb href={`/sites/${id}`} name={site.name} />
@@ -69,14 +69,10 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
   );
 }
 
-const SiteStatus = ({ status, onlySlow, downFor }: Pick<Summary, "status" | "onlySlow" | "downFor">) => (
-  <StatusBadge status={onlySlow && status === "warning" ? "slow" : LOOK[status]} detail={downFor === null ? undefined : shortDuration(downFor)} />
-);
-
 function Strip({ s, woo }: { s: Summary; woo: boolean }) {
   const count = (n: number | null) => (n === null ? "–" : n.toLocaleString("en"));
   const items: { label: string; hint: string; value: ReactNode; badge?: boolean }[] = [
-    { label: "Status", hint: s.lastCheckedAt ? "From the last check" : "Waiting for the first check", value: <SiteStatus {...s} />, badge: true },
+    { label: "Status", hint: s.lastCheckedAt ? "From the last check" : "Waiting for the first check", value: <SiteBadge {...s} />, badge: true },
     { label: "Average load time", hint: "Last 24 hours", value: s.loadMs === null ? "–" : <>{formatSeconds(s.loadMs).split(" ")[0]}<span className="type-body"> sec</span></> },
     { label: "Online", hint: "Last 30 days", value: s.online === null ? "–" : `${s.online}%` },
     { label: "Domain", hint: "Until it expires", value: <DaysLeft days={s.domainDays} />, badge: true },
@@ -90,7 +86,7 @@ function Strip({ s, woo }: { s: Summary; woo: boolean }) {
       {items.map((i) => (
         <div key={i.label} className="flex flex-col gap-1 bg-surface-1 p-4 last:odd:col-span-2 min-[1400px]:flex-1 min-[1400px]:px-3">
           <dt className="type-label text-muted">{i.label}</dt>
-          <dd className={cn("flex h-8 items-center whitespace-nowrap", !i.badge && "type-number")}><span>{i.value}</span></dd>
+          <dd className={cn("flex h-8 items-center whitespace-nowrap", !i.badge && "type-number")}><span className={i.badge ? "flex min-w-0" : undefined}>{i.value}</span></dd>
           <dd className="type-hint text-hint"><Numbers>{i.hint}</Numbers></dd>
         </div>
       ))}
