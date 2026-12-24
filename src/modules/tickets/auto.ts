@@ -13,7 +13,7 @@ import type { TicketSettings } from "./config";
 import { notifyPeople } from "./notify";
 import { routeTicket, ticketPeople } from "./people";
 import { ticketComments, ticketEvents, tickets } from "./schema";
-import { insertTicket, logTicket, setStatus } from "./service";
+import { insertTicket, logTicket, setStatus, watchersOf } from "./service";
 
 /** Alerts about problems that can open a ticket. */
 const TYPES = modules.flatMap((m) => Object.entries(m.events).filter(([, def]) => def.problem).map(([type]) => ({ module: m.key, type })));
@@ -122,7 +122,10 @@ async function closeTicket(id: string, event: Event, now: Date) {
     // "I'm on it" ends the alert of news such as "the registrar changed", but then the work only starts.
     if (!info || (event.ackedAt && eventDef(event.module, event.type)?.closeOnAck)) return;
     await tx.insert(ticketComments).values({ workspaceId: t.workspaceId, ticketId: id, body: info.solved(event.resolvedAt!) });
-    if (t.status !== "done") await setStatus(tx, t, null, "done");
+    if (t.status === "done") return;
+    const done = await setStatus(tx, t, null, "done");
+    const news = (await watchersOf(tx, id)).map((userId) => ({ userId, kind: "status" as const, title: "Solved:" }));
+    if (news.length) await notifyPeople(tx, done, await ticketPeople(tx, t.workspaceId, t.siteId), { actorId: null, news, text: info.solved(event.resolvedAt!), group: false });
   });
 }
 

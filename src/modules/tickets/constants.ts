@@ -5,7 +5,7 @@ export const TYPE_LABELS: Record<TicketType, string> = { design: "Design", techn
 
 export const TICKET_STATUSES = ["new", "in_progress", "waiting", "done"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
-export const STATUS_LABELS: Record<TicketStatus, string> = { new: "New", in_progress: "In progress", waiting: "Waiting", done: "Done" };
+export const STATUS_LABELS: Record<TicketStatus, string> = { new: "Open", in_progress: "In progress", waiting: "Waiting", done: "Done" };
 
 export const PRIORITIES = ["normal", "high", "urgent"] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -14,7 +14,10 @@ export const PRIORITY_LABELS: Record<Priority, string> = { normal: "Normal", hig
 export const SOURCES = ["manual", "monitoring", "renewals"] as const;
 export type TicketSource = (typeof SOURCES)[number];
 
-export const EVENT_KINDS = ["created", "status", "assignee", "priority", "due", "comment_deleted"] as const;
+export const EVENT_KINDS = ["created", "status", "assignee", "priority", "due", "comment_deleted", "labels"] as const;
+
+export const MAX_LABELS = 10;
+export const MAX_LABEL = 30;
 
 export const MAX_FILES = 10;
 export const MAX_FILE_MB = 20;

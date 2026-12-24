@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import { events } from "@/core/events/schema";
 import { sites } from "@/core/sites/schema";
@@ -20,7 +20,7 @@ export const tickets = pgTable(
     title: text().notNull(),
     description: text().notNull().default(""),
     status: text({ enum: TICKET_STATUSES }).notNull().default("new"),
-    /** Whose turn it is. Set while the status is `waiting`, and only then. */
+    /** Whose turn it is, while the status is `waiting`. Null then: it waits on the client. */
     waitingOnUserId: userId(),
     assigneeId: userId(),
     /** Null when the system opened it. */
@@ -28,6 +28,7 @@ export const tickets = pgTable(
     priority: text({ enum: PRIORITIES }).notNull().default("normal"),
     /** A day, saved as its midnight in UTC. */
     dueAt: ts(),
+    labels: text().array().notNull().default([]),
     clientVisible: boolean().notNull().default(false),
     source: text({ enum: SOURCES }).notNull().default("manual"),
     /** Which problem opened it. The same problem never opens a second one. */
@@ -59,6 +60,20 @@ const ticketId = () =>
   uuid()
     .notNull()
     .references(() => tickets.id);
+
+/** People who want to hear about a ticket, besides those who are on it already. */
+export const ticketWatchers = pgTable(
+  "ticket_watchers",
+  {
+    workspaceId: workspaceId(),
+    ticketId: ticketId(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.ticketId, t.userId] })],
+);
 
 export const ticketComments = pgTable(
   "ticket_comments",

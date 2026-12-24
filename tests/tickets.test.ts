@@ -13,7 +13,7 @@ import { TICKET_TYPES } from "@/modules/tickets/constants";
 import { remindDue } from "@/modules/tickets/due";
 import { findMentions, routeTicket } from "@/modules/tickets/people";
 import { ticketComments, ticketEvents, tickets } from "@/modules/tickets/schema";
-import { createTicket, deleteComment, getTicket, listTickets, newTicketOptions, previewRoute, replyToTicket, updateTicket } from "@/modules/tickets/service";
+import { createTicket, deleteComment, getTicket, listTickets, newTicketOptions, previewRoute, replyToTicket, setWatcher, updateTicket } from "@/modules/tickets/service";
 import { renderEvent } from "@/core/events/service";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
@@ -123,14 +123,18 @@ describe("whose turn it is", () => {
     expect((await getTicket(owner, number)).entries).toEqual([]);
   });
 
-  it("waiting always names a person, and other statuses never do", async () => {
+  it("waiting names a colleague, or nobody when it waits on the client", async () => {
     const { site, rahma, omar, owner } = await team();
     const { number } = await createTicket(owner, input(site.id));
     expect(await updateTicket(owner, number, { status: "waiting", waitingOnUserId: omar.id })).toMatchObject({ waitingOnUserId: omar.id });
     expect(await updateTicket(owner, number, { status: "in_progress" })).toMatchObject({ status: "in_progress", waitingOnUserId: null });
     expect(await updateTicket(owner, number, { status: "waiting" })).toMatchObject({ waitingOnUserId: rahma.id });
     const alone = await createTicket(owner, input(null));
-    await expect(updateTicket(owner, alone.number, { status: "waiting" })).rejects.toThrow("Choose who");
+    expect(await updateTicket(owner, alone.number, { status: "waiting" })).toMatchObject({ status: "waiting", waitingOnUserId: null });
+    // Chosen on purpose, although there is a colleague to wait on.
+    const waits = await updateTicket(owner, number, { status: "waiting", waitingOnUserId: null });
+    expect(waits.waitingOnUserId).toBeNull();
+    expect((await listTickets(rahma)).find((t) => t.number === number)).toMatchObject({ waitingOn: null, mine: { turn: false } });
     const outsider = await team();
     await expect(updateTicket(owner, number, { status: "waiting", waitingOnUserId: outsider.omar.id })).rejects.toThrow("Choose who");
     await updateTicket(owner, number, { status: "done" });
@@ -306,5 +310,61 @@ describe("permissions", () => {
     expect(await db.select().from(tickets).where(eq(tickets.siteId, site.id))).toEqual([]);
     const t = await createTicket(owner, input(site.id));
     await expect(replyToTicket(owner, t.number, { body: "  " })).rejects.toThrow("Write something");
+  });
+});
+
+describe("labels", () => {
+  it("keep one spelling, and are suggested only from tickets this person sees", async () => {
+    const { site, owner, rahma } = await team();
+    const hidden = await addSite(owner, `${unique("hidden")}.com`);
+    await createTicket(owner, input(hidden.id, { labels: ["Secret plan"] }));
+    const first = await createTicket(owner, input(site.id, { labels: ["Black Friday", " black   friday ", "SEO"] }));
+    expect(first.labels).toEqual(["Black Friday", "SEO"]);
+    const second = await createTicket(rahma, input(site.id, { labels: ["BLACK FRIDAY"] }));
+    expect(second.labels).toEqual(["Black Friday"]);
+    expect((await newTicketOptions(rahma))!.labels).toEqual(["Black Friday", "SEO"]);
+    expect((await newTicketOptions(owner))!.labels).toEqual(["Black Friday", "Secret plan", "SEO"]);
+    const other = await setupWorkspace();
+    expect((await newTicketOptions(other.owner.ctx))!.labels).toEqual([]);
+
+    await updateTicket(owner, first.number, { labels: ["seo", "Banner"] });
+    const view = await getTicket(owner, first.number);
+    expect(view.labels).toEqual(["SEO", "Banner"]);
+    expect(view.entries).toMatchObject([{ what: "labels", value: "SEO, Banner" }]);
+    // The same ones again change nothing.
+    await updateTicket(owner, first.number, { labels: ["SEO", "Banner"] });
+    expect((await getTicket(owner, first.number)).entries).toHaveLength(1);
+    await expect(updateTicket(owner, first.number, { labels: Array.from({ length: 11 }, (_, i) => `l${i}`) })).rejects.toThrow("At most 10");
+  });
+});
+
+describe("following", () => {
+  it("brings the replies and the status, once each, and stops", async () => {
+    const { site, owner, rahma, omar } = await team();
+    const { number } = await createTicket(owner, input(site.id));
+    const heard = async () => (await getInbox(omar)).items.map((i) => i.title.split(" #")[0]!.replace(owner.email, "Owner"));
+    await replyToTicket(owner, number, { body: "Hello" });
+    expect(await heard()).toEqual([]);
+    await setWatcher(omar, number, omar.id, true);
+    await setWatcher(omar, number, omar.id, true);
+    expect((await getTicket(omar, number)).watchers).toEqual([{ id: omar.id, name: "Omar" }]);
+    await replyToTicket(owner, number, { body: "Again" });
+    await updateTicket(owner, number, { status: "in_progress" });
+    expect((await heard()).sort()).toEqual(["Owner replied on", "Owner started on"]);
+    await setWatcher(omar, number, omar.id, false);
+    await updateTicket(owner, number, { status: "done" });
+    expect(await heard()).toHaveLength(2);
+    // Rahma only replies. She may follow, but not decide for others.
+    await setWatcher(rahma, number, rahma.id, true);
+    await expect(setWatcher(rahma, number, omar.id, true)).rejects.toThrow();
+  });
+
+  it("is only for people who can open the ticket", async () => {
+    const { site, owner, rahma, named } = await team();
+    const { number } = await createTicket(owner, input(site.id));
+    const client = await named("client", "Client");
+    await expect(setWatcher(owner, number, client.id, true)).rejects.toThrow("can't open");
+    const general = await createTicket(owner, input(null));
+    await expect(setWatcher(rahma, general.number, rahma.id, true)).rejects.toThrow("not found");
   });
 });

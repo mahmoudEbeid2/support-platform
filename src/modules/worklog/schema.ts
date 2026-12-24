@@ -19,9 +19,10 @@ export const workLogEntries = pgTable(
     title: text().notNull(),
     description: text().notNull().default(""),
     doneAt: date({ mode: "string" }).notNull(),
-    authorId: uuid()
-      .notNull()
-      .references(() => users.id),
+    /** Null when we only saw that something changed on the site. */
+    authorId: uuid().references(() => users.id),
+    /** What wrote it down. */
+    source: text({ enum: ["manual", "ticket", "detected"] }).notNull().default("manual"),
     durationMinutes: integer(),
     links: jsonb().$type<WorkLink[]>().notNull().default([]),
     /** Of another module, so without a foreign key. One entry for each ticket. */

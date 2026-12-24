@@ -21,10 +21,11 @@ type Change = Extract<Ticket["entries"][number], { kind: "change" }>;
 export function changeSentence({ actor, what, value, waitingOn, onMe }: Pick<Change, "actor" | "what" | "value" | "waitingOn" | "onMe">) {
   const who = actor ?? "The system";
   switch (what) {
-    case "status": return value === "done" ? `${who} marked it done` : `${who} set the status to ${value === "waiting" ? `Waiting on ${onMe ? "you" : (waitingOn ?? "someone")}` : STATUS_LABELS[value as TicketStatus]}`;
+    case "status": return value === "done" ? `${who} marked it done` : `${who} set the status to ${value === "waiting" ? `Waiting on ${onMe ? "you" : (waitingOn ?? "the client")}` : STATUS_LABELS[value as TicketStatus]}`;
     case "assignee": return !value ? `${who} took the assignee off` : value === actor ? `${who} took it` : `${who} assigned it to ${value}`;
     case "priority": return `${who} set the priority to ${PRIORITY_LABELS[value as Priority]}`;
     case "due": return value ? `${who} set the due date to ${formatDate(value, "UTC", false)}` : `${who} took the due date off`;
+    case "labels": return value ? `${who} set the labels to ${value}` : `${who} took the labels off`;
     default: return `${who} changed it`;
   }
 }
@@ -77,6 +78,7 @@ export function TicketDetails({ ticket: t, me, tz, note, extra, askTime }: {
             <TypeBadge type={t.type} />
             <TicketStatusBadge status={t.status} waitingOn={t.waitingOn?.name ?? null} onMe={t.waitingOn?.id === me} />
             <PriorityBadge priority={t.priority} />
+            {t.labels.map((l) => <Badge key={l}><bdi>{l}</bdi></Badge>)}
           </div>
           <h1 dir="auto" className="type-title text-start wrap-anywhere">{t.title}</h1>
         </div>

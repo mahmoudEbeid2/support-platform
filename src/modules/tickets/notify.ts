@@ -12,7 +12,7 @@ import type { Person } from "./people";
 import type { tickets } from "./schema";
 
 export type Ticket = typeof tickets.$inferSelect;
-export type NewsKind = "assigned" | "reply" | "turn" | "mention" | "due" | "overdue";
+export type NewsKind = "assigned" | "reply" | "turn" | "mention" | "due" | "overdue" | "status";
 
 /** Replies that come this close to each other go out in one email. */
 export const GROUP_MINUTES = 5;
@@ -25,7 +25,7 @@ export const excerpt = (text: string, length = EXCERPT) => {
 /** Who has to do something now. */
 export const turnOf = (t: Pick<Ticket, "status" | "waitingOnUserId" | "assigneeId">) => (t.status === "done" ? null : t.status === "waiting" ? t.waitingOnUserId : t.assigneeId);
 
-const STRONGEST: NewsKind[] = ["mention", "turn", "assigned", "overdue", "due", "reply"];
+const STRONGEST: NewsKind[] = ["mention", "turn", "assigned", "overdue", "due", "reply", "status"];
 const siteName = async (tx: Tx, siteId: string | null) => (siteId ? ((await tx.select({ domain: sites.domain }).from(sites).where(eq(sites.id, siteId)))[0]?.domain ?? null) : null);
 
 /**
@@ -37,7 +37,7 @@ export async function notifyPeople(
   tx: Tx,
   t: Ticket,
   people: Person[],
-  o: { actorId: string | null; news: { userId: string | null; kind: NewsKind; title: string }[]; about?: { kind: NewsKind | "created" | "status"; title: string }; text: string; group: boolean },
+  o: { actorId: string | null; news: { userId: string | null; kind: NewsKind; title: string }[]; about?: { kind: NewsKind | "created"; title: string }; text: string; group: boolean },
 ) {
   const groups: Record<string, { kind: string; title: string; ids: string[] }> = {};
   const told: string[] = [];

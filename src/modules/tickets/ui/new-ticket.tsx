@@ -10,6 +10,7 @@ import { ActionForm } from "@/ui/form";
 import { Field, Input, Select } from "@/ui/kit";
 import { toast } from "@/ui/toast";
 import { AttachButton, fileEvents, UploadList, useUploads } from "./files";
+import { LabelInput } from "./label-input";
 import { MessageField } from "./message-field";
 
 interface Route { assigneeId: string | null; people: { id: string; name: string }[] }
@@ -34,6 +35,7 @@ function NewTicketForm({ options, siteId, onDone }: { options: NewTicketOptions;
   /** Empty: whoever is responsible. */
   const [assignee, setAssignee] = useState("");
   const [route, setRoute] = useState<(Route & { about: string }) | null>(null);
+  const [labels, setLabels] = useState<string[]>([]);
   const uploads = useUploads();
   const about = `${site}|${type}`;
   const ready = !!site || options.withoutSite;
@@ -54,6 +56,7 @@ function NewTicketForm({ options, siteId, onDone }: { options: NewTicketOptions;
       submit={uploads.busy ? "Uploading files…" : "Open ticket"} pendingLabel="Opening…"
       action={async (state, fd) => {
         if (uploads.busy) return { error: "Wait until the files are uploaded." };
+        fd.set("labels", JSON.stringify(labels));
         fd.set("files", JSON.stringify(uploads.ids));
         return createTicketAction(state, fd);
       }}
@@ -66,7 +69,7 @@ function NewTicketForm({ options, siteId, onDone }: { options: NewTicketOptions;
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Site">
           <Select name="siteId" value={site} onChange={(e) => setSite(e.target.value)} required={!options.withoutSite}>
-            <option value="">{options.withoutSite ? "No site" : "Choose a site"}</option>
+            <option value="">{options.withoutSite ? "General, no site" : "Choose a site"}</option>
             {options.sites.map((s) => <option key={s.id} value={s.id}>{s.name === s.domain ? s.name : `${s.name} (${s.domain})`}</option>)}
           </Select>
         </Field>
@@ -90,6 +93,7 @@ function NewTicketForm({ options, siteId, onDone }: { options: NewTicketOptions;
         <Field label="Priority"><Select name="priority" defaultValue="normal">{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}</Select></Field>
         <Field label="Due (optional)"><Input name="dueAt" type="date" /></Field>
       </div>
+      <div className="space-y-1"><p aria-hidden className="type-label text-fg-2">Labels (optional)</p><LabelInput value={labels} onChange={setLabels} options={options.labels} /></div>
     </ActionForm>
   );
 }

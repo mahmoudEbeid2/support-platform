@@ -1,4 +1,4 @@
-import { ExternalLink, Pencil } from "lucide-react";
+import { ExternalLink, Pencil, Radar } from "lucide-react";
 import Link from "next/link";
 import { deleteWorkAction } from "@/modules/worklog/actions";
 import { REMINDED, WORK_LABELS, WORK_TYPES } from "@/modules/worklog/constants";
@@ -7,7 +7,7 @@ import { ago, capital, minutesText } from "@/modules/worklog/words";
 import { cn } from "@/ui/cn";
 import { ActionButton } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Button, Numbers, textLink } from "@/ui/kit";
+import { Badge, Button, Numbers, textLink } from "@/ui/kit";
 import { Timeline } from "@/ui/timeline";
 import { WORK_ICONS, WorkBadge } from "./labels";
 import { WorkDialog } from "./work-dialog";
@@ -48,7 +48,7 @@ export const WorkTimeline = ({ entries, today, linkTickets }: { entries: WorkEnt
           {e.description && <p dir="auto" className="text-start whitespace-pre-line">{e.description}</p>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <WorkBadge type={e.type} />
-            <span>{e.author}</span>
+            {e.detected ? <Badge icon={Radar}>Seen on the site</Badge> : <span>{e.author}</span>}
             {e.durationMinutes && <span><Numbers>{minutesText(e.durationMinutes)}</Numbers></span>}
             {e.ticketNumber && (linkTickets ? <Link href={`/tickets/${e.ticketNumber}`} className={textLink}>Ticket <span className="num">#{e.ticketNumber}</span></Link> : <span>Ticket <span className="num">#{e.ticketNumber}</span></span>)}
             {e.links.map((l, i) => <a key={i} href={l.url} target="_blank" rel="noreferrer" className={`${textLink} inline-flex max-w-full items-center gap-1 wrap-anywhere`}>{l.label || new URL(l.url).hostname} <ExternalLink size={12} aria-hidden className="shrink-0" /></a>)}

@@ -14,10 +14,10 @@ import { siteIcons, sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { optionalUuid, uuid } from "@/core/validation";
 import { findTicket, mayDo, ticketScope } from "./access";
-import { MAX_FILES, PRIORITIES, TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "./constants";
+import { MAX_FILES, MAX_LABEL, MAX_LABELS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "./constants";
 import { dropWaitingEmails, notifyPeople, turnOf, type NewsKind, type Ticket } from "./notify";
 import { findMentions, routeTicket, ticketPeople, type Person } from "./people";
-import { ticketAttachments, ticketComments, ticketCounters, ticketEvents, tickets } from "./schema";
+import { ticketAttachments, ticketComments, ticketCounters, ticketEvents, tickets, ticketWatchers } from "./schema";
 
 /* ---------- Reading ---------- */
 
@@ -31,7 +31,7 @@ export async function listTickets(user: CurrentUser, o: { siteId?: string } = {}
   const read = (done: boolean) =>
     db
       .select({
-        id: tickets.id, number: tickets.number, type: tickets.type, title: tickets.title, status: tickets.status, priority: tickets.priority, source: tickets.source,
+        id: tickets.id, number: tickets.number, type: tickets.type, title: tickets.title, status: tickets.status, priority: tickets.priority, source: tickets.source, labels: tickets.labels,
         dueAt: tickets.dueAt, createdAt: tickets.createdAt, updatedAt: tickets.updatedAt, doneAt: tickets.doneAt, assigneeId: tickets.assigneeId, requesterId: tickets.requesterId, waitingOnUserId: tickets.waitingOnUserId,
         siteId: tickets.siteId, site: sites.name, domain: sites.domain,
         assigneeName: assignee.name, assigneeEmail: assignee.email, waitingName: waiting.name, waitingEmail: waiting.email,
@@ -67,15 +67,17 @@ export async function getTicket(user: CurrentUser, number: number) {
   const t = await findTicket(db, user, number);
   // Internal replies are for the same people as the internal notes of a site.
   const internal = t.siteId ? can(user, "core.sites.internal", { siteId: t.siteId }) : true;
-  const [comments, files, changes, people, [site], unread] = await Promise.all([
+  const [comments, files, changes, people, [site], unread, watching, labelOptions] = await Promise.all([
     db.select().from(ticketComments).where(and(eq(ticketComments.ticketId, t.id), internal ? undefined : eq(ticketComments.internal, false))).orderBy(asc(ticketComments.createdAt)),
     db.select().from(ticketAttachments).where(eq(ticketAttachments.ticketId, t.id)).orderBy(asc(ticketAttachments.createdAt)),
     db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, t.id)).orderBy(asc(ticketEvents.createdAt)),
     ticketPeople(db, t.workspaceId, t.siteId),
     t.siteId ? db.select({ id: sites.id, name: sites.name, domain: sites.domain, icon: siteIcons.version }).from(sites).leftJoin(siteIcons, eq(siteIcons.siteId, sites.id)).where(eq(sites.id, t.siteId)) : [],
     unreadAbout(user, t.id),
+    db.select({ id: ticketWatchers.userId }).from(ticketWatchers).where(eq(ticketWatchers.ticketId, t.id)).orderBy(asc(ticketWatchers.createdAt)),
+    usedLabels(db, user),
   ]);
-  const ids = [t.assigneeId, t.requesterId, t.waitingOnUserId, ...comments.flatMap((c) => [c.authorId, c.deletedBy]), ...changes.flatMap((c) => [c.actorId, c.waitingOnUserId, c.kind === "assignee" ? c.value : null])].filter((id) => id !== null);
+  const ids = [t.assigneeId, t.requesterId, t.waitingOnUserId, ...watching.map((w) => w.id), ...comments.flatMap((c) => [c.authorId, c.deletedBy]), ...changes.flatMap((c) => [c.actorId, c.waitingOnUserId, c.kind === "assignee" ? c.value : null])].filter((id) => id !== null);
   // Also the ones who left, so their old replies keep a name.
   const names = new Map(ids.length ? (await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, ids))).map((u) => [u.id, u.name || u.email]) : []);
   const nameOf = (id: string | null) => (id ? (names.get(id) ?? people.find((p) => p.id === id)?.name ?? "Someone") : null);
@@ -91,6 +93,8 @@ export async function getTicket(user: CurrentUser, number: number) {
     requester: personOf(t.requesterId),
     waitingOn: personOf(t.waitingOnUserId),
     files: filesOf(null),
+    labels: t.labels, labelOptions,
+    watchers: watching.map((w) => personOf(w.id)!),
     entries: [
       ...comments.map((c) => ({ kind: "comment" as const, id: c.id, at: c.createdAt, author: nameOf(c.authorId), body: c.body, internal: c.internal, deleted: c.deletedAt ? { by: nameOf(c.deletedBy) } : null, files: filesOf(c.id) })),
       ...changes.filter((c) => c.kind !== "comment_deleted" && c.kind !== "created").map((c) => ({ kind: "change" as const, id: c.id, at: c.createdAt, actor: nameOf(c.actorId), what: c.kind, value: c.kind === "assignee" ? nameOf(c.value) : c.value, waitingOn: nameOf(c.waitingOnUserId), onMe: c.waitingOnUserId === user.id })),
@@ -107,9 +111,23 @@ export type TicketView = Awaited<ReturnType<typeof getTicket>>;
 export async function newTicketOptions(user: CurrentUser) {
   if (!can(user, "tickets.create")) return null;
   const list = await db.select({ id: sites.id, name: sites.name, domain: sites.domain }).from(sites).where(and(siteScope(user), isNull(sites.archivedAt))).orderBy(asc(sites.name));
-  return { sites: list, withoutSite: mayDo(user, "create", null) };
+  return { sites: list, withoutSite: mayDo(user, "create", null), labels: await usedLabels(db, user) };
 }
 export type NewTicketOptions = NonNullable<Awaited<ReturnType<typeof newTicketOptions>>>;
+
+/** Every label on the tickets this person sees. */
+async function usedLabels(ex: Executor, user: CurrentUser) {
+  const rows = await ex.selectDistinct({ label: sql<string>`unnest(${tickets.labels})` }).from(tickets).where(ticketScope(user));
+  return rows.map((r) => r.label).sort((a, b) => a.localeCompare(b));
+}
+
+/** "Urgent fix" and "urgent fix" are one label: the spelling that is used already wins. */
+async function sameSpelling(tx: Tx, workspaceId: string, labels: string[]) {
+  if (!labels.length) return [];
+  const known = await tx.selectDistinct({ label: sql<string>`unnest(${tickets.labels})` }).from(tickets).where(eq(tickets.workspaceId, workspaceId));
+  const spelled = labels.map((l) => known.find((k) => k.label.toLowerCase() === l.toLowerCase())?.label ?? l);
+  return spelled.filter((l, i) => spelled.findIndex((x) => x.toLowerCase() === l.toLowerCase()) === i);
+}
 
 /** For the dialog: who would get it, and who else could. */
 export async function previewRoute(user: CurrentUser, siteId: string | null, type: Ticket["type"]) {
@@ -163,6 +181,8 @@ const fileIds = z.array(uuid).max(MAX_FILES, `At most ${MAX_FILES} files`).defau
 /** "2026-12-31". Saved as its midnight in UTC, like the dates of renewals. */
 const optionalDay = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.iso.date("Choose a date").transform((d) => new Date(`${d}T00:00:00Z`)).nullable());
 
+const labelList = z.array(z.string().trim().min(1).max(MAX_LABEL, `At most ${MAX_LABEL} letters in a label`).transform((l) => l.replace(/\s+/g, " "))).max(MAX_LABELS, `At most ${MAX_LABELS} labels`);
+
 export const ticketInput = z.object({
   siteId: optionalUuid,
   type: z.enum(TICKET_TYPES),
@@ -172,6 +192,7 @@ export const ticketInput = z.object({
   dueAt: optionalDay,
   /** Empty: whoever is responsible for it. */
   assigneeId: optionalUuid,
+  labels: labelList.default([]),
   files: fileIds,
 });
 
@@ -187,7 +208,7 @@ export async function createTicket(user: CurrentUser, input: NewTicket) {
     const people = await ticketPeople(tx, workspaceId, data.siteId);
     if (data.assigneeId && !people.some((p) => p.id === data.assigneeId)) throw new UserError("This person can't open tickets of this site.");
     const assigneeId = data.assigneeId ?? (await routeTicket(tx, workspaceId, data.siteId, data.type, people));
-    const ticket = await insertTicket(tx, { ...data, workspaceId, assigneeId, requesterId: user.id }, actorOf(user));
+    const ticket = await insertTicket(tx, { ...data, labels: await sameSpelling(tx, workspaceId, data.labels), workspaceId, assigneeId, requesterId: user.id }, actorOf(user));
     await attach(tx, user, files, ticket.id, null);
     const me = user.name || user.email;
     await notifyPeople(tx, ticket, people, {
@@ -225,7 +246,7 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
     }
     await dropWaitingEmails(tx, ticket.id, user.email);
     const me = user.name || user.email;
-    const involved = [ticket.requesterId, ticket.assigneeId, ticket.waitingOnUserId, ...authors];
+    const involved = [ticket.requesterId, ticket.assigneeId, ticket.waitingOnUserId, ...authors, ...(await watchersOf(tx, ticket.id))];
     await notifyPeople(tx, ticket, people, {
       actorId: user.id, text: body || `${files.length} file${files.length === 1 ? "" : "s"}`, group: true, about: { kind: "reply", title: `${me} replied on` },
       news: [
@@ -238,6 +259,21 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
   });
 }
 
+export const watchersOf = async (ex: Executor, ticketId: string) => (await ex.select({ id: ticketWatchers.userId }).from(ticketWatchers).where(eq(ticketWatchers.ticketId, ticketId))).map((w) => w.id);
+
+/** Follow a ticket, or stop. Everyone who reads it may do that; for someone else it takes the right to manage it. */
+export async function setWatcher(user: CurrentUser, number: number, userId: string, on: boolean) {
+  await db.transaction(async (tx) => {
+    const t = await findTicket(tx, user, number, { may: userId === user.id ? "read" : "manage" });
+    const person = (await ticketPeople(tx, t.workspaceId, t.siteId)).find((p) => p.id === userId);
+    if (on && !person) throw new UserError("This person can't open tickets of this site.");
+    const changed = on
+      ? await tx.insert(ticketWatchers).values({ workspaceId: t.workspaceId, ticketId: t.id, userId }).onConflictDoNothing().returning()
+      : await tx.delete(ticketWatchers).where(and(eq(ticketWatchers.ticketId, t.id), eq(ticketWatchers.userId, userId))).returning();
+    if (changed.length) await logTicket(tx, t, actorOf(user), on ? "ticket.follow" : "ticket.unfollow", { person: person?.name });
+  });
+}
+
 /** Changes the status and writes it down. The caller has locked the ticket and tells people. */
 export async function setStatus(tx: Tx, t: Ticket, user: CurrentUser | null, status: TicketStatus, waitingOnUserId: string | null = null): Promise<Ticket> {
   if (t.status === status && t.waitingOnUserId === waitingOnUserId) return t;
@@ -247,7 +283,7 @@ export async function setStatus(tx: Tx, t: Ticket, user: CurrentUser | null, sta
   await logTicket(tx, t, user && actorOf(user), status === "done" ? "ticket.done" : t.status === "done" ? "ticket.reopen" : "ticket.update", { status: { from: t.status, to: status } });
   if (status === "done" && t.siteId) {
     const authorId = await whoWorked(tx, t, user);
-    if (authorId) await runHooks(tx, t.workspaceId, "workDone", { workspaceId: t.workspaceId, siteId: t.siteId, type: t.type === "domain" ? "technical" : t.type, title: t.title, ticketId: t.id, ticketNumber: t.number, authorId, at: now });
+    if (authorId) await runHooks(tx, t.workspaceId, "workDone", { workspaceId: t.workspaceId, siteId: t.siteId, type: t.type === "domain" ? "technical" : t.type, title: t.title, source: "ticket", ticketId: t.id, ticketNumber: t.number, authorId, at: now });
   }
   return after!;
 }
@@ -264,14 +300,16 @@ async function whoWorked(tx: Tx, t: Ticket, user: CurrentUser | null) {
 
 export const ticketChanges = z.object({
   status: z.enum(TICKET_STATUSES).optional(),
-  waitingOnUserId: uuid.optional(),
+  /** Null: it waits on the client. */
+  waitingOnUserId: uuid.nullable().optional(),
   assigneeId: optionalUuid.optional(),
   priority: z.enum(PRIORITIES).optional(),
   dueAt: optionalDay.optional(),
+  labels: labelList.optional(),
   clientVisible: z.boolean().optional(),
 });
 
-const STATUS_NEWS: Record<TicketStatus, string> = { new: "reopened", in_progress: "started on", waiting: "is waiting for someone on", done: "finished" };
+const STATUS_NEWS: Record<TicketStatus, string> = { new: "reopened", in_progress: "started on", waiting: "is waiting for an answer on", done: "finished" };
 const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
 export async function updateTicket(user: CurrentUser, number: number, input: z.input<typeof ticketChanges>) {
@@ -286,7 +324,7 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
     const me = user.name || user.email;
     const news: { userId: string | null; kind: NewsKind; title: string }[] = [];
     let ticket = before;
-    const change = async (values: Partial<Ticket>, kind: "assignee" | "priority" | "due" | null, value: string | null, data: Record<string, unknown>) => {
+    const change = async (values: Partial<Ticket>, kind: "assignee" | "priority" | "due" | "labels" | null, value: string | null, data: Record<string, unknown>) => {
       [ticket] = (await tx.update(tickets).set(values).where(eq(tickets.id, before.id)).returning()) as [Ticket];
       if (kind) await tx.insert(ticketEvents).values({ ...base, kind, value });
       await logTicket(tx, before, actorOf(user), kind === "assignee" ? "ticket.assign" : "ticket.update", data);
@@ -298,20 +336,25 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
     }
     if (c.priority && c.priority !== before.priority) await change({ priority: c.priority }, "priority", c.priority, { priority: { from: before.priority, to: c.priority } });
     if ("dueAt" in given && day(c.dueAt ?? null) !== day(before.dueAt)) await change({ dueAt: c.dueAt }, "due", day(c.dueAt ?? null), { due: { from: day(before.dueAt), to: day(c.dueAt ?? null) } });
+    if (c.labels) {
+      const labels = await sameSpelling(tx, before.workspaceId, c.labels);
+      if (labels.join("\n") !== before.labels.join("\n")) await change({ labels }, "labels", labels.join(", "), { labels: { from: before.labels.join(", "), to: labels.join(", ") } });
+    }
     if (c.clientVisible !== undefined && c.clientVisible !== before.clientVisible) await change({ clientVisible: c.clientVisible }, null, null, { clientSees: { from: before.clientVisible, to: c.clientVisible } });
     if (c.status) {
       let on: string | null = null;
       if (c.status === "waiting") {
-        // Waiting always names a person.
-        on = c.waitingOnUserId ?? before.waitingOnUserId ?? otherSide(ticket, [], user.id, people);
-        if (!on || !isPerson(on)) throw new UserError("Choose who it is waiting on.");
+        on = c.waitingOnUserId !== undefined ? c.waitingOnUserId : (before.waitingOnUserId ?? otherSide(ticket, [], user.id, people));
+        if (on && !isPerson(on)) throw new UserError("Choose who it is waiting on.");
       }
       const changed = await setStatus(tx, ticket, user, c.status, on);
       if (changed !== ticket && on) news.push({ userId: on, kind: "turn", title: `${me} is waiting for you on` });
       ticket = changed;
     }
     await dropWaitingEmails(tx, ticket.id, user.email);
-    await notifyPeople(tx, ticket, people, { actorId: user.id, news, text: "", group: true, about: ticket.status === before.status ? undefined : { kind: "status", title: `${me} ${STATUS_NEWS[ticket.status]}` } });
+    const about = ticket.status === before.status ? undefined : { kind: "status" as const, title: `${me} ${STATUS_NEWS[ticket.status]}` };
+    if (about) news.push(...(await watchersOf(tx, ticket.id)).map((userId) => ({ userId, ...about })));
+    await notifyPeople(tx, ticket, people, { actorId: user.id, news, text: "", group: true, about });
     return ticket;
   });
 }

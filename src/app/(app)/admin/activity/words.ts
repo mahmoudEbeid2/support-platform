@@ -52,6 +52,8 @@ export const ACTIONS: Record<string, string> = {
   "ticket.update": "changed the ticket",
   "ticket.done": "finished the ticket",
   "ticket.reopen": "reopened the ticket",
+  "ticket.follow": "follows the ticket",
+  "ticket.unfollow": "stopped following the ticket",
   "ticket.comment_delete": "deleted a reply on the ticket",
   "worklog.create": "logged work:",
   "worklog.update": "changed the logged work",

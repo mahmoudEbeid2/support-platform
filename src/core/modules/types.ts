@@ -157,16 +157,19 @@ export interface ModuleWorker {
   loops?: { name: string; seconds: number; run(workspaceId: string): Promise<unknown> }[];
 }
 
-/** Finished work, such as a ticket. */
+/** Finished work, such as a ticket or an update we noticed. */
 export interface WorkDone {
   workspaceId: string;
   siteId: string;
   type: "design" | "technical" | "content" | "other";
   title: string;
-  ticketId: string;
-  ticketNumber: number;
-  /** Who did it. */
-  authorId: string;
+  description?: string;
+  /** What wrote it down. Work of the same ticket stays one entry. */
+  source: "ticket" | "detected";
+  ticketId?: string;
+  ticketNumber?: number;
+  /** Who did it. Null when we only saw that it was done. */
+  authorId: string | null;
   at: Date;
 }
 

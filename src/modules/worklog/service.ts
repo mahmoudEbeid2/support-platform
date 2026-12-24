@@ -54,14 +54,14 @@ export async function lastWorkBySite(user: CurrentUser): Promise<Record<string, 
   return Object.fromEntries(rows.map((r) => [r.siteId, r.last]));
 }
 
-const view = (user: CurrentUser, { entry, name, email }: { entry: Entry; name: string; email: string }) => ({
+const view = (user: CurrentUser, { entry, name, email }: { entry: Entry; name: string | null; email: string | null }) => ({
   id: entry.id, siteId: entry.siteId, type: entry.type, title: entry.title, description: entry.description, doneAt: entry.doneAt, durationMinutes: entry.durationMinutes, links: entry.links,
-  ticketNumber: entry.ticketNumber, author: name || email, canEdit: mayEdit(user, entry),
+  ticketNumber: entry.ticketNumber, author: name || email, detected: entry.source === "detected", canEdit: mayEdit(user, entry),
 });
 export type WorkEntry = ReturnType<typeof view>;
 
 const read = (user: CurrentUser, where: ReturnType<typeof and>, limit: number) =>
-  db.select({ entry: workLogEntries, name: users.name, email: users.email }).from(workLogEntries).innerJoin(users, eq(users.id, workLogEntries.authorId))
+  db.select({ entry: workLogEntries, name: users.name, email: users.email }).from(workLogEntries).leftJoin(users, eq(users.id, workLogEntries.authorId))
     .where(and(eq(workLogEntries.workspaceId, user.workspace.id), where)).orderBy(desc(workLogEntries.doneAt), desc(workLogEntries.createdAt)).limit(limit)
     .then((rows) => rows.map((r) => view(user, r)));
 
@@ -134,18 +134,18 @@ export async function deleteWork(user: CurrentUser, id: string) {
   });
 }
 
-/** From a finished ticket. One that was reopened and done again keeps its entry, with the new date. */
-export async function recordTicket(tx: Tx, w: WorkDone) {
+/** Work that another module saw. A ticket that was reopened and done again keeps its entry, with the new date. */
+export async function recordWork(tx: Tx, w: WorkDone) {
   const [workspace] = await tx.select({ timezone: workspaces.timezone }).from(workspaces).where(eq(workspaces.id, w.workspaceId));
   const doneAt = localDay(w.at, workspace!.timezone);
   const [saved] = await tx
     .insert(workLogEntries)
-    .values({ workspaceId: w.workspaceId, siteId: w.siteId, type: w.type, title: w.title, doneAt, authorId: w.authorId, ticketId: w.ticketId, ticketNumber: w.ticketNumber })
+    .values({ workspaceId: w.workspaceId, siteId: w.siteId, type: w.type, title: w.title.slice(0, 200), description: w.description, source: w.source, doneAt, authorId: w.authorId, ticketId: w.ticketId, ticketNumber: w.ticketNumber })
     .onConflictDoUpdate({ target: [workLogEntries.workspaceId, workLogEntries.ticketId], set: { doneAt, updatedAt: new Date() } })
     .returning({ id: workLogEntries.id, title: workLogEntries.title, isNew: sql<boolean>`xmax = 0` });
   if (saved!.isNew) {
-    const [author] = await tx.select({ email: users.email }).from(users).where(eq(users.id, w.authorId));
-    await logActivity(tx, { workspaceId: w.workspaceId, actor: { id: w.authorId, label: author!.email }, action: "worklog.create", target: target(saved!), data: { siteId: w.siteId, type: w.type, ticket: `#${w.ticketNumber}` } });
+    const [author] = w.authorId ? await tx.select({ email: users.email }).from(users).where(eq(users.id, w.authorId)) : [];
+    await logActivity(tx, { workspaceId: w.workspaceId, actor: { id: w.authorId, label: author?.email ?? "System" }, action: "worklog.create", target: target(saved!), data: { siteId: w.siteId, type: w.type, ...(w.ticketNumber && { ticket: `#${w.ticketNumber}` }) } });
   }
   await syncReminders(tx, w.workspaceId, w.siteId);
 }

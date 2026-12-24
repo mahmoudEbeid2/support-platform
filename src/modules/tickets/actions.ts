@@ -5,7 +5,7 @@ import { formJson, mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
 import { uuid } from "@/core/validation";
-import { createTicket, deleteComment, replyToTicket, ticketChanges, updateTicket, type NewTicket } from "./service";
+import { createTicket, deleteComment, replyToTicket, setWatcher, ticketChanges, updateTicket, type NewTicket } from "./service";
 
 const number = (n: unknown) => (Number.isSafeInteger(n) ? (n as number) : -1);
 
@@ -13,7 +13,7 @@ const number = (n: unknown) => (Number.isSafeInteger(n) ? (n as number) : -1);
 export async function createTicketAction(_: FormState, fd: FormData) {
   return mutate(async () => {
     const field = (name: string) => String(fd.get(name) ?? "");
-    const input = { siteId: field("siteId"), type: field("type"), title: field("title"), description: field("description"), priority: field("priority"), dueAt: field("dueAt"), assigneeId: field("assigneeId"), files: formJson(fd, "files") ?? [] };
+    const input = { siteId: field("siteId"), type: field("type"), title: field("title"), description: field("description"), priority: field("priority"), dueAt: field("dueAt"), assigneeId: field("assigneeId"), labels: formJson(fd, "labels") ?? [], files: formJson(fd, "files") ?? [] };
     return String((await createTicket(await requireUser(), input as NewTicket)).number);
   });
 }
@@ -29,6 +29,10 @@ export async function updateTicketAction(ticket: number, changes: z.input<typeof
   return mutate(async () => {
     await updateTicket(await requireUser(), number(ticket), changes);
   });
+}
+
+export async function setWatcherAction(ticket: number, userId: string, on: boolean) {
+  return mutate(async () => setWatcher(await requireUser(), number(ticket), uuid.parse(userId), on));
 }
 
 export async function deleteCommentAction(ticket: number, commentId: string) {

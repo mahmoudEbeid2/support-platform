@@ -216,7 +216,7 @@ export const snapshots = pgTable(
   "snapshots",
   {
     siteId: siteId(),
-    kind: text({ enum: ["sitemap", "woo", "dns", "noindex"] }).notNull(),
+    kind: text({ enum: ["sitemap", "woo", "dns", "noindex", "wordpress"] }).notNull(),
     workspaceId: workspaceId(),
     data: jsonb().$type<Json>().notNull(),
     /** Small numbers and lists for the pages; `data` can be megabytes. */

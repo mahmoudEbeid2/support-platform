@@ -3,7 +3,7 @@
 import { Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { PRIORITIES, PRIORITY_LABELS, TICKET_TYPES, TYPE_LABELS, ticketPath } from "@/modules/tickets/constants";
+import { PRIORITIES, PRIORITY_LABELS, STATUS_LABELS, TICKET_STATUSES, TICKET_TYPES, TYPE_LABELS, ticketPath } from "@/modules/tickets/constants";
 import type { TicketRow } from "@/modules/tickets/service";
 import { chipStyle } from "@/ui/chip";
 import { cn } from "@/ui/cn";
@@ -19,11 +19,13 @@ type Show = "" | "turn" | "mine" | "done";
 const SHOWS: { value: Show; label: string; has: (t: TicketRow) => boolean; empty: string }[] = [
   { value: "turn", label: "Waiting on me", has: (t) => t.mine.turn, empty: "Nothing is waiting on you." },
   { value: "mine", label: "Mine", has: (t) => t.mine.assigned && t.status !== "done", empty: "You have no open tickets." },
-  { value: "", label: "Open", has: (t) => t.status !== "done", empty: "No open tickets." },
+  { value: "", label: "Active", has: (t) => t.status !== "done", empty: "No open tickets." },
   { value: "done", label: "Done", has: (t) => t.status === "done", empty: "Nothing is done yet." },
 ];
-const KEYS = ["show", "q", "site", "type", "assignee", "priority"] as const;
-const NONE = { q: "", site: "", type: "", assignee: "", priority: "" };
+const KEYS = ["show", "q", "site", "status", "type", "assignee", "priority", "label"] as const;
+const NONE = { q: "", site: "", status: "", type: "", assignee: "", priority: "", label: "" };
+/** Tickets without a site, in the filter for the site. */
+const GENERAL = "general";
 const choices = (pairs: (readonly [string, string])[]) => [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
 
 /** One ticket. The link covers the row. */
@@ -43,10 +45,11 @@ export const TicketItem = ({ ticket: t, tz, active, query = "", hideSite }: { ti
         <span dir="auto" className={cn("line-clamp-2 min-w-0 flex-1 text-start wrap-anywhere", !t.unread && "text-fg-2")}>{t.title}</span>
         {t.unread && <span className="size-2 shrink-0 self-center rounded-full bg-brand"><span className="sr-only">Unread</span></span>}
       </Link>
+      {t.labels.length > 0 && <p className="type-hint flex flex-wrap gap-x-2 text-muted">{t.labels.map((l) => <bdi key={l} className="wrap-anywhere">{l}</bdi>)}</p>}
       {/* The page of a site has room for the badges above, and says which site it is. */}
       {hideSite ? by && <p className="type-hint text-muted">{by}</p> : (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span className="type-hint min-w-0 truncate text-muted">{[t.site ?? (by ? null : "No site"), by].filter(Boolean).join(" · ")}</span>
+          <span className="type-hint min-w-0 truncate text-muted">{[t.site ?? "General", by].filter(Boolean).join(" · ")}</span>
           <span className="ms-auto flex flex-wrap gap-1.5">{badges}</span>
         </div>
       )}
@@ -60,10 +63,12 @@ export function TicketList({ tickets, tz }: { tickets: TicketRow[]; tz: string }
   const open = Number(useSelectedLayoutSegment());
   const show = SHOWS.find((s) => s.value === f.show) ?? SHOWS[2]!;
   const menus = [
-    { key: "site", label: "Site", all: "All sites", options: choices(tickets.flatMap((t) => (t.siteId && t.site ? [[t.siteId, t.site] as const] : []))) },
+    { key: "site", label: "Site", all: "All", options: [...(tickets.some((t) => !t.siteId) ? [{ value: GENERAL, label: "General, no site" }] : []), ...choices(tickets.flatMap((t) => (t.siteId && t.site ? [[t.siteId, t.site] as const] : [])))] },
+    { key: "status", label: "Status", all: "Any status", options: TICKET_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })) },
     { key: "type", label: "Type", all: "All types", options: TICKET_TYPES.map((value) => ({ value, label: TYPE_LABELS[value] })) },
     { key: "assignee", label: "Assigned to", all: "Anyone", options: choices(tickets.flatMap((t) => (t.assigneeId && t.assignee ? [[t.assigneeId, t.assignee] as const] : []))) },
     { key: "priority", label: "Priority", all: "Any priority", options: PRIORITIES.map((value) => ({ value, label: PRIORITY_LABELS[value] })) },
+    { key: "label", label: "Label", all: "Any label", options: choices(tickets.flatMap((t) => t.labels.map((l) => [l, l] as const))) },
   ] as const;
   const chosen = menus.filter((m) => m.options.some((o) => o.value === f[m.key]));
   const on = (key: (typeof menus)[number]["key"]) => (chosen.some((m) => m.key === key) ? f[key] : "");
@@ -71,8 +76,8 @@ export function TicketList({ tickets, tz }: { tickets: TicketRow[]; tz: string }
   const words = plain(f.q.trim()).replace(/^#(?=\d)/, "");
   const found = tickets.filter(
     (t) =>
-      (!words || plain(`${t.number} ${t.title} ${t.site ?? ""} ${t.domain ?? ""} ${t.assignee ?? ""}`).includes(words)) &&
-      (!on("site") || t.siteId === f.site) && (!on("type") || t.type === f.type) && (!on("assignee") || t.assigneeId === f.assignee) && (!on("priority") || t.priority === f.priority),
+      (!words || plain(`${t.number} ${t.title} ${t.site ?? ""} ${t.domain ?? ""} ${t.assignee ?? ""} ${t.labels.join(" ")}`).includes(words)) &&
+      (!on("site") || (f.site === GENERAL ? !t.siteId : t.siteId === f.site)) && (!on("status") || t.status === f.status) && (!on("label") || t.labels.includes(f.label)) && (!on("type") || t.type === f.type) && (!on("assignee") || t.assigneeId === f.assignee) && (!on("priority") || t.priority === f.priority),
   );
   const shown = found.filter(show.has);
   // What waits on this person comes first.
@@ -85,7 +90,7 @@ export function TicketList({ tickets, tz }: { tickets: TicketRow[]; tz: string }
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search size={16} aria-hidden className="pointer-events-none absolute start-3 top-2.5 text-hint" />
-          <Input type="search" aria-label="Search" placeholder="Title, site or number" value={f.q} onChange={(e) => change({ q: e.target.value })} className="ps-9" />
+          <Input type="search" aria-label="Search" placeholder="Title, site, label or number" value={f.q} onChange={(e) => change({ q: e.target.value })} className="ps-9" />
         </div>
         <Popover label="Filters" trigger={<button type="button" className={chipStyle(chosen.length > 0)}><SlidersHorizontal size={14} aria-hidden /> Filters{chosen.length > 0 && <span className="num text-hint">{chosen.length}</span>}</button>}>
           <div className="space-y-3">

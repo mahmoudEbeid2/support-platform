@@ -1,4 +1,4 @@
 import type { ModuleHooks } from "@/core/modules/types";
-import { recordTicket } from "./service";
+import { recordWork } from "./service";
 
-export const worklogHooks: ModuleHooks = { key: "worklog", workDone: recordTicket };
+export const worklogHooks: ModuleHooks = { key: "worklog", workDone: recordWork };

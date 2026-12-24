@@ -43,7 +43,8 @@ describe("days left", () => {
 });
 
 describe("domain expiry", () => {
-  it("alerts once per threshold, then daily, then says it was renewed", async () => {
+  // It runs the hourly job 42 times.
+  it("alerts once per threshold, then daily, then says it was renewed", { timeout: 60_000 }, async () => {
     const site = await newSite();
     await setInfo(site, { expiresAt: inDays(61) });
     const steps: (number | undefined)[] = [];

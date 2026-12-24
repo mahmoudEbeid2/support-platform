@@ -17,6 +17,7 @@ import { noindexCheck } from "./noindex";
 import { sitemapCheck } from "./sitemap";
 import { inspectTls, sslCheck } from "./ssl";
 import { wooCheck } from "./woo";
+import { wpUpdates } from "./wp-versions";
 import type { Apply, HourlyCheck, HourlyDeps, HourlySite } from "./types";
 
 const realDeps: HourlyDeps = { get: safeFetch, inspectTls, records: liveRecords, now: () => new Date(), confirmDelayMs: 5_000 };
@@ -78,6 +79,11 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
             if (apply) await save(site, apply, deps.now());
           });
         }
+        await attempt("WordPress versions", async () => {
+          const apply = await wpUpdates(site, ctx);
+          signal.throwIfAborted();
+          if (apply) await save(site, apply, deps.now());
+        });
         await attempt("icon", () => refreshIconIfDue(site, { get: deps.get, home, now: deps.now() }));
         if (!failed) processed++;
       }),
