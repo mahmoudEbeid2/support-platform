@@ -1,0 +1,33 @@
+import type { ModuleManifest } from "@/core/modules/types";
+import { REVEALS_PER_HOUR } from "./constants";
+
+export const vaultManifest: ModuleManifest = {
+  key: "vault",
+  name: "Accounts",
+  permissions: [
+    { key: "vault.read", label: "View accounts: names, providers and their sites", siteScoped: true },
+    { key: "vault.reveal", label: "See passwords, of the accounts they were given", siteScoped: true },
+    { key: "vault.totp", label: "See 2FA codes, of the accounts they were given", siteScoped: true },
+    { key: "vault.share", label: "Share a password with a link that works once", siteScoped: true },
+    { key: "vault.manage", label: "Add and change accounts, and who can see them", siteScoped: false },
+  ],
+  defaultGrants: {
+    admin: ["vault.read", "vault.reveal", "vault.totp", "vault.share", "vault.manage"],
+    developer: ["vault.read", "vault.reveal", "vault.totp"],
+    designer: ["vault.read"],
+  },
+  nav: [],
+  siteTabs: [],
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" } },
+  events: {
+    "vault.limit": {
+      severity: "critical", readPermission: "vault.manage", kind: "vault.limit", path: () => "/admin/activity", history: false,
+      render: (e, { link, date }) => ({
+        title: `🔴 ${e.payload.who} opened ${REVEALS_PER_HOUR} passwords or codes in one hour`,
+        lines: ["They can't open more until the hour is over.", `At: ${date(e.createdAt)}`, "If you didn't expect this, disable the user and change those passwords."],
+        actions: [{ label: "Open the users", href: link("/admin/users") }],
+      }),
+    },
+  },
+  jobs: [],
+};

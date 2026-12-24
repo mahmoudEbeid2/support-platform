@@ -1,0 +1,19 @@
+export const ACCOUNT_KINDS = ["registrar", "hosting", "dns", "design", "email", "other"] as const;
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+export const KIND_LABELS: Record<AccountKind, string> = { registrar: "Domains", hosting: "Hosting", dns: "DNS", design: "Design", email: "Email", other: "Other" };
+
+/** What an account does for a site. A site has at most one account for each. */
+export const SITE_ROLES = ["registrar", "hosting", "dns", "email_hosting", "other"] as const;
+export type SiteRole = (typeof SITE_ROLES)[number];
+
+export const ACCESS_STATUSES = ["have_access", "no_access", "unknown"] as const;
+export type AccessStatus = (typeof ACCESS_STATUSES)[number];
+export const ACCESS_LABELS: Record<AccessStatus, string> = { have_access: "We have access", no_access: "No access", unknown: "Not known" };
+
+export const VAULT_ACTIONS = ["reveal", "copy", "totp", "share_create", "share_open", "create", "edit", "access", "archive", "restore"] as const;
+export type VaultAction = (typeof VAULT_ACTIONS)[number];
+
+/** Of passwords and codes together, for one person. */
+export const REVEALS_PER_HOUR = 30;
+/** How long a revealed password stays on the screen. */
+export const SHOWN_SECONDS = 30;

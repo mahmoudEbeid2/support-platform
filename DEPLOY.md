@@ -228,6 +228,30 @@ With both, the second one sends when the first one fails. Settings › Email ›
 
 An alert is not sent again when nobody can know whether it arrived, for example when the connection to the SMTP server breaks after it got the whole email. Then it is marked as failed, with that reason.
 
+## Vault key
+
+Passwords and 2FA secrets are encrypted in the database. The key is `VAULT_KEY` in `.env`, and nowhere else: not in the database, not in git, not in the backups. Without it the app runs, but the vault can't be used.
+
+1. Make a key. It is only printed, nothing is saved:
+   ```sh
+   docker compose run --rm --no-deps web npm run --silent vault:keygen
+   ```
+2. Put it in `.env` as `VAULT_KEY`, then run `docker compose up -d`.
+3. **Keep a copy somewhere else**, such as a password manager or a printed page in a safe. Not next to the backups. **If you lose the key, every password and 2FA secret is lost with it.** To restore a backup you need the key from the time of that backup.
+
+Use another key on every server, and on your own computer.
+
+To change the key, for example when someone who knew it leaves:
+
+1. Make a backup, and stop the app: `docker compose exec backup sh /backup.sh once`, then `docker compose stop web worker`.
+2. Make a new key, and put it in `.env` as `VAULT_KEY_NEW`. Leave `VAULT_KEY` as it is.
+3. Encrypt everything again. It changes everything or nothing:
+   ```sh
+   docker compose run --rm web npm run vault:rotate
+   ```
+4. In `.env`, move the new key to `VAULT_KEY` and empty `VAULT_KEY_NEW`. Run `docker compose up -d`.
+5. Keep the old key as long as you keep backups from before.
+
 ## Backups
 
 A compressed dump is written to `./backups` every day and kept for 14 days. The files attached to tickets are in the Docker volume `uploads`, not in the database. They are copied to `./backups/uploads` at the same time: only new ones, and one that was deleted in the app goes 14 days later. To make both now:

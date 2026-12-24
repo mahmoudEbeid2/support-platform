@@ -17,6 +17,8 @@
     "db:migrate": "node dist/migrate.mjs",
     "db:seed": "node dist/seed.mjs",
     "owner:create": "node dist/create-owner.mjs",
+    "vault:keygen": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('base64'))\"",
+    "vault:rotate": "node dist/vault-rotate.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"

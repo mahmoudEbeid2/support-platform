@@ -1,0 +1,45 @@
+import { and, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { db, type Executor, type Tx } from "@/core/db/client";
+import { ForbiddenError } from "@/core/errors";
+import { emitEvent } from "@/core/events/service";
+import { can, type CurrentUser } from "@/core/permissions/can";
+import { REVEALS_PER_HOUR, type VaultAction } from "./constants";
+import { vaultEvents } from "./schema";
+
+export interface Item {
+  type: "account" | "mailbox";
+  id: string;
+  name: string;
+}
+
+export const logVault = (ex: Executor, user: CurrentUser, action: VaultAction, item: Item) =>
+  ex.insert(vaultEvents).values({ workspaceId: user.workspace.id, userId: user.id, actor: user.email, action, itemType: item.type, itemId: item.id, itemName: item.name, ip: user.ip });
+
+const HOUR = 3_600_000;
+
+/** Writes down that a password or code was opened. False: too many this hour, so it must stay closed. The Owners hear about that once an hour. */
+export async function countReveal(tx: Tx, user: CurrentUser, action: "reveal" | "totp", item: Item, now = new Date()) {
+  // Ten at the same time are ten, not one.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vault:${user.id}`}))`);
+  const [seen] = await tx.select({ n: count() }).from(vaultEvents).where(and(eq(vaultEvents.userId, user.id), inArray(vaultEvents.action, ["reveal", "totp"]), gt(vaultEvents.createdAt, new Date(now.getTime() - HOUR))));
+  if (seen!.n >= REVEALS_PER_HOUR) {
+    await emitEvent(tx, {
+      workspaceId: user.workspace.id, module: "vault", type: "vault.limit", dedupeKey: `vault.limit:${user.id}:${Math.floor(now.getTime() / HOUR)}`,
+      payload: { who: user.name || user.email },
+    });
+    return false;
+  }
+  await logVault(tx, user, action, item);
+  return true;
+}
+
+/** What one person opened, for when they leave, or who opened one account. */
+export async function listVaultEvents(user: CurrentUser, f: { userId?: string; itemId?: string; limit?: number }) {
+  if (!can(user, "vault.manage")) throw new ForbiddenError();
+  return db
+    .select({ id: vaultEvents.id, at: vaultEvents.createdAt, actor: vaultEvents.actor, action: vaultEvents.action, itemType: vaultEvents.itemType, itemId: vaultEvents.itemId, itemName: vaultEvents.itemName, ip: vaultEvents.ip })
+    .from(vaultEvents)
+    .where(and(eq(vaultEvents.workspaceId, user.workspace.id), f.userId ? eq(vaultEvents.userId, f.userId) : undefined, f.itemId ? eq(vaultEvents.itemId, f.itemId) : undefined))
+    .orderBy(desc(vaultEvents.createdAt))
+    .limit(f.limit ?? 500);
+}

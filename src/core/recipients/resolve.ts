@@ -59,6 +59,7 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
   const fits = (t: Target, m: Member): boolean => {
     switch (t.type) {
       case "everyone": return true;
+      case "owners": return m.isOwner;
       case "alert_list": return list.emails.includes(m.email.toLowerCase());
       case "user": return m.id === t.id;
       case "role": return m.roleId === t.id;

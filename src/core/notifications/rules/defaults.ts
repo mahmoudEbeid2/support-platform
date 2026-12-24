@@ -26,6 +26,7 @@ export const DEFAULT_RULES: DefaultRule[] = [
   { key: "tickets.turn", category: "tickets", name: "Whoever has to act", kinds: PERSONAL_TICKET, targets: [{ type: "ticket_turn" }, { type: "mentioned_user" }], channels: ["email"] },
   { key: "tickets.urgent", category: "tickets", name: "Urgent tickets", kinds: ["tickets.urgent"], targets: alerts, channels: ["telegram"] },
   { key: "tickets.work", category: "tickets", name: "Work log reminders", kinds: ["worklog.overdue"], targets: alerts, channels: ["in_app", "email"] },
+  { key: "vault", category: "vault", name: "", targets: [{ type: "owners" }], channels: ALL },
   { key: "system", category: "system", name: "", targets: alerts, channels: ALL },
 ];
 
