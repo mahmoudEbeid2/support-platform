@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import type { SiteLook } from "@/modules/monitoring/site-status";
 import { SiteBadge } from "@/modules/monitoring/ui/status";
-import { FilterBar, useFilters } from "@/ui/filters";
+import { FilterBar, ListCount, useFilters } from "@/ui/filters";
 import { Badge, Button, Empty, Table } from "@/ui/kit";
 import { plain } from "@/ui/plain";
 import { PlatformIcon } from "@/ui/platform";
@@ -41,7 +41,7 @@ export function ClientsTable({ clients, monitored }: { clients: ClientRow[]; mon
         onClear={filtered ? () => change(NONE) : undefined}
         menus={[{ key: "status", label: "Status", all: "Any status", options: [...(monitored ? [{ value: "problems", label: "With problems" }, { value: "fine", label: "No problems" }] : []), { value: "empty", label: "Without sites" }] }]}
       />
-      <p role="status" className="type-hint text-hint"><span className="num">{shown.length}</span>{filtered && <> of <span className="num">{clients.length}</span></>} clients</p>
+      <ListCount shown={shown.length} total={clients.length} one="client" />
       {shown.length ? (
         <Table head={["Client", { label: "Contact", className: "max-md:hidden" }, "Sites", { label: "Built with", className: "max-sm:hidden" }, ...(monitored ? ["Status"] : [])]}>
           {shown.map((c) => (

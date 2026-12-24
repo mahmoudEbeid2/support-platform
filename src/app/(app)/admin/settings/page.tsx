@@ -8,7 +8,7 @@ import { getCoreSettings, getSettings, listModules } from "@/core/settings/servi
 import type { MonitoringSettings } from "@/modules/monitoring/config";
 import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
 import { ActionButton, SettingsForm } from "@/ui/form";
-import { formatDate } from "@/ui/format";
+import { eventName, formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Badge, Card, Field, Input, PageHeader, Select, Textarea } from "@/ui/kit";
 import { SectionNav } from "./section-nav";
@@ -20,9 +20,6 @@ const SENT = {
   failed: { label: "Failed", tone: "bad", icon: CircleX },
   pending: { label: "Waiting", tone: "neutral", icon: Clock },
 } as const;
-
-/** "monitoring.site_down" is "Site down". */
-const eventName = (type: string) => type.slice(type.indexOf(".") + 1).replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export default async function SettingsPage() {
   const user = await requirePage("core.settings.manage");

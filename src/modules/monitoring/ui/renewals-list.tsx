@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { RenewalRow } from "@/modules/monitoring/renewals";
 import { cn } from "@/ui/cn";
-import { FilterBar, useFilters } from "@/ui/filters";
+import { FilterBar, ListCount, useFilters } from "@/ui/filters";
 import { formatDate } from "@/ui/format";
 import { Button, Empty, Numbers, Table, textLink } from "@/ui/kit";
 import { plain } from "@/ui/plain";
@@ -61,7 +61,7 @@ export function RenewalsList({ rows, clients, people, timezone, opensSites }: { 
           { key: "registrar", label: "Where bought", all: "Bought anywhere", options: registrars.map((r) => ({ value: r, label: r })) },
         ]}
       />
-      <p role="status" className="type-hint text-hint"><span className="num">{shown.length}</span>{filtered && <> of <span className="num">{rows.length}</span></>} renewals, the nearest first</p>
+      <ListCount shown={shown.length} total={rows.length} one="renewal" note=", the nearest first" />
       {shown.length ? (
         <Table head={head}>
           {GROUPS.map((g) => {

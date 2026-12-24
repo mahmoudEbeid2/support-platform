@@ -7,7 +7,7 @@ import { listClients } from "@/core/clients/service";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { listSites } from "@/core/sites/service";
 import { isUuid } from "@/core/validation";
-import { formatDate } from "@/ui/format";
+import { eventName, formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Avatar, Empty, LinkButton, Numbers, PageHeader, textLink } from "@/ui/kit";
 import { ActivityFilters } from "./activity-filters";
@@ -21,6 +21,7 @@ type Row = Awaited<ReturnType<typeof listActivity>>["rows"][number];
 function targetHref(user: CurrentUser, r: Row) {
   if (/\.(archive|delete)$/.test(r.action) && r.targetType !== "site") return null;
   if (r.targetType === "user" || r.targetType === "invitation") return r.targetName && can(user, "core.users.manage") ? `/admin/users?${new URLSearchParams({ q: r.targetName })}` : null;
+  if (r.targetType === "event") return typeof r.data?.siteId === "string" && can(user, "core.sites.read") ? `/sites/${r.data.siteId}` : null;
   if (!r.targetId) return null;
   const id = encodeURIComponent(r.targetId);
   switch (r.targetType) {
@@ -58,7 +59,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
           <ol className="divide-y divide-line rounded-card border border-line bg-surface-1">
             {rows.map((r) => {
               const { text, showsTarget } = describeAction(r.action);
-              const target = showsTarget ? (r.targetName ?? r.targetType) : null;
+              const target = showsTarget ? (r.targetType === "event" && r.targetName ? eventName(r.targetName) : (r.targetName ?? r.targetType)) : null;
               const href = target && targetHref(user, r);
               const details = r.action === "auth.login" ? [] : describeData(r.data, names);
               const how = r.action === "auth.login" && (r.data?.method === "password" ? "with a password" : "with an email link");

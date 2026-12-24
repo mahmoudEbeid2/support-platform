@@ -28,3 +28,6 @@ export function relativeTime(date: Date, now: Date) {
   const ms = now.getTime() - date.getTime();
   return ms < 60_000 ? "just now" : `${shortDuration(ms)} ago`;
 }
+
+/** "monitoring.site_down" is "Site down". */
+export const eventName = (type: string) => type.slice(type.indexOf(".") + 1).replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());

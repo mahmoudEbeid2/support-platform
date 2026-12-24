@@ -38,6 +38,13 @@ export interface FilterMenu<K extends string> {
   options: { value: string; label: string }[];
 }
 
+/** "12 of 96 sites": how many the filters left. */
+export const ListCount = ({ shown, total, one, note = "" }: { shown: number; total: number; one: string; note?: string }) => (
+  <p role="status" className="type-hint text-hint">
+    <span className="num">{shown}</span>{shown !== total && <> of <span className="num">{total}</span></>} {total === 1 ? one : `${one}s`}{note}
+  </p>
+);
+
 /** The search has the key `q`. Menus without choices don't show. */
 export function FilterBar<K extends string>({ values, change, search, menus, onClear, children }: {
   values: Record<K | "q", string>;

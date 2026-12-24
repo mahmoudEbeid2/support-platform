@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { SitesList } from "@/modules/monitoring/sites-list";
 import { SITE_STATUSES } from "@/modules/monitoring/statuses";
 import { cn } from "@/ui/cn";
-import { FilterBar, useFilters } from "@/ui/filters";
+import { FilterBar, ListCount, useFilters } from "@/ui/filters";
 import { formatSeconds } from "@/ui/format";
 import { Button, Empty, Numbers, Table } from "@/ui/kit";
 import { plain } from "@/ui/plain";
@@ -57,7 +57,7 @@ export function SitesTable({ sites, dates, clients, people }: { sites: Site[]; d
           <input type="checkbox" checked={showRegistrar} onChange={(e) => change({ columns: e.target.checked ? "registrar" : "" })} /> Registrar column
         </label>
       </FilterBar>
-      <p role="status" className="type-hint text-hint"><span className="num">{shown.length}</span>{filtered && <> of <span className="num">{sites.length}</span></>} sites, problems first</p>
+      <ListCount shown={shown.length} total={sites.length} one="site" note=", problems first" />
       {shown.length ? (
         <>
           <Table

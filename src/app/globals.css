@@ -132,7 +132,8 @@
 
 @layer base {
   body { @apply type-body bg-bg text-fg antialiased; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  /* The calendar button inside a date field has no focus style of its own. */
+  :focus-visible, input[type="date"]:focus-within { @apply outline-2 outline-offset-2 outline-brand; }
   button:not(:disabled), summary, select, label:has(input[type="checkbox"]) { cursor: pointer; }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 }
