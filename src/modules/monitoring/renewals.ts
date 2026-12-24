@@ -38,7 +38,10 @@ export interface RenewalRow {
   canManage: boolean;
   site: { id: string; name: string; domain: string } | null;
   client: string | null;
+  clientId: string | null;
   owner: string | null;
+  /** Who the owner filter finds it under: its owner, or everyone on the site. Empty for clients. */
+  ownerIds: string[];
   cost: string | null;
   /** Where to renew a domain. */
   registrar: Provider | null;
@@ -55,7 +58,7 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
   const ownerId = seesPeople ? f.ownerId : undefined;
   const siteRows = await db
     .select({
-      site: { id: sites.id, name: sites.name, domain: sites.domain }, registrable: sites.registrableDomain, url: sites.url, client: clients.name,
+      site: { id: sites.id, name: sites.name, domain: sites.domain }, registrable: sites.registrableDomain, url: sites.url, client: clients.name, clientId: sites.clientId,
       expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
       infoDomain: domainInfo.domain, providers: siteProviders, validTo: sslInfo.validTo, sslError: sslInfo.error,
     })
@@ -79,6 +82,10 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
         .from(siteCheckSettings)
         .where(and(inArray(siteCheckSettings.siteId, siteRows.map((s) => s.site.id)), eq(siteCheckSettings.enabled, false)))
     : [];
+  const team = seesPeople && siteRows.length
+    ? await db.select({ siteId: siteAccess.siteId, userId: siteAccess.userId }).from(siteAccess).where(eq(siteAccess.workspaceId, user.workspace.id))
+    : [];
+  const about = (s: (typeof siteRows)[number]) => ({ site: s.site, client: s.client, clientId: s.clientId, ownerIds: team.filter((a) => a.siteId === s.site.id).map((a) => a.userId) });
   const isOn = (siteId: string, check: string) => !off.some((o) => o.siteId === siteId && o.check === check);
   const base = { canManage: false, owner: null, cost: null, registrar: null };
   const row = (r: Omit<RenewalRow, "daysLeft">): RenewalRow => ({ ...r, daysLeft: r.expiresAt && daysLeft(r.expiresAt, now) });
@@ -89,18 +96,18 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
   for (const s of siteRows) {
     if (isOn(s.site.id, "domain") && (!domains.has(s.registrable) || s.site.domain === s.registrable)) domains.set(s.registrable, s);
     if (isOn(s.site.id, "ssl") && s.url.startsWith("https:")) {
-      out.push(row({ ...base, key: `ssl:${s.site.id}`, kind: "ssl", name: new URL(s.url).hostname, site: s.site, client: s.client, expiresAt: s.validTo, source: s.validTo && "certificate", error: s.sslError }));
+      out.push(row({ ...base, key: `ssl:${s.site.id}`, kind: "ssl", name: new URL(s.url).hostname, ...about(s), expiresAt: s.validTo, source: s.validTo && "certificate", error: s.sslError }));
     }
   }
   for (const [name, s] of domains) {
     const info = s.infoDomain === name ? effectiveExpiry(s) : null;
     const { registrar } = effectiveProviders(s.providers, { registrableDomain: name, url: s.url });
-    out.push(row({ ...base, registrar, key: `domain:${name}`, kind: "domain", name, site: s.site, client: s.client, expiresAt: info?.expiresAt ?? null, source: info?.source ?? null, error: s.infoDomain === name ? s.error : null }));
+    out.push(row({ ...base, registrar, key: `domain:${name}`, kind: "domain", name, ...about(s), expiresAt: info?.expiresAt ?? null, source: info?.source ?? null, error: s.infoDomain === name ? s.error : null }));
   }
 
   const manual = await db
     .select({
-      renewal: renewals, site: { id: sites.id, name: sites.name, domain: sites.domain }, client: clients.name, ownerName: users.name, ownerEmail: users.email,
+      renewal: renewals, site: { id: sites.id, name: sites.name, domain: sites.domain }, client: clients.name, clientId: sites.clientId, ownerName: users.name, ownerEmail: users.email,
     })
     .from(renewals)
     .leftJoin(sites, eq(sites.id, renewals.siteId))
@@ -116,11 +123,11 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
         ownerId ? eq(renewals.ownerId, ownerId) : undefined,
       ),
     );
-  for (const { renewal: r, site, client, ownerName, ownerEmail } of manual) {
+  for (const { renewal: r, site, client, clientId, ownerName, ownerEmail } of manual) {
     // What we pay and who takes care of it is not for clients.
     const internal = site ? can(user, "core.sites.internal", { siteId: site.id }) : seesPeople;
     out.push(row({
-      key: `renewal:${r.id}`, renewalId: r.id, kind: r.kind, name: r.name, site, client,
+      key: `renewal:${r.id}`, renewalId: r.id, kind: r.kind, name: r.name, site, client, clientId, ownerIds: seesPeople && r.ownerId ? [r.ownerId] : [],
       canManage: mayManage(user, r.siteId),
       owner: internal ? ownerName || ownerEmail : null,
       cost: internal && r.cost ? `${r.cost} ${r.currency ?? ""}`.trim() : null,

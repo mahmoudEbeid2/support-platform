@@ -8,7 +8,7 @@ type Options = Awaited<ReturnType<typeof renewalOptions>>;
 
 export function RenewalForm({ renewal: r, options, siteId }: { renewal?: Awaited<ReturnType<typeof getRenewal>>; options: Options; siteId?: string }) {
   return (
-    <Card title="Details">
+    <Card title="Details" className="max-w-3xl">
       <ActionForm action={saveRenewalAction.bind(null, r?.id ?? null)} submit={r ? "Save changes" : "Add renewal"}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name"><Input name="name" defaultValue={r?.name} maxLength={120} required placeholder="e.g. Hosting at Example Host" /></Field>
