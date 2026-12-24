@@ -103,7 +103,7 @@ export function problemText({ type, payload: p, createdAt }: Event, o: { now: Da
     case "monitoring.email_provider_changed":
       return { title: "Email provider changed", short: "Email provider changed", text: `From ${p.from} to ${p.to}. If nobody planned it, the client's email is at risk.` };
     case "monitoring.monitor_network_issue":
-      return { title: lasts("Our monitoring server has a network problem"), short: "Monitoring network problem", text: `${p.failed} of ${p.checked} sites failed together, so no site was marked as down. Checks can't be trusted until this is solved.` };
+      return { title: lasts("Our monitoring server has a network problem"), short: "Monitoring network problem", text: `${p.failed} of ${p.checked} sites failed while our own network didn't work, so none was marked as down because of it. Checks can't be trusted until this is solved.` };
     default:
       return { title: lasts(TITLES[String(p.check)] ?? `${checkLabel(p.check)} problem`), short: short(String(p.check)), text: sentence(p.cause) };
   }

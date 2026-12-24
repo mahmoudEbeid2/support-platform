@@ -180,8 +180,8 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       render: (e, ctx) => ({
         title: `${icon(e)} The monitoring server has a network problem`,
         lines: [
-          `${e.payload.failed} of ${e.payload.checked} sites failed together, and so did our control URLs.`,
-          "The problem is most likely on our side. No site was marked as down, and checks can't be trusted until it is solved.",
+          `${e.payload.failed} of ${e.payload.checked} sites failed, and so did our control URLs.`,
+          "The problem is most likely on our side. No site was marked as down because of it, and checks can't be trusted until it is solved.",
           `Since: ${ctx.date(time(e.payload.since))}`,
         ],
         actions: openDashboard(ctx),

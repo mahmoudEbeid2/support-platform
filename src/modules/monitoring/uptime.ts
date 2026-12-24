@@ -85,6 +85,8 @@ async function loadTargets(workspaceId: string, siteId: string | undefined, sett
 
 const failed = (t: Target) => CHECK_KEYS.filter((c) => t.results[c]?.status === "fail");
 const isDown = (t: Target) => failed(t).some((c) => CHECKS[c].down);
+/** Down without any answer from the site: our own network can cause it too. */
+const noAnswer = ({ results: { dns, http } }: Target) => dns?.status === "fail" || (http?.status === "fail" && !http.httpStatus);
 /** Confirm new failures only. `slow` already waits for three runs. */
 const needsRetry = (t: Target) => failed(t).some((c) => CHECKS[c].failAfter === 1 && !t.failing.has(c));
 
@@ -145,7 +147,11 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
 
   const limit = pLimit(settings.concurrency);
   let pending = targets;
+  // Checked just before the last attempt and again after it. Otherwise a problem of ours that ends
+  // while the site times out would look like a problem of the site.
+  let networkBefore = true;
   for (let attempt = 1; pending.length; attempt++) {
+    if (attempt > settings.retries) networkBefore = !pending.some(noAnswer) || (await networkWorks(settings.controlUrls, deps.get, signal));
     await Promise.all(
       pending.map((t) =>
         limit(async () => {
@@ -173,17 +179,22 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
   const now = deps.now();
   const down = targets.filter(isDown);
   const suspicious = down.length * 2 > targets.length || down.filter((t) => !t.wasDown).length >= MASS_FAILURE;
-  if (suspicious && !(await networkWorks(settings.controlUrls, deps.get, signal))) {
-    await saveNetworkState(workspaceId, true, now, { failed: down.length, checked: targets.length });
-    return {
-      processed: targets.length,
-      errors: [{ message: `Network problem on the monitoring server: ${down.length} of ${targets.length} sites and all control URLs failed. No site was changed.` }],
-    };
-  }
-  await saveNetworkState(workspaceId, false, now);
+  // One site is enough to ask: nobody goes down for a timeout before we know that our own network works.
+  const unsure = down.some((t) => !t.wasDown && noAnswer(t));
+  const broken = (suspicious || unsure) && !(networkBefore && (await networkWorks(settings.controlUrls, deps.get, signal)));
+  // After a mass failure nothing in this run can be trusted, otherwise only the sites without an answer.
+  const skipped = new Set(!broken ? [] : suspicious ? targets : down.filter(noAnswer));
+  const failedCount = suspicious ? down.length : skipped.size;
+  await saveNetworkState(workspaceId, broken, now, { failed: failedCount, checked: targets.length });
 
   const errors: JobError[] = [];
+  if (broken) {
+    errors.push({ message: `Network problem on the monitoring server: ${failedCount} of ${targets.length} sites and the control URLs failed. ${suspicious ? "No site was changed." : "These sites were not changed."}` });
+    if (suspicious) return { processed: targets.length, errors };
+  }
+  let processed = 0;
   for (const t of targets) {
+    if (skipped.has(t)) continue;
     signal.throwIfAborted();
     if (t.crash) {
       errors.push({ siteId: t.site.id, message: `${t.site.domain}: ${t.crash}` });
@@ -191,11 +202,12 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
     }
     try {
       await applyOutcome(t.site, { results: t.results, active: t.active, attempts: t.attempts, failedAt: t.failedAt, now, blockedAlertMinutes: settings.blockedAlertMinutes });
+      processed++;
     } catch (err) {
       errors.push({ siteId: t.site.id, message: `${t.site.domain}: ${(err as Error).message}` });
     }
   }
-  return { processed: targets.length - errors.length, errors };
+  return { processed, errors };
 }
 
 const KEEP_DAYS = 14;

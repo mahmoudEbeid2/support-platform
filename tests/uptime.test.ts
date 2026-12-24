@@ -448,6 +448,73 @@ describe("network sanity check", () => {
     expect(await types()).toEqual(["monitor_network_issue"]);
   });
 
+  const CONTROLS = ["www.cloudflare.com", "www.google.com", "www.wikipedia.org"];
+  /** One answer for each time the network is checked. */
+  const controls = (...list: Answer[]) => CONTROLS.forEach((h) => (answers[h] = [...list]));
+
+  it("doesn't mark a single site as down when our network is down", async () => {
+    const site = await newSite();
+    await run();
+    const before = await stateOf(site.id);
+    networkDown = true;
+    later(5);
+    const result = await run();
+    expect(result.errors).toHaveLength(1);
+    expect(await types()).toEqual(["monitor_network_issue"]);
+    expect(await stateOf(site.id)).toEqual(before);
+    expect(await openIncidents(site.id)).toEqual([]);
+  });
+
+  it("marks a single site as down when it times out and our network works", async () => {
+    const site = await newSite();
+    await run();
+    answers[site.domain] = "timeout";
+    later(5);
+    await run();
+    expect(await types()).toEqual(["site_down"]);
+    expect(await stateOf(site.id)).toMatchObject({ status: "down", downSince: clock });
+    expect(requests).toEqual(expect.arrayContaining(CONTROLS));
+  });
+
+  it("asks about our network for one site among many, and still handles the others", async () => {
+    await neighbours(6);
+    const [timedOut, broken] = [await newSite(), await newSite()];
+    answers[timedOut.domain] = "timeout";
+    answers[broken.domain] = 500;
+    controls("timeout");
+    expect(await run()).toMatchObject({ processed: 7, errors: [{ message: expect.stringContaining("1 of 8 sites") }] });
+    // The server error is an answer, so it counts.
+    expect((await types()).sort()).toEqual(["monitor_network_issue", "site_down"]);
+    expect((await stateOf(broken.id))!.status).toBe("down");
+    expect(await stateOf(timedOut.id)).toBeUndefined();
+
+    // Our network is back and the site still doesn't answer.
+    controls(200);
+    later(5);
+    await run();
+    expect((await types()).sort()).toEqual(["monitor_network_issue", "monitor_network_recovered", "site_down", "site_down"]);
+    expect((await stateOf(timedOut.id))!.status).toBe("down");
+  });
+
+  it("doesn't believe a timeout when our network only came back during the last attempt", async () => {
+    const site = await newSite();
+    answers[site.domain] = "timeout";
+    // Before the last attempt and after it.
+    controls("timeout", 200);
+    await run();
+    expect(await types()).toEqual(["monitor_network_issue"]);
+    expect(await stateOf(site.id)).toBeUndefined();
+  });
+
+  it("doesn't ask about our network when the site answers with an error", async () => {
+    await neighbours();
+    const site = await newSite();
+    answers[site.domain] = 500;
+    await run();
+    expect(await types()).toEqual(["site_down"]);
+    expect(requests.filter((h) => CONTROLS.includes(h))).toEqual([]);
+  });
+
   it("believes a mass failure when the control URLs answer", async () => {
     const list = [await newSite(), await newSite(), await newSite()];
     for (const s of list) answers[s.domain] = 500;

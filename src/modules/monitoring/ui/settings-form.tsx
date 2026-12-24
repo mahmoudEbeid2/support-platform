@@ -63,7 +63,7 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
           ))}
         </div>
       </fieldset>
-      <Field label="Control URLs" hint="One per line. When many sites fail together and none of these answers, the problem is our own network and no site is marked as down.">
+      <Field label="Control URLs" hint="One per line. Checked when a site doesn't answer. If none of these answers either, the problem is our own network and the site isn't marked as down.">
         <Textarea name="controlUrls" rows={3} defaultValue={settings.controlUrls.join("\n")} required />
       </Field>
     </SettingsForm>
