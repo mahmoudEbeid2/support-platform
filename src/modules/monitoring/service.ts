@@ -5,7 +5,7 @@ import { diff, logUserAction } from "@/core/activity/service";
 import { clients } from "@/core/clients/schema";
 import { db, type Executor } from "@/core/db/client";
 import { UserError } from "@/core/errors";
-import { authorize, type CurrentUser } from "@/core/permissions/can";
+import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { events } from "@/core/events/schema";
 import { getSettings } from "@/core/settings/service";
@@ -18,7 +18,7 @@ import { daysLeft, effectiveExpiry } from "./expiry";
 import { acceptSitemap } from "./hourly/sitemap";
 import { listProblems, openProblems as sortProblems } from "./open-problems";
 import { syncProblem, type BaselineKind } from "./problems";
-import { effectiveProviders } from "./providers/service";
+import { effectiveProviders, payOf } from "./providers/service";
 import { siteLook } from "./site-status";
 import { SITE_STATUSES, type SiteStatus } from "./statuses";
 import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteProviders, siteState, snapshots, sslInfo } from "./schema";
@@ -81,10 +81,11 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   const left = (d: Date | null | undefined) => (d ? daysLeft(d, now) : null);
   const list = rows
     .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, ...site }) => {
-      const { registrar, hosting } = effectiveProviders(providers, { registrableDomain, url });
+      const { registrar, hosting, reseller } = effectiveProviders(providers, { registrableDomain, url });
+      const pay = can(user, "monitoring.renewals.manage", { siteId: site.id }) ? payOf(providers) : null;
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
       const openProblems = sortProblems(user, alerts.filter((p) => p.event.siteId === site.id), now, () => registrar.name);
-      return { ...site, registrar: registrar.name, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
+      return { ...site, registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
   const shown = list.filter((s) => (!f.registrar || s.registrar === f.registrar) && (!f.hosting || s.hosting === f.hosting));

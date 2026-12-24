@@ -37,6 +37,8 @@ export function SitesTable({ sites, dates, clients, people }: { sites: Site[]; d
   );
   const filtered = !!(f.q || status || f.client || f.user || f.registrar || f.hosting);
   const showRegistrar = f.columns === "registrar";
+  // It makes room for the registrar, so nothing is cut off on a laptop.
+  const loadTime = showRegistrar ? "max-2xl:hidden" : "max-md:hidden";
 
   return (
     <div className="space-y-4">
@@ -62,8 +64,8 @@ export function SitesTable({ sites, dates, clients, people }: { sites: Site[]; d
         <>
           <Table
             head={[
-              "Site", { label: "Client", className: "max-xl:hidden" }, "Status", { label: "Last 90 days", className: "max-lg:hidden" },
-              { label: "Average load time", className: "max-md:hidden" }, "Domain", "SSL", ...(showRegistrar ? ["Registrar"] : []),
+              "Site", { label: "Client", className: "max-xl:hidden" }, ...(showRegistrar ? ["Registrar"] : []), "Status", { label: "Last 90 days", className: "max-lg:hidden" },
+              { label: "Average load time", className: loadTime }, "Domain", "SSL",
             ]}
           >
             {shown.map((s) => (
@@ -75,15 +77,15 @@ export function SitesTable({ sites, dates, clients, people }: { sites: Site[]; d
                   <div className="type-hint flex items-center gap-1.5 text-muted">{s.platform && <PlatformIcon platform={s.platform} hasWoocommerce={s.hasWoocommerce} />}{s.domain}</div>
                 </td>
                 <td className="text-fg-2 max-xl:hidden">{s.client ?? "–"}</td>
+                {showRegistrar && <td className="max-w-44 break-words">{s.registrar ?? "–"}</td>}
                 <td>
                   <SiteBadge {...s} />
                   {s.reason && <p className="type-hint mt-1 max-w-44 break-words text-muted"><Numbers>{s.reason}</Numbers></p>}
                 </td>
                 <td className="max-lg:hidden"><UptimeBar days={s.days.map((d, i) => ({ date: dates[i]!, status: d }))} className={cn("z-10 w-[179px]", !showRegistrar && "xl:w-[269px]")} /></td>
-                <td className="num whitespace-nowrap max-md:hidden">{formatSeconds(s.loadMs)}</td>
+                <td className={cn("num whitespace-nowrap", loadTime)}>{formatSeconds(s.loadMs)}</td>
                 <td><DaysLeft days={s.domainDays} /></td>
                 <td><DaysLeft days={s.sslDays} /></td>
-                {showRegistrar && <td className="whitespace-nowrap">{s.registrar ?? "–"}</td>}
               </tr>
             ))}
           </Table>

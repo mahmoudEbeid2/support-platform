@@ -9,6 +9,8 @@ export interface DomainData {
   /** IANA's number for it. Stays the same when the company changes its name. */
   registrarId: string | null;
   registrarUrl: string | null;
+  /** The company that sold it for the registrar. Null: none is published. Undefined: we couldn't ask. */
+  reseller?: string | null;
 }
 
 /** The registry answered, and the domain isn't registered. */
@@ -40,26 +42,58 @@ export const isBadStatus = (s: string) => /^(clientHold|serverHold|redemptionPer
 
 const isLock = (s: string) => /^(client|server)TransferProhibited$/i.test(s);
 
+interface Entity {
+  roles?: string[];
+  handle?: string;
+  vcardArray?: [string, [string, unknown, string, unknown][]];
+  publicIds?: { type?: string; identifier?: string }[];
+  links?: { rel?: string; href?: string }[];
+  entities?: Entity[];
+}
+
+/** Who sold the domain. The registry and the registrar both answer in this form. */
+export function parseSellers(json: { entities?: Entity[] }): Pick<DomainData, "registrar" | "registrarId" | "registrarUrl"> & { reseller: string | null } {
+  // The reseller can be inside the registrar.
+  const all = (list: Entity[] | undefined): Entity[] => (Array.isArray(list) ? list.flatMap((e) => [e, ...all(e.entities)]) : []);
+  const entities = all(json.entities);
+  const find = (role: string) => entities.find((e) => e.roles?.some((r) => r.toLowerCase() === role));
+  const card = (e: Entity | undefined, field: string) => e?.vcardArray?.[1]?.find((f) => f[0] === field)?.[3];
+  const name = (e: Entity | undefined) => text(card(e, "fn")) ?? text(card(e, "org")) ?? text(e?.handle);
+  const registrar = find("registrar");
+  return {
+    registrar: name(registrar),
+    registrarId: text(registrar?.publicIds?.find((p) => /iana registrar id/i.test(p.type ?? ""))?.identifier),
+    registrarUrl: webUrl(registrar?.links?.find((l) => l.rel === "about")?.href) ?? webUrl(card(registrar, "url")),
+    reseller: name(find("reseller")),
+  };
+}
+
+/** Where the registrar itself answers about this domain. */
+export function registrarRdap(body: string): string | null {
+  const { links } = JSON.parse(body) as { links?: { rel?: string; href?: string; type?: string }[] };
+  const link = Array.isArray(links) ? links.find((l) => l.rel === "related" && l.type === "application/rdap+json")?.href : null;
+  return link && /^https:/i.test(link) && URL.canParse(link) ? link : null;
+}
+
+/** "Reseller: Example Ltd", as ICANN describes it. */
+const resellerLine = (raw: string) => text(raw.match(/^[ \t]*Reseller(?: Name)?[ .\t]*:[ \t]*(.+)$/im)?.[1]);
+
 export function parseRdap(body: string, domain: string): DomainData {
   const json = JSON.parse(body) as {
     status?: string[];
     events?: { eventAction?: string; eventDate?: string }[];
     nameservers?: { ldhName?: string }[];
-    entities?: { roles?: string[]; handle?: string; vcardArray?: [string, [string, unknown, string, unknown][]]; publicIds?: { type?: string; identifier?: string }[]; links?: { rel?: string; href?: string }[] }[];
+    entities?: Entity[];
   };
   if (!Array.isArray(json.events)) throw new Error(`Not an RDAP answer for ${domain}`);
   // "client transfer prohibited" → "clientTransferProhibited"
   const statuses = (json.status ?? []).map((s) => s.trim().toLowerCase().replace(/\s+(\w)/g, (_, c: string) => c.toUpperCase()));
-  const registrar = json.entities?.find((e) => e.roles?.includes("registrar"));
-  const card = (field: string) => registrar?.vcardArray?.[1]?.find((f) => f[0] === field)?.[3];
   return {
     expiresAt: date(json.events.find((e) => e.eventAction === "expiration")?.eventDate),
     statuses,
     transferLocked: statuses.some(isLock),
     nameservers: hosts((json.nameservers ?? []).map((n) => n.ldhName ?? "")),
-    registrar: text(card("fn")) ?? text(card("org")) ?? text(registrar?.handle),
-    registrarId: text(registrar?.publicIds?.find((p) => /iana registrar id/i.test(p.type ?? ""))?.identifier),
-    registrarUrl: webUrl(registrar?.links?.find((l) => l.rel === "about")?.href) ?? webUrl(card("url")),
+    ...parseSellers(json),
   };
 }
 
@@ -82,6 +116,7 @@ export function parseTr(raw: string, domain: string): DomainData {
     registrar: text(section("Registrar").match(/^Organization Name[ \t]*:[ \t]*(.+)$/im)?.[1]),
     registrarId: null,
     registrarUrl: null,
+    reseller: resellerLine(raw),
   };
 }
 
@@ -99,5 +134,6 @@ export function parseMy(raw: string, domain: string): DomainData {
     registrar: text(all("Registrar")[0]),
     registrarId: text(all("Registrar IANA ID")[0]),
     registrarUrl: webUrl(all("Registrar URL")[0]),
+    reseller: resellerLine(raw),
   };
 }

@@ -37,9 +37,12 @@ export function SiteProviders({ siteId, data, timezone, canManage }: {
                     <Input name="name" defaultValue={p.manual ?? ""} maxLength={120} list={`known-${p.kind}`} autoComplete="off" />
                   </Field>
                   <datalist id={`known-${p.kind}`}>{knownNames(p.kind).map((n) => <option key={n} value={n} />)}</datalist>
-                  <Field label="Account" hint="The email or login name used there. Never write a password here.">
-                    <Input name="notes" defaultValue={p.notes ?? ""} maxLength={200} autoComplete="off" />
-                  </Field>
+                  {/* The registrar's account has its own card, "Where we pay". */}
+                  {(p.kind !== "registrar" || p.notes) && (
+                    <Field label="Account" hint="The email or login name used there. Never write a password here.">
+                      <Input name="notes" defaultValue={p.notes ?? ""} maxLength={200} autoComplete="off" />
+                    </Field>
+                  )}
                 </FormDialog>
               )}
             </li>

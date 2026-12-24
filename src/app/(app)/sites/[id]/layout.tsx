@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { runJobAction } from "@/core/jobs/actions";
 import { can } from "@/core/permissions/can";
 import type { getSiteSummary } from "@/modules/monitoring/site-summary";
+import { BoughtAt } from "@/modules/monitoring/ui/bought-at";
 import { SiteBadge } from "@/modules/monitoring/ui/status";
 import { modules } from "@/registry";
 import { cn } from "@/ui/cn";
@@ -53,6 +54,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
             <PlatformIcon platform={site.platform} hasWoocommerce={site.hasWoocommerce} />
             {summary && <LiveRefresh at={summary.at.toISOString()} seconds={15} />}
           </div>
+          {summary && <BoughtAt {...summary.bought} />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SiteMenu

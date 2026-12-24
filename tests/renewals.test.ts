@@ -7,10 +7,11 @@ import { ackEvent, listOpenEvents } from "@/core/events/inbox";
 import { events } from "@/core/events/schema";
 import { SETTING_KEYS } from "@/modules/monitoring/checks/meta";
 import { daysLeft } from "@/modules/monitoring/expiry";
+import { saveWhereWePay } from "@/modules/monitoring/providers/service";
 import {
   archiveRenewal, getRenewal, getSiteRenewals, listRenewals, markRenewed, renewalOptions, saveManualExpiry, saveRenewal,
 } from "@/modules/monitoring/renewals";
-import { baselines, domainInfo, incidents, siteCheckSettings, sslInfo } from "@/modules/monitoring/schema";
+import { baselines, domainInfo, incidents, siteCheckSettings, siteProviders, sslInfo } from "@/modules/monitoring/schema";
 import { acceptChange, listMonitoring, saveSiteChecks, type SiteChecksInput } from "@/modules/monitoring/service";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 import { DAY, hourlyWorld } from "./hourly-helpers";
@@ -74,6 +75,28 @@ describe("domain expiry", () => {
     expect(all[3]!.title).toBe(`🔴 Domain ${site.domain} expires in 7 days`);
     expect(all[7]!.title).toBe(`🔴 Domain ${site.domain} expired 1 day ago`);
     expect(all.at(-1)!.title).toBe(`✅ Renewed: Domain ${site.domain}`);
+  });
+
+  it("says exactly where to renew, without the login", async () => {
+    const root = `${unique("w")}.com`;
+    const [site, shop] = [await addSite(w.owner, root), await addSite(w.owner, `a-shop.${root}`)];
+    await setInfo(site, { expiresAt: inDays(5) });
+    await db.insert(siteProviders).values({
+      siteId: site.id, workspaceId: w.ws.workspace.id, domain: root, host: root, registrar: "Natro", registrarRaw: "Çizgi Telekomünikasyon A.Ş.", reseller: "Small Agency",
+    });
+    const alert = async () => (await w.rendered()).at(-1)!;
+    await w.run();
+    expect((await alert()).lines.slice(2)).toEqual(["Registrar: Natro, via Small Agency (reseller)", "Renew here: https://www.natro.com"]);
+    expect((await alert()).actions[0]).toEqual({ label: "Renew the domain", href: "https://www.natro.com" });
+
+    // Another site of the domain knows where we pay. That link wins.
+    await saveWhereWePay(w.owner, shop.id, { at: "Hostinger – client account", login: "team@example.com", url: "https://hpanel.example.com/", notes: "Ask Sara" });
+    w.later(3);
+    await w.run();
+    expect((await alert()).lines.slice(2)).toEqual(["Registrar: Natro, via Small Agency (reseller)", "We pay at: Hostinger – client account", "Renew here: https://hpanel.example.com/"]);
+    expect((await alert()).actions.map((a) => a.label)).toEqual(["Renew the domain", "Open site", "Upcoming renewals"]);
+    expect((await alert()).actions[0]!.href).toBe("https://hpanel.example.com/");
+    expect(JSON.stringify(await w.events())).not.toMatch(/team@example\.com|Ask Sara/);
   });
 
   it("sends only the nearest threshold for a new site, and stops the daily alert after Acknowledge", async () => {

@@ -26,6 +26,7 @@ export async function getSiteSummary(user: CurrentUser, siteId: string, now = ne
     online: online(),
     days: history.get(siteId)!.map((d, i) => ({ date: formatDate(new Date(days[i]![0]), timezone, false), status: d.status })),
     domainDays: site.domainDays, sslDays: site.sslDays,
+    bought: { registrar: site.registrar, url: site.registrarUrl, reseller: site.reseller, pay: site.pay },
     pages: site.pages, products: site.products,
     problems: site.openProblems,
   };

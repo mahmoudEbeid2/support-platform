@@ -1,6 +1,6 @@
 import { connect } from "node:net";
 import type { Fetcher } from "@/core/http/safe-fetch";
-import { NotRegisteredError, parseMy, parseRdap, parseTr, type DomainData } from "./parse";
+import { NotRegisteredError, parseMy, parseRdap, parseSellers, parseTr, registrarRdap, type DomainData } from "./parse";
 
 /** One question to a WHOIS server on port 43. */
 export type WhoisQuery = (server: string, domain: string, signal: AbortSignal) => Promise<string>;
@@ -68,6 +68,26 @@ export async function rdapServices(registry: Registry, get: Fetcher) {
 /** For tests. */
 export const forgetBootstrap = () => bootstrap.clear();
 
+/**
+ * The registry names the registrar, but only the registrar knows its reseller, and
+ * sometimes its own website. Nice to have: a failure here never fails the lookup.
+ */
+async function askRegistrar(data: DomainData, body: string, get: Fetcher, signal: AbortSignal): Promise<DomainData> {
+  if (data.reseller) return data;
+  const url = registrarRdap(body);
+  if (!url) return data;
+  try {
+    const res = await get(url, { signal, timeoutMs: 10_000, headers: { accept: "application/rdap+json" } });
+    const json = JSON.parse(res.body) as { objectClassName?: string } & Parameters<typeof parseSellers>[0];
+    if (res.status !== 200 || json.objectClassName !== "domain") throw new Error("Not an RDAP answer");
+    const { reseller, registrarUrl } = parseSellers(json);
+    return { ...data, reseller, registrarUrl: data.registrarUrl ?? registrarUrl };
+  } catch {
+    signal.throwIfAborted();
+    return { ...data, reseller: undefined };
+  }
+}
+
 /** Where to ask about a registrable domain, and how to read the answer. */
 export async function planLookup(domain: string, deps: { get: Fetcher; whois: WhoisQuery }): Promise<LookupPlan> {
   const tld = domain.split(".").at(-1)!;
@@ -89,7 +109,7 @@ export async function planLookup(domain: string, deps: { get: Fetcher; whois: Wh
       const res = await deps.get(`${base}domain/${domain}`, { signal, headers: { accept: "application/rdap+json" } });
       if (res.status === 404) throw new NotRegisteredError(domain);
       if (res.status !== 200) throw new Error(`${new URL(base).host} returned HTTP ${res.status}`);
-      return { data: parseRdap(res.body, domain), raw: res.body, source: "rdap" };
+      return { data: await askRegistrar(parseRdap(res.body, domain), res.body, deps.get, signal), raw: res.body, source: "rdap" };
     },
   };
 }

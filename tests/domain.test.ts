@@ -26,6 +26,7 @@ describe("parsers", () => {
       registrar: "MarkMonitor Inc.",
       registrarId: "292",
       registrarUrl: "http://www.markmonitor.com",
+      reseller: null,
     });
   });
 
@@ -38,6 +39,7 @@ describe("parsers", () => {
       registrar: "ODTÜ GELİŞTİRME VAKFI BİLGİ TEKNOLOJİLERİ SAN. VE TİC. A.Ş.",
       registrarId: null,
       registrarUrl: null,
+      reseller: null,
     });
     // Nameservers with their addresses on the same line.
     expect(parseTr(fixture("tr-glue.txt"), "turkiye.gov.tr").nameservers).toEqual(["ns1.turkiye.gov.tr", "ns2.turkiye.gov.tr"]);
@@ -64,6 +66,7 @@ describe("parsers", () => {
       registrar: "Integricity Technology Sdn Bhd",
       registrarId: "60999989",
       registrarUrl: "https://integricity.com/",
+      reseller: null,
     });
     expect(parseMy(fixture("my-locked.txt"), "maybank.com.my")).toMatchObject({ transferLocked: true, statuses: ["clientTransferProhibited"] });
   });
@@ -152,7 +155,8 @@ describe("the daily refresh", () => {
     const [com, org, tr, my] = [await add(`${unique("a")}.com`), await add(`${unique("a")}.org`), await add(`${unique("a")}.com.tr`), await add(`${unique("a")}.com.my`)];
     expect(await refresh()).toEqual({ processed: 4, errors: [] });
     expect(asked.sort()).toEqual([
-      "https://data.iana.org/rdap/dns.json", `https://rdap.org.test/domain/${org.domain}`, `https://rdap.verisign.com/com/v1/domain/${com.domain}`,
+      "https://data.iana.org/rdap/dns.json", `https://rdap.markmonitor.com/rdap/domain/WORDPRESS.COM`, `https://rdap.markmonitor.com/rdap/domain/WORDPRESS.COM`,
+      `https://rdap.org.test/domain/${org.domain}`, `https://rdap.verisign.com/com/v1/domain/${com.domain}`,
       `whois.mynic.my ${my.domain}`, `whois.trabis.gov.tr ${tr.domain}`,
     ]);
     expect(await info(com.id)).toMatchObject({ source: "rdap", expiresAt: new Date("2033-03-03T12:13:23Z"), raw: fixture("com.json"), rawCachedAt: deps.now(), error: null });

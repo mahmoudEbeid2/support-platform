@@ -1,15 +1,15 @@
 "use client";
 
-import { ExternalLink, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { RenewalRow } from "@/modules/monitoring/renewals";
-import { cn } from "@/ui/cn";
 import { FilterBar, ListCount, useFilters } from "@/ui/filters";
 import { formatDate } from "@/ui/format";
-import { Button, Empty, Numbers, Table, textLink } from "@/ui/kit";
+import { Button, Empty, Numbers, Table } from "@/ui/kit";
 import { plain } from "@/ui/plain";
 import { DaysLeft } from "@/ui/status";
+import { Company } from "./bought-at";
 import { RENEWAL_LABELS, SOURCE_LABELS } from "./labels";
 
 interface Option { value: string; label: string }
@@ -26,7 +26,9 @@ const GROUPS: { title: string; hint: string; has: (days: number | null) => boole
 ];
 
 export function RenewalsList({ rows, clients, people, timezone, opensSites }: { rows: RenewalRow[]; clients: Option[]; people: Option[]; timezone: string; opensSites: boolean }) {
-  const { values: f, change } = useFilters(["q", "kind", "client", "owner", "registrar"]);
+  const { values: f, change } = useFilters(["q", "kind", "client", "owner", "registrar", "columns"]);
+  // Shown unless somebody hides it.
+  const showRegistrar = f.columns !== "no-registrar";
   const [open, setOpen] = useState<string[]>([]);
   const words = plain(f.q.trim());
   const shown = rows.filter(
@@ -43,7 +45,7 @@ export function RenewalsList({ rows, clients, people, timezone, opensSites }: { 
   // Clients see neither, so the columns would be empty.
   const [hasOwner, hasCost] = [rows.some((r) => r.owner), rows.some((r) => r.cost)];
   const head = [
-    "What", { label: "Site", className: "max-md:hidden" }, "Expires", { label: "Where bought", className: "max-lg:hidden" },
+    "What", { label: "Site", className: "max-md:hidden" }, "Expires", ...(showRegistrar ? [{ label: "Registrar", className: "max-lg:hidden" }] : []),
     ...(hasOwner ? [{ label: "Owner", className: "max-xl:hidden" }] : []), ...(hasCost ? [{ label: "Cost", className: "max-md:hidden" }] : []),
   ];
   const href = (r: RenewalRow) => (r.canManage && r.renewalId ? `/renewals/${r.renewalId}` : opensSites && r.site ? `/sites/${r.site.id}/renewals` : null);
@@ -58,9 +60,13 @@ export function RenewalsList({ rows, clients, people, timezone, opensSites }: { 
           { key: "kind", label: "Type", all: "All types", options: kinds.map((k) => ({ value: k, label: RENEWAL_LABELS[k] })) },
           { key: "client", label: "Client", all: "All clients", options: clients },
           { key: "owner", label: "Owner", all: "Any owner", options: people },
-          { key: "registrar", label: "Where bought", all: "Bought anywhere", options: registrars.map((r) => ({ value: r, label: r })) },
+          { key: "registrar", label: "Registrar", all: "Any registrar", options: registrars.map((r) => ({ value: r, label: r })) },
         ]}
-      />
+      >
+        <label className="type-label flex h-9 items-center gap-2 text-muted max-lg:hidden">
+          <input type="checkbox" checked={showRegistrar} onChange={(e) => change({ columns: e.target.checked ? "" : "no-registrar" })} /> Registrar column
+        </label>
+      </FilterBar>
       <ListCount shown={shown.length} total={rows.length} one="renewal" note=", the nearest first" />
       {shown.length ? (
         <Table head={head}>
@@ -91,9 +97,14 @@ export function RenewalsList({ rows, clients, people, timezone, opensSites }: { 
                       </div>
                       {r.error ? <p className="type-hint mt-1 max-w-56 break-words text-warn-text">{r.error}</p> : r.source ? <p className="type-hint mt-1 text-hint">{SOURCE_LABELS[r.source]}</p> : <span className="text-muted">Not looked up yet</span>}
                     </td>
-                    <td className="max-lg:hidden">
-                      {r.registrar?.url ? <a href={r.registrar.url} target="_blank" rel="noreferrer" className={cn(textLink, "relative z-10 inline-flex items-center gap-1")}>{r.registrar.name} <ExternalLink size={12} aria-hidden /></a> : (r.registrar?.name ?? "–")}
-                    </td>
+                    {showRegistrar && (
+                      <td className="min-w-36 max-lg:hidden">
+                        {/* Above the link that covers the row. */}
+                        {r.registrar?.name ? <span className="relative z-10"><Company name={r.registrar.name} url={r.registrar.url} /></span> : "–"}
+                        {r.reseller && <p className="type-hint text-muted">via {r.reseller}</p>}
+                        {r.pay && <p className="type-hint text-muted">We pay at <span className="relative z-10"><Company name={r.pay.at} url={r.pay.url} /></span></p>}
+                      </td>
+                    )}
                     {hasOwner && <td className="max-xl:hidden">{r.owner ?? "–"}</td>}
                     {hasCost && <td className="num whitespace-nowrap max-md:hidden">{r.cost ?? "–"}</td>}
                   </tr>

@@ -1,0 +1,39 @@
+** Domain Name: natro.com.tr
+Domain Status: Active
+Frozen Status: -
+Transfer Status: The domain is LOCKED to transfer.
+
+** Registrant:
+Example Company
+Hidden upon user request
+Hidden upon user request
+Hidden upon user request
+Hidden upon user request
+
+
+** Registrar:
+NIC Handle		: xx0000
+Organization Name	: Çizgi Telekomünikasyon A.Ş.
+Address			: Example Street
+			  Example
+			  Example
+Phone			: -
+Fax			: -
+
+
+** Domain Servers:
+ns1.natrohost.com 185.67.205.213
+ns2.natrohost.com 85.159.67.2
+ns1.natro.com 85.159.64.5
+ns2.natro.com 51.195.46.135
+
+
+** Additional Info:
+Created on..............: 2005-Jan-04.
+Expires on..............: 2029-Jan-03.
+
+
+** Whois Server:
+Last Update Time: 2026-12-24T15:16:28+03:00
+
+

@@ -120,6 +120,8 @@ export const siteProviders = pgTable("site_providers", {
   registrarRaw: text(),
   registrarIanaId: text(),
   registrarUrl: text(),
+  reseller: text(),
+  resellerRaw: text(),
   hostingOrg: text(),
   hostingRaw: text(),
   hostingIp: text(),
@@ -142,6 +144,11 @@ export const siteProviders = pgTable("site_providers", {
   hostingNotes: text(),
   dnsNotes: text(),
   emailNotes: text(),
+  /** Where we pay for the domain. Only people write it, and never a password. */
+  payAt: text(),
+  payLogin: text(),
+  payUrl: text(),
+  payNotes: text(),
 });
 
 /** Who owns an address. Public data, the same for every workspace. */

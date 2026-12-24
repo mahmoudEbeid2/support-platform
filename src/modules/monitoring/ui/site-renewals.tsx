@@ -1,15 +1,16 @@
-import { Plus, RefreshCw } from "lucide-react";
+import { Pencil, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { runJobAction } from "@/core/jobs/actions";
-import { acceptChangeAction, saveManualExpiryAction } from "@/modules/monitoring/actions";
+import { acceptChangeAction, saveManualExpiryAction, saveWhereWePayAction } from "@/modules/monitoring/actions";
 import { isBadStatus } from "@/modules/monitoring/domain/parse";
 import type { getSiteProviders } from "@/modules/monitoring/providers/service";
 import type { getSiteRenewals } from "@/modules/monitoring/renewals";
 import { ActionButton, FormDialog } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Badge, Card, Details, Field, Input, LinkButton, Notice, Table, textLink } from "@/ui/kit";
+import { Badge, Card, Details, Field, Input, LinkButton, Notice, Table, Textarea, textLink } from "@/ui/kit";
 import { DaysLeft } from "@/ui/status";
+import { Company } from "./bought-at";
 import { RENEWAL_LABELS, SOURCE_LABELS } from "./labels";
 
 /** Null: never seen. */
@@ -29,10 +30,46 @@ const Cell = ({ list, marked, note }: { list: Values; marked: (v: string) => boo
     </ul>
   );
 
-export function SiteRenewals({ siteId, data, registrar, timezone, can, providers }: {
+type Providers = Awaited<ReturnType<typeof getSiteProviders>>;
+
+/** The value, and who says so. */
+const From = ({ source, children }: { source: string; children: ReactNode }) => <span className="flex flex-wrap items-center gap-2">{children} <Badge>{source}</Badge></span>;
+
+function WhereWePay({ siteId, pay }: { siteId: string; pay: NonNullable<Providers["pay"]> }) {
+  const known = pay.at || pay.login || pay.url || pay.notes;
+  return (
+    <Card
+      title="Where we pay"
+      hint="Entered by hand. The lookup never changes it"
+      actions={
+        <FormDialog label="Edit" icon={<Pencil />} title="Where we pay" description="Where this domain is renewed. The alerts carry the company and the link." action={saveWhereWePayAction.bind(null, siteId)} submit="Save" done="Saved.">
+          <Field label="Company and account" hint="For example: Hostinger – client account"><Input name="at" defaultValue={pay.at ?? ""} maxLength={120} autoComplete="off" /></Field>
+          <Field label="Login email or username" hint="Never the password."><Input name="login" defaultValue={pay.login ?? ""} maxLength={200} autoComplete="off" /></Field>
+          <Field label="Renewal link"><Input name="url" type="url" placeholder="https://" defaultValue={pay.url ?? ""} maxLength={2000} autoComplete="off" /></Field>
+          <Field label="Notes" hint="Nothing secret: no passwords, codes or card numbers."><Textarea name="notes" rows={3} defaultValue={pay.notes ?? ""} maxLength={1000} /></Field>
+        </FormDialog>
+      }
+    >
+      {known ? (
+        <Details
+          items={[
+            ["Company and account", pay.at && <From key="a" source="By hand"><span className="wrap-anywhere">{pay.at}</span></From>],
+            ["Login", pay.login && <From key="l" source="By hand"><span className="wrap-anywhere">{pay.login}</span></From>],
+            ["Renewal link", pay.url && <From key="u" source="By hand"><Company name={null} url={pay.url} /></From>],
+            ["Notes", pay.notes && <From key="n" source="By hand"><span className="whitespace-pre-line wrap-anywhere">{pay.notes}</span></From>],
+          ]}
+        />
+      ) : <p className="text-muted">Not entered yet. With it, an expiry alert says exactly where to renew.</p>}
+    </Card>
+  );
+}
+
+export function SiteRenewals({ siteId, data, registrar, reseller, pay, timezone, can, providers }: {
   siteId: string;
   data: Awaited<ReturnType<typeof getSiteRenewals>>;
-  registrar: Awaited<ReturnType<typeof getSiteProviders>>["items"][number];
+  registrar: Providers["items"][number];
+  reseller: Providers["reseller"];
+  pay: Providers["pay"];
   timezone: string;
   can: { manage: boolean; run: boolean; accept: boolean };
   /** The card with who runs what. */
@@ -41,6 +78,7 @@ export function SiteRenewals({ siteId, data, registrar, timezone, can, providers
   const { domain, expiry, ssl, dns } = data;
   const date = (d: Date | null | undefined, withTime = false) => (d ? formatDate(d, timezone, withTime) : null);
   const { normal, seen } = dns;
+  const auto = SOURCE_LABELS[domain?.source ?? ""] ?? "Automatic";
   const rows: [string, Values, Values][] = [
     ["A", values(normal?.a), values(seen?.a)],
     ["MX (email)", values(normal?.mx), values(seen?.mx)],
@@ -55,13 +93,14 @@ export function SiteRenewals({ siteId, data, registrar, timezone, can, providers
         <Card
           title="Domain"
           hint={data.registrable}
-          actions={can.run && <ActionButton action={runJobAction.bind(null, "monitoring.whois_refresh", siteId)} done="Queued. The new data shows here in a moment."><RefreshCw /> Refresh</ActionButton>}
+          actions={can.run && <ActionButton action={runJobAction.bind(null, "monitoring.whois_refresh", siteId)} done="Queued. The new data shows here in a moment."><RefreshCw /> Refresh domain data</ActionButton>}
         >
           <div className="space-y-4">
             <Details
               items={[
                 ["Expires", expiry && expires(expiry.expiresAt, expiry.daysLeft)],
-                ["Bought at", registrar.name && (registrar.url ? <a href={registrar.url} target="_blank" rel="noreferrer" className={textLink}>{registrar.name}</a> : registrar.name)],
+                ["Bought at", registrar.name && <From key="r" source={registrar.source === "manual" ? "By hand" : auto}><Company name={registrar.name} url={registrar.url} /></From>],
+                ["Reseller", reseller && <From key="s" source={auto}>{reseller.name}</From>],
                 ["Date comes from", expiry && SOURCE_LABELS[expiry.source]],
                 ["Registry status", domain?.statuses.length ? <span className="flex flex-wrap gap-1.5">{domain.statuses.map((s) => <Badge key={s} tone={isBadStatus(s) ? "bad" : "neutral"}>{s}</Badge>)}</span> : null],
                 ["Transfer lock", domain?.transferLocked == null ? null : domain.transferLocked ? "On" : "Off"],
@@ -76,21 +115,24 @@ export function SiteRenewals({ siteId, data, registrar, timezone, can, providers
             )}
           </div>
         </Card>
-        <Card title="SSL certificate" hint="The lock in the browser">
-          {ssl ? (
-            <div className="space-y-4">
-              <Details
-                items={[
-                  ["Valid", ssl.isValid === null ? null : <Badge key="v" tone={ssl.isValid ? "ok" : "bad"}>{ssl.isValid ? "Yes" : "No"}</Badge>],
-                  ["Expires", ssl.validTo && expires(ssl.validTo, ssl.daysLeft)],
-                  ["Issued by", ssl.issuer],
-                  ["Last check", date(ssl.checkedAt, true)],
-                ]}
-              />
-              {ssl.error && <Notice tone={ssl.isValid === false ? "error" : "warn"} title={ssl.isValid === false ? "Not valid" : "The last check failed"}>{ssl.error}</Notice>}
-            </div>
-          ) : <p className="text-muted">Not checked yet. It runs once an hour.</p>}
-        </Card>
+        <div className="grid grid-cols-1 gap-4">
+          {pay && <WhereWePay siteId={siteId} pay={pay} />}
+          <Card title="SSL certificate" hint="The lock in the browser">
+            {ssl ? (
+              <div className="space-y-4">
+                <Details
+                  items={[
+                    ["Valid", ssl.isValid === null ? null : <Badge key="v" tone={ssl.isValid ? "ok" : "bad"}>{ssl.isValid ? "Yes" : "No"}</Badge>],
+                    ["Expires", ssl.validTo && expires(ssl.validTo, ssl.daysLeft)],
+                    ["Issued by", ssl.issuer],
+                    ["Last check", date(ssl.checkedAt, true)],
+                  ]}
+                />
+                {ssl.error && <Notice tone={ssl.isValid === false ? "error" : "warn"} title={ssl.isValid === false ? "Not valid" : "The last check failed"}>{ssl.error}</Notice>}
+              </div>
+            ) : <p className="text-muted">Not checked yet. It runs once an hour.</p>}
+          </Card>
+        </div>
       </div>
       <section id="dns" className="scroll-mt-20">
         <Card

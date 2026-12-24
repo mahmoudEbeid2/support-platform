@@ -1,12 +1,12 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
-import { db } from "@/core/db/client";
+import { db, type Executor } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
-import { emptyToNull } from "@/core/validation";
+import { emptyToNull, optionalHttpUrl } from "@/core/validation";
 import { siteProviders } from "../schema";
 import { providerUrl, tidyName, type ProviderKind } from "./providers";
 
@@ -27,7 +27,7 @@ export interface Provider {
 export const behind = (proxy: string) => `Behind ${proxy}`;
 
 /** Values detected for an address the site doesn't have any more don't count. */
-export function effectiveProviders(row: ProviderRow | null, site: SiteRef): Record<ProviderKind, Provider> & { proxy: string | null } {
+export function effectiveProviders(row: ProviderRow | null, site: SiteRef): Record<ProviderKind, Provider> & { proxy: string | null; reseller: string | null } {
   const domain = row?.domain === site.registrableDomain ? row : null;
   const host = row?.host === new URL(site.url).hostname ? row : null;
   const proxy = host?.behindProxy ? host.hostingOrg : null;
@@ -45,7 +45,46 @@ export function effectiveProviders(row: ProviderRow | null, site: SiteRef): Reco
     dns: pick(row?.dnsManual, domain?.dnsProvider),
     email: pick(row?.emailManual, domain?.emailProvider),
     proxy,
+    reseller: domain?.reseller ?? null,
   };
+}
+
+/** Where we pay for a domain. */
+export interface Pay {
+  at: string | null;
+  login: string | null;
+  url: string | null;
+  notes: string | null;
+}
+export const payOf = (row: ProviderRow | null): Pay | null =>
+  row && (row.payAt || row.payLogin || row.payUrl || row.payNotes) ? { at: row.payAt, login: row.payLogin, url: row.payUrl, notes: row.payNotes } : null;
+
+/** For the alerts: they leave the system, so the login and the notes stay here. */
+export interface RenewAt {
+  registrar: string | null;
+  registrarUrl: string | null;
+  reseller: string | null;
+  payAt: string | null;
+  payUrl: string | null;
+}
+
+/** Where to renew a domain. Its sites can each have a row, and one of them may know where we pay. */
+export async function renewAt(ex: Executor, site: { id: string; workspaceId: string; registrableDomain: string; url: string }): Promise<RenewAt> {
+  const rows = await ex
+    .select({ row: siteProviders })
+    .from(siteProviders)
+    .innerJoin(sites, eq(sites.id, siteProviders.siteId))
+    .where(
+      and(
+        eq(sites.workspaceId, site.workspaceId), eq(sites.registrableDomain, site.registrableDomain), isNull(sites.archivedAt),
+        or(eq(sites.id, site.id), isNotNull(siteProviders.payAt), isNotNull(siteProviders.payUrl)),
+      ),
+    )
+    .orderBy(desc(eq(sites.id, site.id)), sites.domain);
+  const own = rows.find((r) => r.row.siteId === site.id)?.row ?? null;
+  const { registrar, reseller } = effectiveProviders(own, site);
+  const pay = rows.find((r) => r.row.payAt || r.row.payUrl)?.row;
+  return { registrar: registrar.name, registrarUrl: registrar.url, reseller, payAt: pay?.payAt ?? null, payUrl: pay?.payUrl ?? null };
 }
 
 /** Registrars and hosts of the sites this user sees, for the filters. */
@@ -88,6 +127,9 @@ export async function getSiteProviders(user: CurrentUser, siteId: string) {
       item("email", domain?.emailRaw && [...new Set(domain.emailRaw)].join(", ")),
     ],
     proxy: p.proxy,
+    reseller: domain?.reseller ? { name: domain.reseller, raw: domain.resellerRaw } : null,
+    /** Null for people who don't work with it. */
+    pay: seesNotes ? (payOf(row) ?? { at: null, login: null, url: null, notes: null }) : null,
     error: host?.error ?? null,
     checkedAt: row?.checkedAt ?? null,
   };
@@ -95,8 +137,21 @@ export async function getSiteProviders(user: CurrentUser, siteId: string) {
 
 const input = z.object({
   name: z.preprocess(emptyToNull, z.string().trim().max(120).nullable()),
-  notes: z.preprocess(emptyToNull, z.string().trim().max(200).nullable()),
+  /** Left out: stays as it is. */
+  notes: z.preprocess((v) => (v === undefined ? v : emptyToNull(v)), z.string().trim().max(200).nullable().optional()),
 });
+
+/** The site's row, made when it isn't there yet. */
+async function lockRow(tx: Executor, user: CurrentUser, siteId: string) {
+  const [site] = await tx.select().from(sites).where(and(eq(sites.id, siteId), siteScope(user)));
+  if (!site) throw new UserError("Site not found.");
+  await tx
+    .insert(siteProviders)
+    .values({ siteId, workspaceId: user.workspace.id, domain: site.registrableDomain, host: new URL(site.url).hostname })
+    .onConflictDoNothing();
+  const [old] = await tx.select().from(siteProviders).where(eq(siteProviders.siteId, siteId)).for("update");
+  return { site, old: old! };
+}
 
 /** An empty name goes back to the detected one. */
 export async function saveManualProvider(user: CurrentUser, siteId: string, kind: ProviderKind, data: z.input<typeof input>) {
@@ -105,21 +160,45 @@ export async function saveManualProvider(user: CurrentUser, siteId: string, kind
   if (!PROVIDER_KINDS.includes(kind)) throw new UserError("Unknown provider.");
   const { name: typed, notes: typedNotes } = input.parse(data);
   const name = typed ? tidyName(typed) : null;
-  const notes = typedNotes || null;
   await db.transaction(async (tx) => {
-    const [site] = await tx.select().from(sites).where(and(eq(sites.id, siteId), siteScope(user)));
-    if (!site) throw new UserError("Site not found.");
-    await tx
-      .insert(siteProviders)
-      .values({ siteId, workspaceId: user.workspace.id, domain: site.registrableDomain, host: new URL(site.url).hostname })
-      .onConflictDoNothing();
-    const [old] = await tx.select().from(siteProviders).where(eq(siteProviders.siteId, siteId)).for("update");
+    const { site, old } = await lockRow(tx, user, siteId);
+    const notes = typedNotes === undefined ? old[`${kind}Notes`] : typedNotes || null;
     await tx.update(siteProviders).set({ [`${kind}Manual`]: name, [`${kind}Notes`]: notes }).where(eq(siteProviders.siteId, siteId));
     await logUserAction(tx, user, {
       action: "monitoring.manual_provider",
       target: { type: "site", id: siteId, name: site.domain },
       // The notes can hold a login name, so the log only says that they changed.
-      data: { ...diff<Record<string, unknown>>({ [kind]: old![`${kind}Manual`] }, { [kind]: name }), ...(old![`${kind}Notes`] !== notes && { notesChanged: true }) },
+      data: { ...diff<Record<string, unknown>>({ [kind]: old[`${kind}Manual`] }, { [kind]: name }), ...(old[`${kind}Notes`] !== notes && { notesChanged: true }) },
+    });
+  });
+}
+
+const line = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable()).transform((v) => v || null);
+const payInput = z.object({
+  at: line(120),
+  login: line(200),
+  url: optionalHttpUrl.refine((v) => !v || (!new URL(v).username && !new URL(v).password), "The link has a login in it. Remove that part.")
+    // Telegram refuses a whole alert for a link that only works inside a network.
+    .refine((v) => !v || /\.[a-z][a-z0-9-]+$/i.test(new URL(v).hostname), "Enter a link that opens from anywhere"),
+  notes: line(1000),
+});
+
+/** Where we pay for the domain. The lookup never touches these. */
+export async function saveWhereWePay(user: CurrentUser, siteId: string, data: z.input<typeof payInput>) {
+  authorize(user, MANAGE, { siteId });
+  const { at, login, url, notes } = payInput.parse(data);
+  await db.transaction(async (tx) => {
+    const { site, old } = await lockRow(tx, user, siteId);
+    await tx.update(siteProviders).set({ payAt: at, payLogin: login, payUrl: url, payNotes: notes }).where(eq(siteProviders.siteId, siteId));
+    await logUserAction(tx, user, {
+      action: "monitoring.where_we_pay",
+      target: { type: "site", id: siteId, name: site.domain },
+      // Like above: who logs in there is not for the log.
+      data: {
+        ...diff<Record<string, unknown>>({ company: old.payAt, renewalLink: old.payUrl }, { company: at, renewalLink: url }),
+        ...(old.payLogin !== login && { loginChanged: true }),
+        ...(old.payNotes !== notes && { notesChanged: true }),
+      },
     });
   });
 }

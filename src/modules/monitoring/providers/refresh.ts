@@ -47,7 +47,7 @@ const GIVE_UP = 3;
 
 type Row = typeof siteProviders.$inferSelect;
 interface Seen {
-  registrar?: Pick<DomainData, "registrar" | "registrarId" | "registrarUrl">;
+  registrar?: Pick<DomainData, "registrar" | "registrarId" | "registrarUrl" | "reseller">;
   nameservers?: string[];
   mx?: string[];
   hosting?: { ip: string; owner: IpOwner };
@@ -169,7 +169,7 @@ async function look(site: ProviderSite, info: DomainData | undefined, deps: Prov
 }
 
 const FORGET_DOMAIN = {
-  registrar: null, registrarRaw: null, registrarIanaId: null, registrarUrl: null, dnsProvider: null, dnsRaw: null, emailProvider: null, emailRaw: null,
+  registrar: null, registrarRaw: null, registrarIanaId: null, registrarUrl: null, reseller: null, resellerRaw: null, dnsProvider: null, dnsRaw: null, emailProvider: null, emailRaw: null,
 };
 const FORGET_HOST = { hostingOrg: null, hostingRaw: null, hostingIp: null, hostingAsn: null, hostingCountry: null, behindProxy: false };
 
@@ -210,6 +210,11 @@ async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Da
         const sameId = old.registrarIanaId !== null && old.registrarIanaId === registrar.registrarId;
         if (!sameId && !sameName(from, to)) await change("registrar_changed", from, to, site.domain);
       }
+      // With another registrar, the old reseller is wrong too.
+      if (registrar.reseller === undefined && old.registrar && !sameName(old.registrar, to)) Object.assign(next, { reseller: null, resellerRaw: null });
+    }
+    if (registrar && registrar.reseller !== undefined) {
+      Object.assign(next, { reseller: registrar.reseller && registrarName(registrar.reseller), resellerRaw: registrar.reseller });
     }
     if (nameservers?.length) Object.assign(next, { dnsProvider: dnsName(nameservers, site.domain), dnsRaw: nameservers });
     if (mx) {

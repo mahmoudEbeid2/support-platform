@@ -13,7 +13,7 @@ import { emptyToNull, optionalUuid } from "@/core/validation";
 import type { MonitoringSettings } from "./config";
 import { applyExpiry, clearExpiry, daysLeft, effectiveExpiry, renewalItem, type ExpirySource } from "./expiry";
 import type { DnsData } from "./hourly/dns-records";
-import { effectiveProviders, type Provider } from "./providers/service";
+import { effectiveProviders, payOf, type Provider } from "./providers/service";
 import { baselines, domainInfo, renewals, siteCheckSettings, siteProviders, snapshots, sslInfo } from "./schema";
 
 export const RENEWAL_KINDS = ["hosting", "theme_license", "email", "other"] as const;
@@ -45,6 +45,9 @@ export interface RenewalRow {
   cost: string | null;
   /** Where to renew a domain. */
   registrar: Provider | null;
+  reseller: string | null;
+  /** Only for people who manage the renewals of the site. */
+  pay: { at: string | null; url: string | null } | null;
   expiresAt: Date | null;
   daysLeft: number | null;
   source: ExpirySource | "certificate" | null;
@@ -87,7 +90,7 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
     : [];
   const about = (s: (typeof siteRows)[number]) => ({ site: s.site, client: s.client, clientId: s.clientId, ownerIds: team.filter((a) => a.siteId === s.site.id).map((a) => a.userId) });
   const isOn = (siteId: string, check: string) => !off.some((o) => o.siteId === siteId && o.check === check);
-  const base = { canManage: false, owner: null, cost: null, registrar: null };
+  const base = { canManage: false, owner: null, cost: null, registrar: null, reseller: null, pay: null };
   const row = (r: Omit<RenewalRow, "daysLeft">): RenewalRow => ({ ...r, daysLeft: r.expiresAt && daysLeft(r.expiresAt, now) });
 
   const out: RenewalRow[] = [];
@@ -101,8 +104,11 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
   }
   for (const [name, s] of domains) {
     const info = s.infoDomain === name ? effectiveExpiry(s) : null;
-    const { registrar } = effectiveProviders(s.providers, { registrableDomain: name, url: s.url });
-    out.push(row({ ...base, registrar, key: `domain:${name}`, kind: "domain", name, ...about(s), expiresAt: info?.expiresAt ?? null, source: info?.source ?? null, error: s.infoDomain === name ? s.error : null }));
+    const { registrar, reseller } = effectiveProviders(s.providers, { registrableDomain: name, url: s.url });
+    // Any site of the domain can hold it.
+    const paid = [s, ...siteRows.filter((o) => o.registrable === name)].find((o) => (o.providers?.payAt || o.providers?.payUrl) && mayManage(user, o.site.id));
+    const pay = paid ? payOf(paid.providers) : null;
+    out.push(row({ ...base, registrar, reseller, pay: pay && { at: pay.at, url: pay.url }, key: `domain:${name}`, kind: "domain", name, ...about(s), expiresAt: info?.expiresAt ?? null, source: info?.source ?? null, error: s.infoDomain === name ? s.error : null }));
   }
 
   const manual = await db
@@ -131,7 +137,7 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
       canManage: mayManage(user, r.siteId),
       owner: internal ? ownerName || ownerEmail : null,
       cost: internal && r.cost ? `${r.cost} ${r.currency ?? ""}`.trim() : null,
-      expiresAt: r.renewsAt, source: "manual", error: null, registrar: null,
+      expiresAt: r.renewsAt, source: "manual", error: null, registrar: null, reseller: null, pay: null,
     }));
   }
   return out

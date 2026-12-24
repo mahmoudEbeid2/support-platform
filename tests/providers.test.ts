@@ -13,7 +13,7 @@ import { parseMy, parseRdap, parseTr } from "@/modules/monitoring/domain/parse";
 import { refreshDomains, type RefreshDeps } from "@/modules/monitoring/domain/refresh";
 import { originName, parseAsName, parseIpRdap, parseOrigin, serverFor, type AsInfo } from "@/modules/monitoring/providers/ip";
 import { dnsName, emailName, hostOf, knownNames, registrarName, type IpOwner } from "@/modules/monitoring/providers/providers";
-import { getSiteProviders, listProviderNames, saveManualProvider } from "@/modules/monitoring/providers/service";
+import { getSiteProviders, listProviderNames, saveManualProvider, saveWhereWePay } from "@/modules/monitoring/providers/service";
 import { listRenewals } from "@/modules/monitoring/renewals";
 import { ipInfo, siteProviders } from "@/modules/monitoring/schema";
 import { listMonitoring } from "@/modules/monitoring/service";
@@ -34,10 +34,43 @@ describe("the registrar", () => {
     expect(parseRdap(fixture("domain/com.json").replace("http://www.markmonitor.com", "javascript:alert(1)"), "x.com").registrarUrl).toBeNull();
     expect(parseRdap(fixture("domain/com.json").replace("http://www.markmonitor.com", "https://rdap.markmonitor.com/rdap/"), "x.com").registrarUrl).toBeNull();
   });
+  // Real answers of three registrars, with the owner hidden or not.
+  it.each([
+    ["pharmavet", "ATAK DOMAİN BİLGİ TEKNOLOJİLERİ ANONİM ŞİRKETİ", "Atak Domain", "2028-01-06"],
+    ["natro", "Çizgi Telekomünikasyon A.Ş.", "Natro", "2029-01-03"],
+    ["isimtescil", "İsimtescil Bilişim Anonim Şirketi", "İsimtescil", "2030-08-21"],
+  ])("is read from .tr: %s", (file, raw, name, expires) => {
+    const data = parseTr(fixture(`domain/tr-${file}.txt`), "x.tr");
+    expect(data).toMatchObject({ registrar: raw, reseller: null, expiresAt: new Date(expires) });
+    expect(registrarName(data.registrar!)).toBe(name);
+  });
+  it("is read from the second .my registry too", () => {
+    const data = parseMy(fixture("domain/my-exabytes.txt"), "exabytes.my");
+    expect(data).toMatchObject({ registrar: "Exabytes Network Sdn Bhd", registrarId: "60999954", registrarUrl: "https://exabytes.my", reseller: null });
+    expect(registrarName(data.registrar!)).toBe("Exabytes");
+  });
   it.each([
     ["GoDaddy.com, LLC", "GoDaddy"], ["NAMECHEAP INC", "Namecheap"], ["HOSTINGER operations, UAB", "Hostinger"], ["Çizgi Telekomünikasyon A.Ş.", "Natro"],
     ["FBS Bilişim Çözümleri", "İsimtescil"], ["Exa Bytes Network Sdn Bhd", "Exabytes"], ["Some Small Registrar Ltd", "Some Small Registrar Ltd"],
   ])("%s is shown as %s", (raw, name) => expect(registrarName(raw)).toBe(name));
+});
+
+describe("the reseller", () => {
+  const sold = (role: string, name: string, entities: object[] = []) => ({ roles: [role], vcardArray: ["vcard", [["version", {}, "text", "4.0"], ["fn", {}, "text", name]]], entities });
+  it("is read from WHOIS", () => {
+    for (const parse of [parseMy, parseTr]) {
+      const file = parse === parseMy ? "domain/my-exabytes.txt" : "domain/tr-natro.txt";
+      expect(parse(`${fixture(file)}\nReseller: Small Agency Ltd\r\n`, "x").reseller).toBe("Small Agency Ltd");
+      expect(parse(`${fixture(file)}\nReseller: \r\nNext: x`, "x").reseller).toBeNull();
+    }
+  });
+  it("is read from RDAP, next to the registrar or inside it", () => {
+    const answer = (entities: object[]) => parseRdap(JSON.stringify({ events: [{ eventAction: "expiration", eventDate: "2028-01-01" }], entities }), "x.com");
+    const reseller = sold("reseller", "Small Agency Ltd");
+    expect(answer([sold("registrar", "Tucows"), reseller])).toMatchObject({ registrar: "Tucows", reseller: "Small Agency Ltd" });
+    expect(answer([sold("registrar", "Tucows", [reseller])])).toMatchObject({ registrar: "Tucows", reseller: "Small Agency Ltd" });
+    expect(answer([sold("registrar", "Tucows")]).reseller).toBeNull();
+  });
 });
 
 describe("the owner of an address", () => {
@@ -96,7 +129,7 @@ describe("DNS and email", () => {
 
 describe("the daily search", () => {
   let ws: Awaited<ReturnType<typeof setupWorkspace>>;
-  let world: { a: string[] | Error; aaaa: string[]; mx: string[] | Error; ns: string[]; as: AsInfo | Error; tr: string; ip: Record<string, string | number>; now: Date };
+  let world: { a: string[] | Error; aaaa: string[]; mx: string[] | Error; ns: string[]; as: AsInfo | Error; tr: string; registrar: number | object; ip: Record<string, string | number>; now: Date };
   let asked: string[];
   const [HETZNER, HETZNER2, CLOUDFLARE, NATRO] = ["5.1.0.1", "5.1.0.2", "5.1.0.3", "5.1.0.4"] as const;
   beforeEach(async () => {
@@ -107,6 +140,7 @@ describe("the daily search", () => {
     await db.delete(ipInfo);
     world = {
       a: [HETZNER], aaaa: [], mx: ["10 mail.x.com"], ns: ["ada.ns.cloudflare.com"], as: { asn: 1, asName: "Test", country: "DE" }, tr: fixture("domain/tr.txt"),
+      registrar: { objectClassName: "domain", entities: [{ roles: ["reseller"], vcardArray: ["vcard", [["fn", {}, "text", "Hostinger UAB"]]] }] },
       ip: { [HETZNER]: "hetzner", [HETZNER2]: "hetzner", [CLOUDFLARE]: "cloudflare", [NATRO]: "natro" }, now: new Date("2026-12-24T04:20:00Z"),
     };
   });
@@ -116,6 +150,9 @@ describe("the daily search", () => {
   };
   const get: Fetcher = async (url) => {
     asked.push(url);
+    if (url.includes("rdap.verisign.com")) return reply(url, fixture("domain/com.json"));
+    // The registrar's own server, from the registry's answer.
+    if (url.includes("rdap.markmonitor.com")) return typeof world.registrar === "number" ? reply(url, "", world.registrar) : reply(url, JSON.stringify(world.registrar));
     if (url.includes("data.iana.org")) return reply(url, JSON.stringify({ services: [[[url.includes("ipv6") ? "2a00::/12" : "5.0.0.0/8"], ["https://rdap.ip.test/"]]] }));
     const found = world.ip[url.split("/ip/")[1]!];
     return typeof found === "string" ? reply(url, fixture(`ip/${found}.json`)) : reply(url, "", found ?? 404);
@@ -146,6 +183,22 @@ describe("the daily search", () => {
       dnsProvider: "Google", dnsRaw: ["ns1.google.com", "ns2.google.com", "ns3.google.com", "ns4.google.com"],
       emailProvider: "Google Workspace", emailRaw: ["1 aspmx.l.google.com"], error: null, checkedAt: world.now,
     });
+    expect(await sent()).toEqual([]);
+  });
+
+  it("asks the registrar for its reseller, and keeps the last answer when that fails", async () => {
+    const site = await add(`${unique("p")}.com`);
+    expect(await run()).toEqual({ processed: 1, errors: [] });
+    const known = { registrar: "MarkMonitor", registrarRaw: "MarkMonitor Inc.", registrarIanaId: "292", registrarUrl: "http://www.markmonitor.com", reseller: "Hostinger", resellerRaw: "Hostinger UAB" };
+    expect(await row(site.id)).toMatchObject(known);
+    expect((await getSiteProviders(ws.owner.ctx, site.id)).reseller).toEqual({ name: "Hostinger", raw: "Hostinger UAB" });
+    world.registrar = 429;
+    expect(await run()).toEqual({ processed: 1, errors: [] });
+    expect(await row(site.id)).toMatchObject(known);
+    // It answered, and there is none.
+    world.registrar = { objectClassName: "domain", entities: [] };
+    await run();
+    expect(await row(site.id)).toMatchObject({ ...known, reseller: null, resellerRaw: null });
     expect(await sent()).toEqual([]);
   });
 
@@ -291,6 +344,49 @@ describe("the daily search", () => {
       await expect(getSiteProviders(stranger, site.id)).rejects.toThrow("not found");
       expect(await listProviderNames(stranger)).toEqual({ registrars: [], hosts: [] });
       await expect(saveManualProvider(ws.owner.ctx, site.id, "password" as never, { name: "x", notes: "" })).rejects.toThrow("Unknown provider");
+    });
+  });
+
+  describe("where we pay", () => {
+    const pay = { at: "Hostinger – client account", login: "team@example.com", url: "https://hpanel.example.com/domains", notes: "Ask Sara first" };
+    const none = { at: null, login: null, url: null, notes: null };
+
+    it("is never touched by the lookup, also when the registrar changes", async () => {
+      const site = await add();
+      await saveWhereWePay(ws.owner.ctx, site.id, pay);
+      await saveManualProvider(ws.owner.ctx, site.id, "dns", { name: "Cloudflare", notes: "dns@example.com" });
+      await run();
+      registrar("Natro");
+      await run();
+      const read = await getSiteProviders(ws.owner.ctx, site.id);
+      expect(read.pay).toEqual(pay);
+      expect(read.items[0]).toMatchObject({ name: "Natro", source: "auto" });
+      expect(read.items[2]).toMatchObject({ name: "Cloudflare", source: "manual", detected: "Google", notes: "dns@example.com" });
+      expect(await listRenewals(ws.owner.ctx, { kind: "domain" })).toMatchObject([{ registrar: { name: "Natro" }, pay: { at: pay.at, url: pay.url } }]);
+      await saveWhereWePay(ws.owner.ctx, site.id, { at: " ", login: "", url: "", notes: "" });
+      expect((await getSiteProviders(ws.owner.ctx, site.id)).pay).toEqual(none);
+    });
+
+    it("is only for those who manage renewals, and the log keeps the login out", async () => {
+      const site = await add();
+      await saveWhereWePay(ws.owner.ctx, site.id, pay);
+      const designer = (await ws.add("designer", [site.id])).ctx;
+      expect((await getSiteProviders(designer, site.id)).pay).toBeNull();
+      expect((await listMonitoring(designer)).sites).toMatchObject([{ id: site.id, pay: null }]);
+      expect((await listRenewals(designer, { kind: "domain" }))[0]!.pay).toBeNull();
+      await expect(saveWhereWePay(designer, site.id, pay)).rejects.toThrow("permission");
+      const stranger = (await setupWorkspace()).owner.ctx;
+      await expect(saveWhereWePay(stranger, site.id, pay)).rejects.toThrow("not found");
+      const log = JSON.stringify(await db.select().from(activityLog).where(eq(activityLog.targetId, site.id)));
+      expect(log).toContain(pay.at);
+      expect(log).not.toContain(pay.login);
+      expect(log).not.toContain(pay.notes);
+    });
+
+    it.each(["javascript:alert(1)", "https://me:secret@example.com/", "https://192.168.1.5/", "http://localhost/"])("refuses the link %s", async (url) => {
+      const site = await add();
+      await expect(saveWhereWePay(ws.owner.ctx, site.id, { ...pay, url })).rejects.toThrow();
+      expect((await getSiteProviders(ws.owner.ctx, site.id)).pay).toEqual(none);
     });
   });
 

@@ -1,0 +1,38 @@
+** Domain Name: isimtescil.com.tr
+Domain Status: Active
+Frozen Status: -
+Transfer Status: The domain is LOCKED to transfer.
+
+** Registrant:
+Example Company
+Hidden upon user request
+Hidden upon user request
+Hidden upon user request
+Hidden upon user request
+
+
+** Registrar:
+NIC Handle		: xx0000
+Organization Name	: İsimtescil Bilişim Anonim Şirketi
+Address			: Example Street
+			  Example
+			  Example
+Phone			: -
+Fax			: -
+
+
+** Domain Servers:
+tr.dnsenable.com
+eu.dnsenable.com
+us.dnsenable.com
+
+
+** Additional Info:
+Created on..............: 2005-Aug-22.
+Expires on..............: 2030-Aug-21.
+
+
+** Whois Server:
+Last Update Time: 2026-12-24T15:16:28+03:00
+
+

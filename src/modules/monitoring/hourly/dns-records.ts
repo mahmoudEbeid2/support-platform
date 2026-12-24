@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import type { Tx } from "@/core/db/client";
 import { isBadStatus } from "../domain/parse";
 import { applyExpiry, effectiveExpiry } from "../expiry";
+import { renewAt } from "../providers/service";
 import { readBaseline, readSnapshot, saveBaseline, saveSnapshot, syncProblem, type Problem } from "../problems";
 import { domainInfo } from "../schema";
 import type { HourlyCheck, HourlySite } from "./types";
@@ -117,7 +118,7 @@ export const domainCheck: HourlyCheck = {
       if (expiry) {
         await applyExpiry(tx, {
           workspaceId: site.workspaceId, kind: "domain", id: site.registrableDomain, siteId: site.id,
-          name: site.registrableDomain, ...expiry, thresholds: settings.expiryDays,
+          name: site.registrableDomain, ...expiry, thresholds: settings.expiryDays, renewAt: await renewAt(tx, site),
         }, now);
       }
       if (!info.rawCachedAt) return;

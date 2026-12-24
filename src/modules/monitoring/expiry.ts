@@ -3,6 +3,7 @@ import type { Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { daysLeft } from "./duration";
+import type { RenewAt } from "./providers/service";
 import { expiryKind } from "./severity";
 import { expiryState, incidents, type domainInfo, type renewals } from "./schema";
 
@@ -30,6 +31,8 @@ export interface ExpiryItem {
   name: string;
   expiresAt: Date;
   source: ExpirySource | "certificate";
+  /** Of a domain: goes into the alert. */
+  renewAt?: RenewAt;
   /** Days before the date. */
   thresholds: number[];
 }
@@ -124,6 +127,6 @@ export async function applyExpiry(tx: Tx, item: ExpiryItem, now: Date) {
     ...base,
     type: `monitoring.${expiryKind(days)}`,
     dedupeKey,
-    payload: { ...payload, daysLeft: days, expired },
+    payload: { ...payload, daysLeft: days, expired, ...(item.renewAt && { renewAt: item.renewAt }) },
   });
 }

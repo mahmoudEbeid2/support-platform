@@ -5,7 +5,7 @@ import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
 import type { z } from "zod";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
-import { saveManualProvider } from "./providers/service";
+import { saveManualProvider, saveWhereWePay } from "./providers/service";
 import { acceptChange, acceptPageSize, saveSiteChecks, type SiteChecksInput } from "./service";
 
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
@@ -73,7 +73,11 @@ export async function saveManualExpiryAction(siteId: string, _: FormState, fd: F
 }
 
 export async function saveManualProviderAction(siteId: string, kind: Parameters<typeof saveManualProvider>[2], _: FormState, fd: FormData) {
-  return mutate(async () => saveManualProvider(await requireUser(), siteId, kind, { name: fd.get("name"), notes: fd.get("notes") }));
+  return mutate(async () => saveManualProvider(await requireUser(), siteId, kind, { name: fd.get("name"), notes: fd.has("notes") ? fd.get("notes") : undefined }));
+}
+
+export async function saveWhereWePayAction(siteId: string, _: FormState, fd: FormData) {
+  return mutate(async () => saveWhereWePay(await requireUser(), siteId, formFields(fd) as Parameters<typeof saveWhereWePay>[2]));
 }
 
 export async function saveRenewalAction(id: string | null, _: FormState, fd: FormData) {

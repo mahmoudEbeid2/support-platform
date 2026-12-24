@@ -18,6 +18,7 @@ export const ACTIONS: Record<string, string> = {
   "monitoring.accept_page_size": "accepted the new page size of",
   "monitoring.manual_expiry": "set the domain's expiry date of",
   "monitoring.manual_provider": "set a provider of",
+  "monitoring.where_we_pay": "changed where we pay for the domain of",
   "monitoring.settings_change": "changed the checks of",
   "renewal.create": "added the renewal",
   "renewal.update": "changed the renewal",

@@ -3,6 +3,7 @@ import { checkLabel } from "./checks/meta";
 import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings } from "./config";
 import { duration } from "./duration";
 import { changePath } from "./paths";
+import type { RenewAt } from "./providers/service";
 import { eventSeverity } from "./severity";
 
 type RenderCtx = Parameters<EventTypeDef["render"]>[1];
@@ -45,11 +46,23 @@ const expiryLines = (e: EventRecord, ctx: RenderCtx) => [
   `Expires: ${ctx.date(time(e.payload.expiresAt))} ${time(e.payload.expiresAt).getUTCFullYear()}`,
   `Source: ${SOURCES[String(e.payload.source)] ?? e.payload.source}`,
 ];
+/** Where to renew a domain. Alerts from before this was saved don't have it. */
+const renewLines = ({ registrar, reseller, payAt, payUrl, registrarUrl }: Partial<RenewAt>) => [
+  ...(registrar ? [`Registrar: ${registrar}${reseller ? `, via ${reseller} (reseller)` : ""}`] : []),
+  ...(payAt ? [`We pay at: ${payAt}`] : []),
+  ...(payUrl || registrarUrl ? [`Renew here: ${payUrl ?? registrarUrl}`] : []),
+];
 const openRenewals = (e: EventRecord, ctx: RenderCtx) => [...openSite(e, ctx), { label: "Upcoming renewals", href: ctx.link("/renewals") }];
 const expiry: EventTypeDef["render"] = (e, ctx) => {
   const days = Number(e.payload.daysLeft);
   const when = days > 0 ? `expires in ${days} day${days === 1 ? "" : "s"}` : days === 0 ? "expired today" : `expired ${-days} day${days === -1 ? "" : "s"} ago`;
-  return { title: `${icon(e)} ${expiryName(e)} ${when}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) };
+  const at = (e.payload.renewAt ?? {}) as Partial<RenewAt>;
+  const link = at.payUrl ?? at.registrarUrl;
+  return {
+    title: `${icon(e)} ${expiryName(e)} ${when}`,
+    lines: [...expiryLines(e, ctx), ...renewLines(at)],
+    actions: [...(link ? [{ label: "Renew the domain", href: link }] : []), ...openRenewals(e, ctx)],
+  };
 };
 
 const alert = (type: string) => ({
