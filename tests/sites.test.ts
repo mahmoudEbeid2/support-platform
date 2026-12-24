@@ -1,6 +1,7 @@
+import { MockAgent } from "undici";
 import { describe, expect, it } from "vitest";
 import { listClients, slugify } from "@/core/clients/service";
-import { describeError, isPublicIp, safeFetch, type Fetcher } from "@/core/http/safe-fetch";
+import { describeError, fetchWith, isPublicIp, safeFetch, type Fetcher } from "@/core/http/safe-fetch";
 import { discoverSite } from "@/core/sites/discovery";
 import { parseDomain } from "@/core/sites/domain";
 import { importSites, parseCsv, previewImport } from "@/core/sites/import";
@@ -33,6 +34,34 @@ describe("SSRF guard", () => {
   it.each(["http://127.0.0.1:5544/", "http://[::1]:5544/", "http://localhost:5544/"])("refuses to connect to %s", async (url) => {
     const err = await safeFetch(url).then(() => null, describeError);
     expect(err).toMatch(/private address/);
+  });
+});
+
+describe("redirects", () => {
+  const web = () => {
+    const mock = new MockAgent();
+    mock.disableNetConnect();
+    return { mock, get: fetchWith(mock), at: (origin: string) => mock.get(origin) };
+  };
+  it("follows them, and keeps passwords for the server they were meant for", async () => {
+    const { get, at } = web();
+    const seen: unknown[] = [];
+    at("https://a.example").intercept({ path: "/" }).reply(302, "", { headers: { location: "/next" } });
+    at("https://a.example").intercept({ path: "/next" }).reply(301, "", { headers: { location: "https://b.example/end" } });
+    at("https://b.example").intercept({ path: "/end" }).reply(200, (o) => (seen.push(Object.fromEntries(new Headers(o.headers as Record<string, string>))), "hello"));
+    expect(await get("https://a.example/", { headers: { Authorization: "x", accept: "text/html" } })).toMatchObject({ status: 200, url: "https://b.example/end", body: "hello" });
+    expect(seen[0]).toMatchObject({ accept: "text/html" });
+    expect(seen[0]).not.toHaveProperty("authorization");
+  });
+  it.each(["http://127.0.0.1/", "http://169.254.169.254/latest", "http://[::1]/", "file:///etc/passwd", "data:text/html,hi"])("refuses one to %s", async (location) => {
+    const { get, at } = web();
+    at("https://a.example").intercept({ path: "/" }).reply(302, "", { headers: { location } });
+    await expect(get("https://a.example/")).rejects.toThrow(/private address|Only http/);
+  });
+  it("stops in a circle", async () => {
+    const { get, at } = web();
+    at("https://a.example").intercept({ path: "/" }).reply(302, "", { headers: { location: "/" } }).persist();
+    await expect(get("https://a.example/")).rejects.toThrow("redirect count exceeded");
   });
 });
 

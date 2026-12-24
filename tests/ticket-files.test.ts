@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { readdirSync, rmSync } from "node:fs";
 import { eq } from "drizzle-orm";
+import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "@/core/db/client";
 import { fileResponse } from "@/core/files/response";
-import { cleanFileName } from "@/core/files/store";
+import { cleanFileName, removeFile } from "@/core/files/store";
 import type { CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { siteAccess } from "@/core/sites/schema";
@@ -159,6 +160,24 @@ describe("who can open a file", () => {
     expect(await getFile(owner, waiting.id)).toBeNull();
     expect(await getFile(owner, fresh.id)).not.toBeNull();
     expect(onDisk()).toBe(before);
+  });
+
+  it("a picture has a small copy, which goes away with it", async () => {
+    const { owner } = await setup();
+    const big = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: "red" } }).png().toBuffer();
+    const show = async (name: string, data: Buffer) => {
+      const f = (await getFile(owner, (await upload(owner, name, data)).id))!;
+      return { key: f.storageKey, res: await fileResponse(new Request("https://support.test/f?thumb"), { key: f.storageKey, name: f.fileName, mime: f.mime, size: f.size }) };
+    };
+    const before = onDisk();
+    const { key, res } = await show("big.png", big);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(await sharp(Buffer.from(await res.arrayBuffer())).metadata()).toMatchObject({ width: 480, height: 240 });
+    expect(onDisk()).toBe(before + 2);
+    await removeFile(key);
+    expect(onDisk()).toBe(before);
+    // A broken one is shown as it is.
+    expect((await show("a.png", PNG)).res.headers.get("content-type")).toBe("image/png");
   });
 
   it("pictures open, the rest is saved, and nothing in a file can run", async () => {

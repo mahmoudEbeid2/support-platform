@@ -1,7 +1,7 @@
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from "node:dns";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { gunzipSync } from "node:zlib";
-import { Agent, buildConnector, fetch } from "undici";
+import { Agent, buildConnector, fetch, type Dispatcher } from "undici";
 
 export const USER_AGENT = "SupportMonitor/1.0 (+site monitoring)";
 
@@ -42,12 +42,20 @@ export const safeLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
+/** A literal IP never reaches `lookup`. */
+function assertPublic(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host) && !isPublicIp(host)) throw new Error(`${host} is a private address`);
+}
+
 const connect = buildConnector({ lookup: safeLookup, timeout: 10_000 });
 const agent = new Agent({
   connect(opts, cb) {
-    // A literal IP never reaches `lookup`. This also covers redirects.
-    const host = opts.hostname.replace(/^\[|\]$/g, "");
-    if (isIP(host) && !isPublicIp(host)) return cb(new Error(`${host} is a private address`), null);
+    try {
+      assertPublic(opts.hostname);
+    } catch (err) {
+      return cb(err as Error, null);
+    }
     connect(opts, cb);
   },
 });
@@ -74,15 +82,34 @@ export interface FetchOptions {
 
 export type Fetcher = (url: string, o?: FetchOptions) => Promise<FetchResult>;
 
-export const safeFetch: Fetcher = async (url, o = {}) => {
+const MAX_REDIRECTS = 10;
+
+/** Only web pages: `data:` and the like never leave the server, so they would pass every other check. */
+function assertWeb(url: string) {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== "http:" && protocol !== "https:") throw new Error(`Only http and https addresses can be opened, not ${protocol}`);
+  assertPublic(hostname);
+}
+
+/** For every address that comes from a person or from a site. The time limit is for all the redirects together. */
+export const fetchWith = (dispatcher: Dispatcher): Fetcher => async (url, o = {}) => {
   const { timeoutMs = 15_000, maxBytes = 5 * 1024 * 1024 } = o;
   const timeout = AbortSignal.timeout(timeoutMs);
-  const res = await fetch(url, {
-    dispatcher: agent,
-    method: o.method ?? "GET",
-    headers: { "user-agent": USER_AGENT, ...o.headers },
-    signal: o.signal ? AbortSignal.any([o.signal, timeout]) : timeout,
-  });
+  const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout;
+  let headers = o.headers;
+  let res: Awaited<ReturnType<typeof fetch>>;
+  for (let hops = 0; ; hops++) {
+    assertWeb(url);
+    res = await fetch(url, { dispatcher, method: o.method ?? "GET", headers: { "user-agent": USER_AGENT, ...headers }, signal, redirect: "manual" });
+    const to = [301, 302, 303, 307, 308].includes(res.status) ? res.headers.get("location") : null;
+    if (!to) break;
+    await res.body?.cancel();
+    if (hops === MAX_REDIRECTS) throw new Error("redirect count exceeded");
+    const next = new URL(to, url);
+    // What we send to one server is not for another one.
+    if (next.origin !== new URL(url).origin && headers) headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !/^(authorization|cookie)$/i.test(name)));
+    url = next.href;
+  }
   const chunks: Uint8Array[] = [];
   let size = 0;
   // Leaving the loop early cancels the stream.
@@ -92,9 +119,11 @@ export const safeFetch: Fetcher = async (url, o = {}) => {
     if (size >= maxBytes) break;
   }
   const file = Buffer.concat(chunks).subarray(0, maxBytes);
-  const answer = { status: res.status, url: res.url, headers: res.headers };
+  const answer = { status: res.status, url, headers: res.headers };
   return o.binary ? { ...answer, body: "", bytes: file } : { ...answer, body: unzip(file, maxBytes).toString("utf8") };
 };
+
+export const safeFetch = fetchWith(agent);
 
 /** A `.gz` file, such as `sitemap.xml.gz`. The size limit also stops zip bombs. */
 export function unzip(body: Buffer, maxBytes: number) {

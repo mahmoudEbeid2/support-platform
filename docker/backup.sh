@@ -17,11 +17,11 @@ dump() {
   fi
 }
 
-# Uploaded files never change, so only new ones are copied. The others get a new date,
+# Uploaded files never change, so only new ones are copied. Small copies of pictures (.thumb) are made again when needed. The others get a new date,
 # and one that was deleted in the app keeps its old date and goes after 14 days.
 uploads() {
   list=$(mktemp) || return 1
-  [ -d "$UPLOADS" ] && (cd "$UPLOADS" && find . -type f ! -name '*.part') >"$list"
+  [ -d "$UPLOADS" ] && (cd "$UPLOADS" && find . -type f ! -name '*.part' ! -name '*.thumb') >"$list"
   if [ ! -s "$list" ]; then
     # Nothing there: also when the volume is not mounted. So nothing is deleted either.
     rm -f "$list"

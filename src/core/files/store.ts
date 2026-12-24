@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -60,4 +60,28 @@ export async function readFileStream(key: string, range?: { start: number; end: 
   return Readable.toWeb(createReadStream(/* turbopackIgnore: true */ path, range)) as unknown as BodyInit;
 }
 
-export const removeFile = (key: string) => rm(pathOf(key), { force: true });
+export async function removeFile(key: string) {
+  await rm(pathOf(key), { force: true });
+  await rm(`${pathOf(key)}.thumb`, { force: true });
+}
+
+/** Larger ones would need too much memory, so they are shown as they are. */
+const MAX_PIXELS = 50_000_000;
+
+/** A small WebP of a picture. Made the first time someone asks for it. Null when it can't be made. */
+export async function thumbnail(key: string): Promise<Buffer | null> {
+  const path = `${pathOf(key)}.thumb`;
+  const saved = await readFile(/* turbopackIgnore: true */ path).catch(() => null);
+  if (saved) return saved;
+  try {
+    const { default: sharp } = await import("sharp");
+    const small = await sharp(pathOf(key), { limitInputPixels: MAX_PIXELS }).rotate().resize(480, 480, { fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    // Two people can ask at the same time, so each one writes its own file first.
+    const part = `${path}.${randomUUID()}.part`;
+    await writeFile(/* turbopackIgnore: true */ part, small);
+    await rename(part, path);
+    return small;
+  } catch {
+    return null;
+  }
+}

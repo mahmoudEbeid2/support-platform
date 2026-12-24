@@ -83,7 +83,7 @@ export function AttachButton({ uploads, compact }: { uploads: Uploads; compact?:
 
 const Thumb = ({ file }: { file: Attached }) => (
   // eslint-disable-next-line @next/next/no-img-element -- behind the login
-  <img src={fileUrl(file.id)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+  <img src={`${fileUrl(file.id)}?thumb`} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
 );
 const isImage = (f: Attached) => f.mime.startsWith("image/");
 
