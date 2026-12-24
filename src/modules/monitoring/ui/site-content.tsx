@@ -66,7 +66,7 @@ export function SiteContent({ siteId, data, problems, at, timezone, canAccept }:
       </section>
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Fact question="Pages watched" answer={seen ? number(seen.count) : "Not checked yet"} tone={seen ? "neutral" : "off"}>
-          {sitemap.url ? <p><a href={sitemap.url} target="_blank" rel="noreferrer" className={`${textLink} break-all`}>{sitemap.url}</a></p> : <p>No sitemap yet</p>}
+          {sitemap.url ? <p><a href={sitemap.url} target="_blank" rel="noreferrer" className={`${textLink} break-all`}>{sitemap.url}</a></p> : !seen && <p>No sitemap yet</p>}
           {seen && <p>Read {time(seen.takenAt)}</p>}
         </Fact>
         {woo && (

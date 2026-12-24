@@ -1,0 +1,104 @@
+import { and, desc, eq, inArray, not, or, sql } from "drizzle-orm";
+import { activityLog } from "@/core/activity/schema";
+import { db } from "@/core/db/client";
+import { listSiteEvents } from "@/core/events/inbox";
+import { events } from "@/core/events/schema";
+import { authorize, can, type CurrentUser } from "@/core/permissions/can";
+import { users } from "@/core/users/schema";
+import { siteEventText } from "./problem-text";
+import { renewals } from "./schema";
+
+export const HISTORY_SHOWS = ["problems", "team", "renewals"] as const;
+export type HistoryShow = (typeof HISTORY_SHOWS)[number];
+
+interface Base { id: string; at: Date }
+/** What our checks noticed. */
+export interface HistoryEvent extends Base { by: "checks"; tone: "ok" | "warn" | "bad" | "off"; title: string; text: string | null }
+/** What someone did. */
+export interface HistoryAction extends Base {
+  by: "person";
+  person: string;
+  action: string;
+  target: string | null;
+  data: Record<string, unknown> | null;
+  /** Of "I'm on it": which problem. */
+  problem: string | null;
+}
+export type HistoryEntry = HistoryEvent | HistoryAction;
+
+/**
+ * Joins lists that are each the newest first. `end` is how far back a list was
+ * read when there is more of it: nothing older can be shown yet, or something
+ * in between would be missing.
+ */
+export function mergeHistory<T extends Base>(lists: { entries: T[]; end: Date | null }[], limit: number) {
+  const from = Math.max(-Infinity, ...lists.flatMap((l) => l.end?.getTime() ?? []));
+  const all = lists.flatMap((l) => l.entries).filter((e) => e.at.getTime() >= from).sort((a, b) => b.at.getTime() - a.at.getTime());
+  return { entries: all.slice(0, limit), more: all.length > limit || from > -Infinity };
+}
+
+const RENEWED = "monitoring.expiry_renewed";
+const aboutRenewals = or(sql`${activityLog.action} like 'renewal.%'`, eq(activityLog.action, "monitoring.manual_expiry"))!;
+
+async function listEvents(user: CurrentUser, site: { id: string; domain: string }, show: HistoryShow | null, limit: number, seesTeam: boolean) {
+  const rows = await listSiteEvents(user, site, {
+    limit,
+    // A reminder says again what is on the list already.
+    except: ["monitoring.reminder", ...(show === "problems" ? [RENEWED] : [])],
+    only: show === "renewals" ? [RENEWED] : undefined,
+  });
+  return {
+    end: rows.length === limit ? rows.at(-1)!.at : null,
+    entries: rows
+      // The person who renewed it by hand is on the list too, with the same date.
+      .filter((e) => !(seesTeam && e.type === RENEWED && e.payload.kind === "renewal"))
+      .map((e): HistoryEvent => {
+        const plain = siteEventText(e);
+        return { id: e.id, at: e.at, by: "checks", tone: e.tone, title: plain?.title ?? e.title, text: plain?.text ?? e.lines[0] ?? null };
+      }),
+  };
+}
+
+async function listActions(user: CurrentUser, siteId: string, show: HistoryShow | null, limit: number) {
+  const rows = await db
+    .select({ log: activityLog, name: users.name, event: { type: events.type, payload: events.payload } })
+    .from(activityLog)
+    .leftJoin(users, eq(users.id, activityLog.actorUserId))
+    .leftJoin(events, and(eq(activityLog.action, "event.ack"), sql`${events.id}::text = ${activityLog.targetId}`))
+    .where(
+      and(
+        eq(activityLog.workspaceId, user.workspace.id),
+        or(
+          and(eq(activityLog.targetType, "site"), eq(activityLog.targetId, siteId)),
+          and(eq(activityLog.targetType, "renewal"), inArray(activityLog.targetId, db.select({ id: sql<string>`${renewals.id}::text` }).from(renewals).where(eq(renewals.siteId, siteId)))),
+          and(eq(activityLog.action, "event.ack"), sql`${activityLog.data}->>'siteId' = ${siteId}`),
+        ),
+        // Asking for a check changes nothing.
+        not(eq(activityLog.action, "job.run")),
+        show === "renewals" ? aboutRenewals : show === "team" ? not(aboutRenewals) : undefined,
+      ),
+    )
+    .orderBy(desc(activityLog.createdAt))
+    .limit(limit);
+  return {
+    end: rows.length === limit ? rows.at(-1)!.log.createdAt : null,
+    entries: rows.map(({ log, name, event }): HistoryAction => ({
+      id: log.id, at: log.createdAt, by: "person", person: name || log.actorLabel, action: log.action, target: log.targetName, data: log.data,
+      problem: event ? (siteEventText(event)?.title ?? null) : null,
+    })),
+  };
+}
+
+/** Everything that happened to a site, the newest first: problems, what the team did and renewals. */
+export async function getSiteHistory(user: CurrentUser, site: { id: string; domain: string }, o: { show?: HistoryShow | null; limit: number }) {
+  authorize(user, "monitoring.read", { siteId: site.id });
+  const show = o.show ?? null;
+  // Who did what is internal, like the team and the notes.
+  const seesTeam = can(user, "core.sites.internal", { siteId: site.id });
+  // One more than fits, to know if there is more.
+  const [checks, people] = await Promise.all([
+    show === "team" ? null : listEvents(user, site, show, o.limit + 1, seesTeam),
+    show === "problems" || !seesTeam ? null : listActions(user, site.id, show, o.limit + 1),
+  ]);
+  return { ...mergeHistory<HistoryEntry>([checks, people].filter((l) => l !== null), o.limit), seesTeam };
+}

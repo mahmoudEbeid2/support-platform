@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { cn } from "./cn";
+import { chipStyle } from "./chip";
 import { Button, Input } from "./kit";
 import { SelectMenu } from "./menu";
 
@@ -38,10 +38,6 @@ export interface FilterMenu<K extends string> {
   all: string;
   options: { value: string; label: string }[];
 }
-
-/** The look of a chip, also for the ones that are links. */
-export const chipStyle = (active: boolean) =>
-  cn("type-label inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 whitespace-nowrap", active ? "border-brand bg-surface-2 text-fg" : "border-line-strong text-muted hover:bg-surface-3 hover:text-fg");
 
 /** One choice out of a few, with how many there are of each. */
 export const FilterChips = <V extends string>({ label, value, onChange, options, children }: {

@@ -50,8 +50,8 @@ export async function listOpenEvents(user: CurrentUser, module: string, siteId?:
 const ICON = /^\p{Extended_Pictographic}\uFE0F?\s*/u;
 
 /** What happened to a site, the newest first, over all the modules. */
-export async function listSiteEvents(user: CurrentUser, site: { id: string; domain: string }, o: { except?: string[]; limit?: number } = {}) {
-  const readable = modules.flatMap((m) => Object.entries(m.events).filter(([type, def]) => !o.except?.includes(type) && can(user, def.readPermission, { siteId: site.id })).map(([type]) => type));
+export async function listSiteEvents(user: CurrentUser, site: { id: string; domain: string }, o: { except?: string[]; only?: string[]; limit?: number } = {}) {
+  const readable = modules.flatMap((m) => Object.entries(m.events).filter(([type, def]) => !o.except?.includes(type) && (!o.only || o.only.includes(type)) && can(user, def.readPermission, { siteId: site.id })).map(([type]) => type));
   if (!readable.length) return [];
   const rows = await db
     .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain } })

@@ -3,8 +3,9 @@
 import { Columns3, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import type { SitesList } from "@/modules/monitoring/sites-list";
+import { chipStyle } from "@/ui/chip";
 import { cn } from "@/ui/cn";
-import { chipStyle, FilterChips, ListCount, useFilters } from "@/ui/filters";
+import { FilterChips, ListCount, useFilters } from "@/ui/filters";
 import { formatSeconds } from "@/ui/format";
 import { Avatar, Button, Empty, Input, Numbers, Table } from "@/ui/kit";
 import { CheckMenu, Popover, SelectMenu } from "@/ui/menu";
