@@ -28,3 +28,20 @@ export function nextRun(cron: string, timeZone: string, now: Date): Date | null 
   }
   return null;
 }
+
+/** "Every 5 minutes", "Daily at 3:30 am". A schedule it can't say in words stays as it is. */
+export function describeCron(cron: string) {
+  const [minute = "", hour = "", ...rest] = cron.trim().split(/\s+/);
+  const whole = /^\d+$/;
+  if (rest.length !== 3 || rest[0] !== "*" || rest[1] !== "*") return cron;
+  const weekday = rest[2]!;
+  if (weekday === "*" && hour === "*") {
+    if (minute === "*") return "Every minute";
+    const every = minute.match(/^\*\/(\d+)$/)?.[1];
+    if (every) return every === "1" ? "Every minute" : `Every ${every} minutes`;
+    if (whole.test(minute)) return minute === "0" ? "Every hour" : `Every hour, ${minute} min past`;
+  }
+  if (!whole.test(minute) || !whole.test(hour) || !/^[*0-6]$/.test(weekday)) return cron;
+  const time = `${Number(hour) % 12 || 12}:${minute.padStart(2, "0")} ${Number(hour) < 12 ? "am" : "pm"}`;
+  return weekday === "*" ? `Daily at ${time}` : `Every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(weekday)]} at ${time}`;
+}

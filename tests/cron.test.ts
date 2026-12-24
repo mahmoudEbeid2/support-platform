@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRun } from "@/core/jobs/cron";
+import { describeCron, nextRun } from "@/core/jobs/cron";
 import { jobDefs } from "@/registry";
 
 describe("nextRun", () => {
@@ -25,3 +25,16 @@ describe("nextRun", () => {
     for (const job of jobDefs.values()) expect(nextRun(job.cron, "Europe/Istanbul", new Date()), job.key).not.toBeNull();
   });
 });
+
+it.each([
+  ["*/5 * * * *", "Every 5 minutes"],
+  ["* * * * *", "Every minute"],
+  ["0 * * * *", "Every hour"],
+  ["10 * * * *", "Every hour, 10 min past"],
+  ["30 3 * * *", "Daily at 3:30 am"],
+  ["5 0 * * *", "Daily at 12:05 am"],
+  ["0 12 * * *", "Daily at 12:00 pm"],
+  ["0 9 * * 1", "Every Monday at 9:00 am"],
+  ["0 9 1 * *", "0 9 1 * *"],
+  ["0 9-17 * * *", "0 9-17 * * *"],
+])("describeCron says %s in words", (cron, words) => expect(describeCron(cron)).toBe(words));
