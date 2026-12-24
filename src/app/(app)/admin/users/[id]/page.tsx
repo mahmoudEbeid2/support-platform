@@ -9,6 +9,7 @@ import { getUserSiteIds, listSites } from "@/core/sites/service";
 import { sendResetAction, setMemberStatusAction, setUserSitesAction, updateMemberAction } from "@/core/users/actions";
 import { getMember } from "@/core/users/service";
 import { isUuid } from "@/core/validation";
+import { Crumb } from "@/ui/crumbs";
 import { ActionButton, ActionForm } from "@/ui/form";
 import { Badge, Card, Field, PageHeader, Select } from "@/ui/kit";
 
@@ -32,6 +33,7 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
   const self = member.userId === user.id;
   return (
     <>
+      <Crumb href={`/admin/users/${id}`} name={member.name || member.email} />
       <PageHeader
         title={<>{member.name || member.email} <Badge tone={member.status === "active" ? "ok" : "neutral"}>{member.status}</Badge></>}
         sub={member.name ? member.email : undefined}

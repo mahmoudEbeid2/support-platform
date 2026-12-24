@@ -102,6 +102,14 @@
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
+/* `rail-open:` applies while the menu rail shows its labels. See `Shell`. */
+@custom-variant rail-open {
+  [data-rail="open"] & { @slot; }
+  @media (width >= 80rem) {
+    [data-rail="auto"] & { @slot; }
+  }
+}
+
 /* Type styles. The size, line and weight always go together. */
 @utility type-display {
   font: 500 2rem/2.25rem var(--font-jetbrains), monospace;

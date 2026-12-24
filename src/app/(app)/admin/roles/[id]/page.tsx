@@ -6,6 +6,7 @@ import { deleteRoleAction } from "@/core/permissions/actions";
 import { getRoleForEdit } from "@/core/permissions/service";
 import { isUuid } from "@/core/validation";
 import { permissionDefs } from "@/registry";
+import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
 import { Notice, PageHeader } from "@/ui/kit";
 import { permissionGroups } from "../groups";
@@ -24,6 +25,7 @@ export default async function RolePage({ params }: PageProps<"/admin/roles/[id]"
   const above = !user.isOwner && role.permissions.some((p) => !user.permissions.has(p));
   return (
     <>
+      <Crumb href={`/admin/roles/${id}`} name={role.name} />
       <PageHeader title={role.name}>
         {!role.systemKey && !above && (
           <ActionButton variant="danger" action={deleteRoleAction.bind(null, id)} confirm={`Delete the role ${role.name}? This can't be undone.`}>Delete</ActionButton>

@@ -5,7 +5,7 @@ import { isUuid } from "@/core/validation";
 import { formatDate } from "@/ui/format";
 import { Button, Empty, Input, LinkButton, PageHeader, Select, Table } from "@/ui/kit";
 
-export const metadata: Metadata = { title: "Activity log" };
+export const metadata: Metadata = { title: "Activity" };
 
 export default async function ActivityPage({ searchParams }: PageProps<"/admin/activity">) {
   const user = await requirePage("core.activity.read");
@@ -23,7 +23,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
   const link = (p: number) => `/admin/activity?${new URLSearchParams({ ...f, page: String(p) })}`;
   return (
     <>
-      <PageHeader title="Activity log" />
+      <PageHeader title="Activity" />
       <form className="mb-4 flex flex-wrap gap-2">
         <Select name="user" defaultValue={f.user} aria-label="User" className="w-auto">
           <option value="">All users</option>

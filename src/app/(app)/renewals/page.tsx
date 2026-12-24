@@ -11,7 +11,7 @@ import { RENEWAL_LABELS, SOURCE_LABELS } from "@/modules/monitoring/ui/labels";
 import { formatDate } from "@/ui/format";
 import { Button, Empty, LinkButton, PageHeader, Select, Table, textLink } from "@/ui/kit";
 
-export const metadata: Metadata = { title: "Upcoming renewals" };
+export const metadata: Metadata = { title: "Renewals" };
 
 export default async function RenewalsPage({ searchParams }: PageProps<"/renewals">) {
   const user = await requirePage("monitoring.read");
@@ -30,7 +30,7 @@ export default async function RenewalsPage({ searchParams }: PageProps<"/renewal
   const opensSites = can(user, "core.sites.read");
   return (
     <>
-      <PageHeader title="Upcoming renewals" sub="Domains, SSL certificates and everything else with an expiry date.">
+      <PageHeader title="Renewals" sub="Domains, SSL certificates and everything else with an expiry date.">
         {can(user, "monitoring.renewals.manage") && <LinkButton href="/renewals/new">Add renewal</LinkButton>}
       </PageHeader>
       <form className="mb-4 flex flex-wrap gap-2">

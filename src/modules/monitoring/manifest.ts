@@ -67,8 +67,8 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     client: ["monitoring.read"],
   },
   nav: [
-    { label: "Monitoring", href: "/monitoring", icon: "activity", permission: "monitoring.read", order: 5 },
-    { label: "Upcoming renewals", href: "/renewals", icon: "calendar", permission: "monitoring.read", order: 7 },
+    { label: "Dashboard", href: "/monitoring", icon: "dashboard", permission: "monitoring.read", order: 5 },
+    { label: "Renewals", href: "/renewals", icon: "calendar", permission: "monitoring.read", order: 20 },
   ],
   siteTabs: [{ key: "monitoring", label: "Monitoring", permission: "monitoring.read", order: 10 }],
   events: {

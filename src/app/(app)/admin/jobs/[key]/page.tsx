@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requirePage } from "@/core/auth/session";
 import { UserError } from "@/core/errors";
 import { getJobHistory } from "@/core/jobs/service";
+import { Crumb } from "@/ui/crumbs";
 import { formatDate, formatDuration } from "@/ui/format";
 import { Empty, PageHeader, Table } from "@/ui/kit";
 import { RunStatus } from "../status";
@@ -17,6 +18,7 @@ export default async function JobPage({ params }: PageProps<"/admin/jobs/[key]">
   });
   return (
     <>
+      <Crumb href={`/admin/jobs/${job.key}`} name={job.label} />
       <PageHeader title={job.label} sub="The latest 50 runs." />
       {runs.length ? (
         <Table head={["Started", "Status", "Duration", "Items", "Started by", "Errors"]}>

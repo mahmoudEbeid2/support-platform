@@ -6,6 +6,7 @@ import { archiveClientAction } from "@/core/clients/actions";
 import { listClients } from "@/core/clients/service";
 import { can } from "@/core/permissions/can";
 import { listSites } from "@/core/sites/service";
+import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
 import { Card, Details, PageHeader, textLink } from "@/ui/kit";
 import { ClientForm } from "../client-form";
@@ -21,6 +22,7 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
   const manage = can(user, "core.clients.manage");
   return (
     <>
+      <Crumb href={`/clients/${id}`} name={client.name} />
       <PageHeader title={client.name}>
         {manage && (
           <ActionButton action={archiveClientAction.bind(null, id)} confirm={`Archive ${client.name}? It leaves the lists and can't be restored from the app yet. Its history stays.`}>

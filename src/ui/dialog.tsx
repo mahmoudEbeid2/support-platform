@@ -43,7 +43,12 @@ export const Sheet = ({ trigger, title, side = "start", children, ...state }: Co
       <D.Overlay className={overlay} />
       <D.Content
         aria-describedby={undefined}
-        className={cn("fixed inset-y-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-line-strong bg-surface-1 p-4", side === "start" ? "start-0 border-e" : "end-0 border-s")}
+        // Radix skips links and would start on whatever button comes after the menu.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+        className={cn("fixed inset-y-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-line-strong bg-surface-1 p-4 outline-none", side === "start" ? "start-0 border-e" : "end-0 border-s")}
       >
         <D.Title className="type-heading mb-4 pe-10">{title}</D.Title>
         {children}

@@ -9,7 +9,7 @@ import { formatDate, formatSeconds } from "@/ui/format";
 import { Badge, Button, Card, Details, Empty, Field, Input, Notice, PageHeader, Select, Skeleton, Table, Textarea, textLink } from "@/ui/kit";
 import { UptimeBar, UptimeLegend, type DayStatus } from "@/ui/uptime";
 import { DaysLeft, ProblemCard, StatusBadge, STATUSES, type Status } from "@/ui/status";
-import { DialogDemo, MenuDemo, PaletteDemo, SelectDemo, TabsDemo, ToastDemo, TooltipDemo } from "./demos";
+import { DialogDemo, MenuDemo, SelectDemo, TabsDemo, ToastDemo, TooltipDemo } from "./demos";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -25,7 +25,7 @@ const CATS: Record<(typeof CATEGORIES)[number], string> = {
   uptime: "Uptime and checks", speed: "Load time", renewals: "Domains, SSL, renewals. Also the brand color", content: "Pages and products",
 };
 const TYPES: [string, string, string][] = [
-  ["Display", "type-display", "94"], ["Title", "type-title", "Upcoming renewals"], ["Heading", "type-heading", "Problems that need you"],
+  ["Display", "type-display", "94"], ["Title", "type-title", "Renewals"], ["Heading", "type-heading", "Problems that need you"],
   ["Label", "type-label", "Average load time"], ["Body", "type-body", "The homepage answered with an error, so we checked it 3 times."],
   ["Hint", "type-hint", "Drops when a site is down"], ["Number", "type-number", "14,208"],
 ];
@@ -191,7 +191,7 @@ export default async function DesignPage() {
       <Group title="Interactive">
         <Card title="Overlays"><Row><DialogDemo kind="form" /><DialogDemo kind="sheet" /><MenuDemo /><TooltipDemo /></Row></Card>
         <Card title="Toasts"><ToastDemo /></Card>
-        <Card title="Select and search" hint="Ctrl+K or ⌘K opens the search from anywhere on this page."><Row><SelectDemo /><PaletteDemo /></Row></Card>
+        <Card title="Select" hint="The search (Ctrl+K or ⌘K) is in the top bar of every page."><SelectDemo /></Card>
         <Card title="Tabs"><TabsDemo /></Card>
       </Group>
     </div>

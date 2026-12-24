@@ -4,7 +4,7 @@ import { Command } from "cmdk";
 import { Search, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "./cn";
 import { buttonStyle } from "./kit";
 
@@ -13,10 +13,18 @@ export interface CommandGroup {
   items: { href: string; label: string; hint?: string; icon?: LucideIcon }[];
 }
 
+/** So "istanbul" finds "İstanbul". */
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i");
+const matches = (_: string, search: string, words: string[] = []) => (plain(words.join(" ")).includes(plain(search.trim())) ? 1 : 0);
+
+const never = () => () => {};
+const isMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 /** ⌘K or Ctrl+K: jump to a site or a page. */
 export function CommandPalette({ groups, className }: { groups: CommandGroup[]; className?: string }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const mac = useSyncExternalStore(never, isMac, () => false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey)) return;
@@ -28,15 +36,15 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
   }, []);
   return (
     <D.Root open={open} onOpenChange={setOpen}>
-      <D.Trigger className={cn(buttonStyle({ variant: "secondary" }), "justify-start text-muted", className)}>
-        <Search aria-hidden /> Search
-        <kbd className="num type-hint ms-auto ps-4 text-hint">Ctrl K</kbd>
+      <D.Trigger className={cn(buttonStyle({ variant: "secondary" }), "justify-start text-muted max-sm:w-9 max-sm:justify-center max-sm:px-0 sm:w-56", className)}>
+        <Search aria-hidden /> <span className="max-sm:sr-only">Search</span>
+        <kbd aria-hidden className="num type-hint ms-auto text-hint max-sm:hidden">{mac ? "⌘K" : "Ctrl K"}</kbd>
       </D.Trigger>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-bg/80" />
         <D.Content aria-describedby={undefined} className="fixed inset-x-4 top-[12vh] z-50 mx-auto max-w-lg overflow-hidden rounded-card border border-line-strong bg-surface-1">
           <D.Title className="sr-only">Search sites and pages</D.Title>
-          <Command label="Search sites and pages">
+          <Command label="Search sites and pages" filter={matches}>
             <Command.Input placeholder="Search sites and pages" className="h-12 w-full border-b border-line-strong bg-transparent px-4 text-fg outline-none placeholder:text-hint" />
             <Command.List className="max-h-80 overflow-y-auto p-2">
               <Command.Empty className="px-2 py-6 text-center text-muted">Nothing found.</Command.Empty>
@@ -45,7 +53,8 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
                   {g.items.map(({ href, label, hint, icon: Icon }) => (
                     <Command.Item
                       key={href}
-                      value={`${label} ${hint ?? ""} ${href}`}
+                      value={href}
+                      keywords={[label, hint ?? ""]}
                       onSelect={() => {
                         setOpen(false);
                         router.push(href);

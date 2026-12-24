@@ -1,8 +1,7 @@
 "use client";
 
-import { Archive, Building, CalendarClock, Ellipsis, Globe, Info, Pause, RefreshCw } from "lucide-react";
+import { Archive, Ellipsis, Info, Pause, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { CommandPalette } from "@/ui/command";
 import { ConfirmDialog, Dialog, Sheet } from "@/ui/dialog";
 import { Button, Field, Input } from "@/ui/kit";
 import { DropdownMenu, SelectMenu } from "@/ui/menu";
@@ -69,16 +68,6 @@ export function SelectDemo() {
     />
   );
 }
-
-export const PaletteDemo = () => (
-  <CommandPalette
-    className="w-56"
-    groups={[
-      { label: "Pages", items: [{ href: "/monitoring", label: "Monitoring", icon: Globe }, { href: "/renewals", label: "Renewals", icon: CalendarClock }, { href: "/clients", label: "Clients", icon: Building }] },
-      { label: "Example sites", items: [{ href: "/sites", label: "Example shop", hint: "shop.example.com" }] },
-    ]}
-  />
-);
 
 export const TabsDemo = () => (
   <TabPanels label="Example" items={["Overview", "Uptime", "Renewals"].map((t) => ({ key: t, label: t, content: <p className="text-fg-2">{t} content.</p> }))} />

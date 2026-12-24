@@ -18,11 +18,12 @@ export interface MenuItem {
 }
 
 /** Groups are separated by a line. For something dangerous, open a `ConfirmDialog` from `onSelect`. */
-export const DropdownMenu = ({ trigger, groups, align = "end" }: { trigger: ReactNode; groups: MenuItem[][]; align?: "start" | "end" }) => (
+export const DropdownMenu = ({ trigger, header, groups, align = "end", side = "bottom" }: { trigger: ReactNode; header?: ReactNode; groups: MenuItem[][]; align?: "start" | "end"; side?: "top" | "bottom" }) => (
   <M.Root>
     <M.Trigger asChild>{trigger}</M.Trigger>
     <M.Portal>
-      <M.Content align={align} sideOffset={6} collisionPadding={8} className={panel}>
+      <M.Content align={align} side={side} sideOffset={6} collisionPadding={8} className={cn(panel, "max-w-64")}>
+        {header && <div className="mb-1 border-b border-line-strong px-2 pt-1 pb-2">{header}</div>}
         {groups.filter((g) => g.length).map((g, i) => (
           <M.Group key={i} className={cn(i > 0 && "mt-1 border-t border-line-strong pt-1")}>
             {g.map(({ label, icon: Icon, onSelect, danger, disabled }) => (

@@ -124,6 +124,21 @@ export const Empty = ({ icon: Icon = Inbox, action, children }: { icon?: LucideI
   </div>
 );
 
+/** Instead of a page: not found, no access, or an error. */
+export const PageMessage = ({ icon: Icon, tone, title, action, children }: { icon: LucideIcon; tone?: "bad"; title: string; action: ReactNode; children: ReactNode }) => (
+  <section className="mx-auto my-12 flex w-full max-w-md flex-col items-center gap-3 rounded-card border border-line bg-surface-1 px-6 py-12 text-center">
+    <span className={cn("rounded-full border p-3", tones[tone ?? "neutral"])}><Icon size={24} aria-hidden /></span>
+    <h1 className="type-title">{title}</h1>
+    <p className="text-muted">{children}</p>
+    <div className="mt-2">{action}</div>
+  </section>
+);
+
+const initials = (name: string) => name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+export const Avatar = ({ name }: { name: string }) => (
+  <span aria-hidden className="type-hint flex size-7 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-2 font-medium text-fg-2">{initials(name)}</span>
+);
+
 const noticeIcons = { ok: CircleCheck, warn: TriangleAlert, error: CircleAlert };
 /** Only the icon and the title have the status color, so long text stays easy to read. */
 export const Notice = ({ tone, title, children }: { tone: "ok" | "error" | "warn"; title?: string; children: ReactNode }) => {

@@ -15,7 +15,7 @@ import { AutoRefresh } from "@/ui/auto-refresh";
 import { formatDate, formatDuration } from "@/ui/format";
 import { Button, Empty, LinkButton, PageHeader, Select, Table, textLink } from "@/ui/kit";
 
-export const metadata: Metadata = { title: "Monitoring" };
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function MonitoringPage({ searchParams }: PageProps<"/monitoring">) {
   const user = await requirePage("monitoring.read");
@@ -45,7 +45,7 @@ export default async function MonitoringPage({ searchParams }: PageProps<"/monit
     <>
       <AutoRefresh seconds={30} />
       <PageHeader
-        title="Monitoring"
+        title="Dashboard"
         sub={SITE_STATUSES.filter((s) => counts[s]).map((s) => `${counts[s]} ${STATUS_LABELS[s].toLowerCase()}`).join(" · ") || undefined}
       />
       <OpenEvents events={events} />

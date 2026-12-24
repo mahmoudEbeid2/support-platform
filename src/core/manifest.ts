@@ -45,11 +45,11 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
   },
   nav: [
     { label: "Sites", href: "/sites", icon: "globe", permission: "core.sites.read", order: 10 },
-    { label: "Clients", href: "/clients", icon: "building", permission: "core.clients.read", order: 20 },
+    { label: "Clients", href: "/clients", icon: "building", permission: "core.clients.read", order: 30 },
     { label: "Users", href: "/admin/users", icon: "users", permission: "core.users.manage", order: 10, section: "admin" },
     { label: "Roles", href: "/admin/roles", icon: "shield", permission: "core.roles.manage", order: 20, section: "admin" },
     { label: "Jobs", href: "/admin/jobs", icon: "clock", permission: "core.jobs.read", order: 30, section: "admin" },
-    { label: "Activity log", href: "/admin/activity", icon: "list", permission: "core.activity.read", order: 40, section: "admin" },
+    { label: "Activity", href: "/admin/activity", icon: "list", permission: "core.activity.read", order: 40, section: "admin" },
     { label: "Settings", href: "/admin/settings", icon: "settings", permission: "core.settings.manage", order: 50, section: "admin" },
   ],
   siteTabs: [],

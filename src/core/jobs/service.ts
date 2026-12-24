@@ -3,11 +3,12 @@ import { logUserAction } from "@/core/activity/service";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { events } from "@/core/events/schema";
-import { authorize, authorizeEverywhere, type CurrentUser } from "@/core/permissions/can";
+import { authorize, authorizeEverywhere, can, type CurrentUser } from "@/core/permissions/can";
 import { users } from "@/core/users/schema";
 import { getSite } from "@/core/sites/service";
 import { jobDefs } from "@/registry";
 import { singletonKey, webBoss, type JobPayload } from "./boss";
+import { nextRun } from "./cron";
 import { jobRuns, jobSettings, workerHeartbeats } from "./schema";
 
 const findJob = (user: CurrentUser, key: string) => {
@@ -90,10 +91,36 @@ export async function setJobPaused(user: CurrentUser, key: string, paused: boole
   });
 }
 
+async function workerIsRunning() {
+  const [beat] = await db.select({ at: max(workerHeartbeats.lastSeenAt) }).from(workerHeartbeats);
+  return !!beat?.at && Date.now() - beat.at.getTime() <= 3 * 60_000;
+}
+
+export interface LiveStatus {
+  running: boolean;
+  /** Milliseconds until the next automatic check of the sites. Null: every check is paused. */
+  nextIn: number | null;
+}
+
+/** For the top bar. A stopped worker is only shown to people who may see the jobs, like the banner. */
+export async function getLiveStatus(user: CurrentUser): Promise<LiveStatus | null> {
+  const checks = [...jobDefs.values()].filter((d) => d.perSite && user.enabledModules.has(d.module));
+  if (!checks.length || !can(user, "core.sites.read")) return null;
+  const [running, settings] = await Promise.all([
+    workerIsRunning(),
+    db.select().from(jobSettings).where(and(eq(jobSettings.workspaceId, user.workspace.id), eq(jobSettings.paused, true))),
+  ]);
+  if (!running && !can(user, "core.jobs.read")) return null;
+  const now = new Date();
+  const next = checks
+    .filter((d) => !settings.some((s) => s.job === d.key))
+    .flatMap((d) => nextRun(d.cron, user.workspace.timezone, now)?.getTime() ?? []);
+  return { running, nextIn: next.length ? Math.min(...next) - now.getTime() : null };
+}
+
 /** For the banner: problems with the monitor itself. */
 export async function getSystemWarnings(user: CurrentUser) {
-  const [beat] = await db.select({ at: max(workerHeartbeats.lastSeenAt) }).from(workerHeartbeats);
-  if (!beat?.at || Date.now() - beat.at.getTime() > 3 * 60_000) {
+  if (!(await workerIsRunning())) {
     return ["The worker is not running, so nothing is being checked."];
   }
   const open = await db

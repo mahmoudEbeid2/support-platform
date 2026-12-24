@@ -1,12 +1,12 @@
 "use client";
 
-import { Button, Empty } from "@/ui/kit";
+import { CircleX } from "lucide-react";
+import { Button, PageMessage } from "@/ui/kit";
 
-export default function ErrorPage({ reset }: { reset: () => void }) {
+export default function ErrorPage({ retry }: { retry: () => void }) {
   return (
-    <Empty>
-      <p className="mb-4">Something went wrong while loading this page.</p>
-      <Button onClick={reset}>Try again</Button>
-    </Empty>
+    <PageMessage icon={CircleX} tone="bad" title="This page didn't load" action={<Button onClick={retry}>Try again</Button>}>
+      Something went wrong on our side. Try again in a moment.
+    </PageMessage>
   );
 }

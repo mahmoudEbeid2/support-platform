@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { can } from "@/core/permissions/can";
 import { rediscoverAction, setSiteArchivedAction, setSiteStatusAction } from "@/core/sites/actions";
 import { modules } from "@/registry";
+import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
 import { Badge, LinkButton, PageHeader, textLink } from "@/ui/kit";
 import { Tabs } from "@/ui/nav";
@@ -22,6 +23,8 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
     .map((t) => ({ label: t.label, href: `/sites/${id}/${t.key}` }));
   return (
     <>
+      <Crumb href={`/sites/${id}`} name={site.name} />
+      {tabs.map((t) => <Crumb key={t.href} href={t.href} name={t.label} />)}
       <PageHeader
         title={<>{site.name} <Badge tone={site.archivedAt ? "neutral" : site.status === "active" ? "ok" : "warn"}>{site.archivedAt ? "archived" : site.status}</Badge></>}
         sub={<a href={site.url} target="_blank" rel="noreferrer" className={textLink}>{site.domain}</a>}
