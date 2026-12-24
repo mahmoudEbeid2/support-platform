@@ -1,14 +1,17 @@
 import { z } from "zod";
 import type { ModuleManifest } from "@/core/modules/types";
 
+/** Empty, a numeric chat ID, or a public channel. */
+export const telegramChat = z
+  .string()
+  .trim()
+  .regex(/^(-?\d+|@\w+)?$/, "Use a numeric chat ID or @channel")
+  .default("");
+
 export const coreSettingsSchema = z.object({
   /** Empty means: send to every active Owner. */
   alertEmails: z.array(z.email()).default([]),
-  telegramChatId: z
-    .string()
-    .trim()
-    .regex(/^(-?\d+|@\w+)?$/, "Use a numeric chat ID or @channel")
-    .default(""),
+  telegramChatId: telegramChat,
 });
 export type CoreSettings = z.infer<typeof coreSettingsSchema>;
 
@@ -26,6 +29,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { key: "core.sites.internal", label: "View internal notes, links and team", siteScoped: true },
     { key: "core.activity.read", label: "View activity log", siteScoped: false },
     { key: "core.settings.manage", label: "Manage settings", siteScoped: false },
+    { key: "teams.manage", label: "Manage teams", siteScoped: false },
     { key: "core.jobs.read", label: "View jobs", siteScoped: false },
     { key: "core.jobs.run", label: "Run jobs now", siteScoped: true },
     { key: "core.jobs.manage", label: "Pause and resume jobs", siteScoped: false },
@@ -34,7 +38,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     admin: [
       "core.users.manage", "core.roles.manage", "core.clients.read", "core.clients.manage",
       "core.sites.read", "core.sites.write", "core.sites.delete", "core.sites.internal",
-      "core.activity.read", "core.settings.manage", "core.jobs.read", "core.jobs.run", "core.jobs.manage",
+      "core.activity.read", "core.settings.manage", "teams.manage", "core.jobs.read", "core.jobs.run", "core.jobs.manage",
     ],
     developer: [
       "core.clients.read", "core.sites.read", "core.sites.write", "core.sites.internal",
@@ -51,6 +55,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { label: "Jobs", href: "/admin/jobs", icon: "clock", permission: "core.jobs.read", order: 30, section: "admin", keywords: "schedule worker cron" },
     { label: "Activity", href: "/admin/activity", icon: "list", permission: "core.activity.read", order: 40, section: "admin", keywords: "log history audit" },
     { label: "Settings", href: "/admin/settings", icon: "settings", permission: "core.settings.manage", order: 50, section: "admin", keywords: "timezone alerts modules" },
+    { label: "Teams", href: "/admin/settings/teams", icon: "users", permission: "teams.manage", order: 55, searchOnly: true, keywords: "groups departments design developers" },
     { label: "Add site", href: "/sites/new", icon: "plus", permission: "core.sites.write", order: 60, searchOnly: true, everywhere: true, keywords: "new" },
     { label: "Import sites", href: "/sites/import", icon: "plus", permission: "core.sites.write", order: 61, searchOnly: true, everywhere: true, keywords: "csv json" },
     { label: "Add client", href: "/clients/new", icon: "plus", permission: "core.clients.manage", order: 62, searchOnly: true, keywords: "new" },
@@ -86,7 +91,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
       readPermission: "core.settings.manage",
       render: (e, { link, date }) => ({
         title: "✅ Test alert",
-        lines: [`Sent by ${e.payload.by}`, `At: ${date(e.createdAt)}`],
+        lines: [...(e.payload.team ? [`For the team ${e.payload.team}`] : []), `Sent by ${e.payload.by}`, `At: ${date(e.createdAt)}`],
         actions: [{ label: "Open settings", href: link("/admin/settings") }],
       }),
     },

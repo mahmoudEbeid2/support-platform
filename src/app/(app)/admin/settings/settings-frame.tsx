@@ -1,0 +1,25 @@
+import type { ReactNode } from "react";
+import { can, type CurrentUser } from "@/core/permissions/can";
+import { PageHeader } from "@/ui/kit";
+import { SectionNav, type Section } from "./section-nav";
+
+/** The settings that have a page of their own. */
+const PAGES = [{ href: "/admin/settings/teams", label: "Teams", permission: "teams.manage" }];
+
+/** Every settings page: the title, the menu and the content. `sections` are parts of the general page. */
+export function SettingsFrame({ user, here, title, sub, action, sections, children }: { user: CurrentUser; here: string; title: string; sub: string; action?: ReactNode; sections?: Section[]; children: ReactNode }) {
+  const pages: Section[] = [
+    ...(!sections && can(user, "core.settings.manage") ? [{ id: "/admin/settings", label: "General", href: "/admin/settings" }] : []),
+    ...PAGES.filter((p) => can(user, p.permission)).map((p) => ({ id: p.href, label: p.label, href: p.href })),
+    ...(sections ?? []),
+  ];
+  return (
+    <>
+      <PageHeader title={title} sub={sub}>{action}</PageHeader>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <SectionNav items={pages} here={here} />
+        <div className="min-w-0 max-w-4xl space-y-6 *:scroll-mt-20">{children}</div>
+      </div>
+    </>
+  );
+}

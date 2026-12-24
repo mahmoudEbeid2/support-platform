@@ -12,7 +12,7 @@ import { isUuid } from "@/core/validation";
 import { Crumb } from "@/ui/crumbs";
 import { ActionButton, SettingsForm } from "@/ui/form";
 import { Badge, Card, Field, PageHeader, Select } from "@/ui/kit";
-import { SitePicker } from "../site-picker";
+import { SitePicker } from "@/ui/pick-list";
 import { MemberStatus } from "../users-table";
 
 export const metadata: Metadata = { title: "User" };
@@ -75,7 +75,7 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
             </p>
             {sites.length ? (
               <SettingsForm action={setUserSitesAction.bind(null, member.userId)} submit="Save sites">
-                <SitePicker sites={sites.map(({ id, name, domain }) => ({ id, name, domain }))} assigned={assigned} />
+                <SitePicker sites={sites.map(({ id, name, domain }) => ({ id, name, domain }))} chosen={assigned} />
               </SettingsForm>
             ) : <p className="text-muted">No sites yet.</p>}
           </Card>

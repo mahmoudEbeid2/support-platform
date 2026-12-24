@@ -1,32 +1,15 @@
-import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
-import { rolePermissions, roles } from "@/core/permissions/schema";
+import { peopleWho, type Member, type Person } from "@/core/recipients/people";
 import type { Responsibility } from "@/core/sites/constants";
-import { siteAccess, sites } from "@/core/sites/schema";
-import { users, workspaceMembers } from "@/core/users/schema";
+import { siteAccess } from "@/core/sites/schema";
 import type { TicketType } from "./constants";
 import { mentionPattern } from "./people-names";
 
-export interface Person { id: string; name: string; email: string }
+export type { Person };
 
-/** Everyone who can open the tickets of a site. The same rule as `can(user, "tickets.read", { siteId })`, for all members at once. */
-export async function ticketPeople(ex: Executor, workspaceId: string, siteId: string | null): Promise<(Person & { isOwner: boolean })[]> {
-  const holds = exists(ex.select({ one: sql`1` }).from(rolePermissions).where(and(eq(rolePermissions.roleId, roles.id), eq(rolePermissions.permission, "tickets.read"))));
-  const reaches = siteId
-    ? exists(
-        ex.select({ one: sql`1` }).from(sites).leftJoin(siteAccess, and(eq(siteAccess.siteId, sites.id), eq(siteAccess.userId, users.id)))
-          .where(and(eq(sites.id, siteId), isNull(sites.archivedAt), or(isNotNull(siteAccess.id), eq(sites.clientId, workspaceMembers.clientId)))),
-      )
-    : sql`false`;
-  const rows = await ex
-    .select({ id: users.id, name: users.name, email: users.email, isOwner: roles.isOwner })
-    .from(workspaceMembers)
-    .innerJoin(users, eq(users.id, workspaceMembers.userId))
-    .innerJoin(roles, eq(roles.id, workspaceMembers.roleId))
-    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.status, "active"), isNull(users.disabledAt), or(eq(roles.isOwner, true), and(holds, or(eq(roles.siteScope, "all"), reaches)))))
-    .orderBy(asc(workspaceMembers.createdAt), asc(users.email));
-  return rows.map((r) => ({ ...r, name: r.name || r.email }));
-}
+/** Everyone who can open the tickets of a site. */
+export const ticketPeople = (ex: Executor, workspaceId: string, siteId: string | null): Promise<Member[]> => peopleWho(ex, workspaceId, "tickets.read", siteId);
 
 const RESPONSIBLE: Record<TicketType, Responsibility | null> = { design: "design", technical: "technical", domain: "technical", content: "content", other: null };
 

@@ -57,6 +57,13 @@
       "when": 1798142917128,
       "tag": "0007_tickets_and_work_log",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798150816374,
+      "tag": "0008_teams",
+      "breakpoints": true
     }
   ]
 }
