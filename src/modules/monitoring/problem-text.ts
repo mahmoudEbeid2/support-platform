@@ -1,5 +1,5 @@
 import type { events } from "@/core/events/schema";
-import { shortDuration } from "@/ui/format";
+import { formatDate, shortDuration } from "@/ui/format";
 import { checkLabel } from "./checks/meta";
 import { daysLeft } from "./duration";
 
@@ -65,6 +65,12 @@ export function siteEventText({ type, payload: p }: Pick<Event, "type" | "payloa
     case "monitoring.site_unblocked": return { title: "Site answers our checks again", text: `It blocked us for ${lasted()}.` };
     case "monitoring.check_failing":
     case "monitoring.check_critical": return { title: short(String(p.check)), text: sentence(p.cause) };
+    case "monitoring.expiry_soon":
+    case "monitoring.expiry_urgent": {
+      const days = Number(p.daysLeft);
+      const when = days > 0 ? `was about to expire in ${plural(days)}` : days === 0 ? "expired" : `expired ${plural(-days)} before`;
+      return { title: `${NAMES[String(p.kind)] ?? "Renewal"} ${when}`, text: `${p.name}, ${formatDate(String(p.expiresAt), "UTC", false)}.` };
+    }
     case "monitoring.check_recovered": return { title: `Solved: ${short(String(p.check)).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, text: `It lasted ${lasted()}.` };
     default: return null;
   }

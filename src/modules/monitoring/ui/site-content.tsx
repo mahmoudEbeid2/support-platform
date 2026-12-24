@@ -19,7 +19,7 @@ export function SiteContent({ siteId, data: { sitemap, woo, noindex }, timezone,
   );
   const { seen } = sitemap;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <section id="sitemap" className="scroll-mt-20">
         <Card
           title="Pages"

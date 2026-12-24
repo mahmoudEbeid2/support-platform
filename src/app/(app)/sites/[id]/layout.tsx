@@ -81,10 +81,16 @@ function Strip({ s, woo }: { s: Summary; woo: boolean }) {
     ...(woo ? [{ label: "Products", hint: "In the shop", value: count(s.products) }] : []),
     { label: "Open problems", hint: "Right now", value: count(s.problems.length) },
   ];
+  const cells = items.length + (s.label ? 1 : 0);
   return (
     <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-4 min-[1400px]:flex">
-      {items.map((i) => (
-        <div key={i.label} className="flex flex-col gap-1 bg-surface-1 p-4 last:odd:col-span-2 min-[1400px]:flex-1 min-[1400px]:px-3">
+      {items.map((i, at) => (
+        <div key={i.label} className={cn(
+            "flex flex-col gap-1 bg-surface-1 p-4 min-[1400px]:flex-1 min-[1400px]:px-3",
+            // The name of a problem needs two cells. The last one fills what is left of its row.
+            at === 0 && s.label && "col-span-2",
+            at === items.length - 1 && cn(cells % 2 && "max-sm:col-span-2", cells % 4 === 3 && "sm:col-span-2", cells % 4 === 1 && "sm:col-span-4"),
+          )}>
           <dt className="type-label text-muted">{i.label}</dt>
           <dd className={cn("flex h-8 items-center whitespace-nowrap", !i.badge && "type-number")}><span className={i.badge ? "flex min-w-0" : undefined}>{i.value}</span></dd>
           <dd className="type-hint text-hint"><Numbers>{i.hint}</Numbers></dd>

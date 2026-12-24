@@ -57,6 +57,7 @@ it("tells the history of a site in plain words", () => {
   expect(text("site_up", span)).toEqual({ title: "Site is back online", text: "It was down for 25 min." });
   expect(text("check_recovered", { check: "dns_mx", ...span })).toEqual({ title: "Solved: email records changed", text: "It lasted 25 min." });
   expect(text("check_recovered", { check: "ssl", ...span })!.title).toBe("Solved: SSL certificate is not valid");
+  expect(text("expiry_urgent", { kind: "domain", name: "example.com", daysLeft: 7, expiresAt: "2026-12-31T00:00:00Z" })).toEqual({ title: "Domain was about to expire in 7 days", text: "example.com, 31 Dec 2026." });
   expect(text("hosting_changed", {})).toBeNull();
 });
 

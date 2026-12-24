@@ -1,7 +1,9 @@
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
+import { cookies } from "next/headers";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { UserError } from "./errors";
+import { FLASH } from "./flash";
 
 export type FormState = { error?: string; ok?: string } | null;
 
@@ -28,6 +30,12 @@ export async function mutate(fn: () => Promise<string | void>): Promise<FormStat
   } finally {
     revalidatePath("/", "layout");
   }
+}
+
+/** Goes to another page, which shows the message in a toast. See `FlashToast`. */
+export async function redirectWith(path: string, message: string): Promise<never> {
+  (await cookies()).set(FLASH, message, { maxAge: 20, path: "/", sameSite: "lax" });
+  redirect(path);
 }
 
 /** String fields of a form. Zod drops the keys it doesn't know. */

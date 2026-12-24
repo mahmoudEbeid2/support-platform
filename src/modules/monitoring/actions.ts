@@ -1,10 +1,9 @@
 "use server";
 
-import { formFields, mutate, type FormState } from "@/core/actions";
+import { formFields, mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
 import type { z } from "zod";
-import { redirect } from "next/navigation";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
 import { saveManualProvider } from "./providers/service";
 import { acceptChange, acceptPageSize, saveSiteChecks, type SiteChecksInput } from "./service";
@@ -80,20 +79,20 @@ export async function saveManualProviderAction(siteId: string, kind: Parameters<
 export async function saveRenewalAction(id: string | null, _: FormState, fd: FormData) {
   return mutate(async () => {
     await saveRenewal(await requireUser(), id, formFields(fd) as z.input<typeof renewalInput>);
-    redirect("/renewals");
+    await redirectWith("/renewals", id ? "Renewal saved." : "Renewal added.");
   });
 }
 
 export async function markRenewedAction(id: string, _: FormState, fd: FormData) {
   return mutate(async () => {
     await markRenewed(await requireUser(), id, String(fd.get("date") ?? ""));
-    redirect("/renewals");
+    await redirectWith("/renewals", "Marked as renewed.");
   });
 }
 
 export async function archiveRenewalAction(id: string) {
   return mutate(async () => {
     await archiveRenewal(await requireUser(), id);
-    redirect("/renewals");
+    await redirectWith("/renewals", "Renewal removed.");
   });
 }

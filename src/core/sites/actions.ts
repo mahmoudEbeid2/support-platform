@@ -1,8 +1,7 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
-import { errorMessage, formFields, formJson, mutate, type FormState } from "@/core/actions";
+import { errorMessage, formFields, formJson, mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import type { Discovery } from "./discovery";
 import { importSites, previewImport, type ImportRow } from "./import";
@@ -40,14 +39,14 @@ export async function createSiteAction(_: FormState, fd: FormData) {
   return mutate(async () => {
     const discovery = discoverySchema.parse(formJson(fd, "discovery"));
     const site = await createSite(await requireUser(), readSite(fd), { discovery });
-    redirect(`/sites/${site.id}`);
+    await redirectWith(`/sites/${site.id}`, "Site added. Its first check runs in a few minutes.");
   });
 }
 
 export async function updateSiteAction(siteId: string, _: FormState, fd: FormData) {
   return mutate(async () => {
     await updateSite(await requireUser(), siteId, readSite(fd));
-    redirect(`/sites/${siteId}`);
+    await redirectWith(`/sites/${siteId}`, "Site saved.");
   });
 }
 

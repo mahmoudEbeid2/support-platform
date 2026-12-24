@@ -21,7 +21,7 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
   const max = Math.max(...values.map((v) => v ?? 0));
   const measured = values.filter((v) => v !== null).length;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <Card title="Last 90 days" hint={summary!.online === null ? "One bar per day" : `One bar per day. Online ${summary!.online}% of the last 30 days`}>
         <div className="space-y-3">
           {/* Whole pixels per day, or the bars look uneven. */}
@@ -52,7 +52,7 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
               <tr key={c.key}>
                 <td className="min-w-32"><p className="type-label">{CHECKS[c.key].label}</p><p className="type-hint text-hint max-lg:hidden">{CHECKS[c.key].hint}</p></td>
                 <td><Badge tone={tone} icon={icon}>{label}</Badge></td>
-                <td className="max-w-md break-words text-fg-2">
+                <td className="max-w-md break-words text-fg-2 first-letter:uppercase">
                   {(!off && c.result?.details && <Numbers>{c.result.details}</Numbers>) || "–"}
                   {c.key === "page_size" && c.status === "failing" && !off && may("monitoring.ack") && (
                     <div className="mt-2">

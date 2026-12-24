@@ -50,8 +50,8 @@ export function SiteRenewals({ siteId, data, registrar, timezone, can, providers
   const changed = rows.some(([, a, b]) => a && b && a.join() !== b.join());
   const expires = (d: Date, days: number | null) => <span className="flex flex-wrap items-center gap-2">{date(d)} <DaysLeft days={days} /></span>;
   return (
-    <div className="grid gap-4">
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Card
           title="Domain"
           hint={data.registrable}
@@ -101,7 +101,7 @@ export function SiteRenewals({ siteId, data, registrar, timezone, can, providers
           )}
         >
           {seen ? (
-            <Table head={["Record", "Normal", "Now"]}>
+            <Table head={["Record", { label: "Normal", className: "max-sm:min-w-44" }, { label: "Now", className: "max-sm:min-w-44" }]}>
               {rows.map(([name, a, b]) => (
                 <tr key={name}>
                   <td className="type-label whitespace-nowrap">{name}</td>
@@ -113,7 +113,7 @@ export function SiteRenewals({ siteId, data, registrar, timezone, can, providers
           ) : <p className="text-muted">Not checked yet. It runs once an hour.</p>}
         </Card>
       </section>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         {providers}
         <Card title="Other renewals" hint="Hosting, licenses and email, entered by hand" actions={can.manage && <LinkButton variant="secondary" href={`/renewals/new?site=${siteId}`}><Plus /> Add renewal</LinkButton>}>
           {data.renewals.length ? (

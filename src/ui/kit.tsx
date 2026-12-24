@@ -56,9 +56,9 @@ export const Field = ({ label, hint, children, className }: { label: string; hin
   </div>
 );
 
-/** Puts the numbers of a text in the mono font: "Expired 4 days ago". */
+/** Puts the numbers of a text in the mono font: "Expired 4 days ago". Not the ones inside a word or a domain. */
 export const Numbers = ({ children }: { children: string }) =>
-  children.split(/(\d[\d.,:]*)/).map((part, i) => (i % 2 ? <span key={i} className="num">{part}</span> : part));
+  children.split(/(?<![\w.-])(\d[\d.,:]*)(?![A-Za-z])/).map((part, i) => (i % 2 ? <span key={i} className="num">{part}</span> : part));
 
 /* ---------- Boxes ---------- */
 

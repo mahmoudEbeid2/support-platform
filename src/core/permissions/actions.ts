@@ -1,7 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
-import { mutate, type FormState } from "@/core/actions";
+import { mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { deleteRole, saveRole } from "./service";
 
@@ -12,13 +11,13 @@ export async function saveRoleAction(roleId: string | null, _: FormState, fd: Fo
       siteScope: fd.get("siteScope") === "all" ? "all" : "assigned",
       permissions: fd.getAll("permission").map(String),
     });
-    if (!roleId) redirect(`/admin/roles/${role.id}`);
+    if (!roleId) await redirectWith(`/admin/roles/${role.id}`, "Role added.");
   });
 }
 
 export async function deleteRoleAction(roleId: string) {
   return mutate(async () => {
     await deleteRole(await requireUser(), roleId);
-    redirect("/admin/roles");
+    await redirectWith("/admin/roles", "Role deleted.");
   });
 }

@@ -5,6 +5,7 @@ import { getLiveStatus, getSystemWarnings } from "@/core/jobs/service";
 import { can } from "@/core/permissions/can";
 import { navFor } from "@/core/permissions/nav";
 import { listSites } from "@/core/sites/service";
+import { FlashToast } from "@/ui/flash";
 import { Notice } from "@/ui/kit";
 import { RAIL_COOKIE, railState } from "@/ui/rail";
 import { Shell } from "@/ui/shell";
@@ -31,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="mb-6 space-y-2">{warnings.map((w) => <Notice key={w} tone="error">{w}</Notice>)}</div>
       )}
       {children}
+      <FlashToast />
     </Shell>
   );
 }
