@@ -8,3 +8,5 @@ dist
 next-env.d.ts
 backups
 coverage
+.deploy
+docker-compose.override.yml

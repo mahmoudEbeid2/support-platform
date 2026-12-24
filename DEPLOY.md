@@ -4,7 +4,123 @@ Everything runs with Docker Compose: `db`, `web`, `worker`, `caddy`, `backup`. A
 
 Run every command from the project folder.
 
-## First setup
+There are two ways to run it on a server:
+
+- **With GitHub Actions** (normal): a push to `main` that passes CI is deployed by itself. Do **Server setup** once.
+- **By hand**: build on the server. See **First setup by hand** and **Update by hand**.
+
+## How a deploy works
+
+1. `.github/workflows/ci.yml` runs on every push and pull request: lint, types, tests, build. On pull requests it also builds the Docker image.
+2. When CI passes on `main`, `.github/workflows/deploy.yml` builds the image and pushes it to `ghcr.io/<owner>/<repo>`, tagged with the commit SHA and `latest`.
+3. It copies `docker-compose.yml`, `Caddyfile`, `docker/backup.sh` and `deploy/` to the server, and runs `deploy/deploy.sh` there. That script:
+   1. downloads the new image,
+   2. backs up the database to `backups/deploy-….dump`, and keeps the last 14 of those,
+   3. runs the migrations,
+   4. starts the new version,
+   5. waits up to 2 minutes until the app answers and the worker is alive.
+
+If step 1, 2 or 3 fails, the old version just keeps running. If step 4 or 5 fails, the script goes back to the old version and the workflow fails. It never restores the database: the migrations stay, and the backup is there if you need it. So a migration should still work with the version before it: add columns first, and remove old ones in a later deploy.
+
+On the server, the script writes these. None of them go in git:
+
+| File | What it is |
+| --- | --- |
+| `.deploy/deployed` | One line for each deploy that worked: the time and the image. The last one is running now. |
+| `.deploy/deploy.log` | The output of every deploy. |
+| `.deploy/failed.log` | The app's logs from the last version that failed. |
+| `docker-compose.override.yml` | The image to run. Compose reads it by itself, so commands typed by hand use it too. |
+
+After a change to `Caddyfile`, also run `docker compose restart caddy` on the server.
+
+Every deploy leaves its image on the server. To see how much space they take: `docker system df`.
+
+## GitHub secrets
+
+In the repository: **Settings → Environments → New environment**, named `production`. Add these there, under **Environment secrets**. To approve every deploy yourself, turn on **Required reviewers** in the same place, and under **Deployment branches** allow only `main`.
+
+| Secret | What it is | Where to get it |
+| --- | --- | --- |
+| `DEPLOY_HOST` | The server's IP address or name | Your hosting provider |
+| `DEPLOY_USER` | The user for deploys, e.g. `deploy` | Step 2 of **Server setup** |
+| `DEPLOY_PATH` | The folder on the server, e.g. `/opt/support` | Step 2 of **Server setup** |
+| `DEPLOY_SSH_KEY` | The **private** key, the whole file with its first and last line | Step 3 of **Server setup** |
+| `DEPLOY_HOST_KEY` | The server's own public key, so the workflow only talks to the real server | Step 4 of **Server setup** |
+| `DEPLOY_PORT` | Optional. Only when SSH is not on port 22 | Your SSH settings |
+
+Pushing the image needs no secret: GitHub gives the workflow its own token. The app's `.env` stays **only on the server**, never in GitHub.
+
+## Server setup
+
+Once for each server. It needs an x86-64 (amd64) processor, 2 vCPU and 4 GB RAM. Do steps 1 to 4 as a user with `sudo`.
+
+1. Install Docker Engine with the Compose plugin: <https://docs.docker.com/engine/install/>. Then point the domain's DNS (A/AAAA) to the server and open the ports. Caddy gets the HTTPS certificate by itself. With `ufw`:
+   ```sh
+   sudo ufw allow OpenSSH
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw allow 443/udp
+   sudo ufw enable
+   ```
+   If your provider has its own firewall, open the same ports there.
+2. Create the user and its folder. It has no password and no `sudo`:
+   ```sh
+   sudo adduser --disabled-password --gecos "" deploy
+   sudo usermod -aG docker deploy
+   sudo install -d -o deploy -g deploy -m 750 /opt/support
+   sudo install -d -o deploy -g deploy -m 700 /opt/support/backups
+   ```
+   The `docker` group is needed to start containers, and it is as strong as root on this server. So use this key for nothing else, and keep it only in GitHub.
+3. On **your own computer**, make a key only for this, without a passphrase:
+   ```sh
+   ssh-keygen -t ed25519 -N "" -C "github-deploy" -f support_deploy
+   ```
+   Put `support_deploy` (the private one) in the secret `DEPLOY_SSH_KEY`. Add `support_deploy.pub` on the server, with `restrict` before it, so the key can run commands but not open tunnels:
+   ```sh
+   sudo install -d -o deploy -g deploy -m 700 /home/deploy/.ssh
+   echo 'restrict PASTE_THE_PUBLIC_KEY_LINE_HERE' | sudo tee -a /home/deploy/.ssh/authorized_keys
+   sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys
+   sudo chmod 600 /home/deploy/.ssh/authorized_keys
+   ```
+   Then delete `support_deploy` from your computer, or keep it in a password manager.
+4. Get the server's public key for `DEPLOY_HOST_KEY`. On your own computer, with the same address as in `DEPLOY_HOST` (add `-p` and the port if it isn't 22):
+   ```sh
+   ssh-keyscan -t ed25519 YOUR_SERVER
+   ```
+   Copy the line that doesn't start with `#`. To be sure it is your server, compare the output of `ssh-keyscan -t ed25519 YOUR_SERVER | ssh-keygen -lf -` with this on the server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+5. Let the server download the image. On GitHub: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, with only the scope `read:packages`. Then on the server, as the deploy user (`sudo -iu deploy`):
+   ```sh
+   docker login ghcr.io -u YOUR_GITHUB_NAME
+   ```
+   Paste the token when it asks for a password. Docker keeps it in `/home/deploy/.docker/config.json`. When the token expires, deploys fail at step 1 until you do this again. If the package is public, skip this step.
+6. Still as the deploy user, put the settings in `/opt/support`. Copy `.env.example` from the repository to `/opt/support/.env`, fill it in, and run `chmod 600 /opt/support/.env`. Each variable is explained there. Choose `POSTGRES_PASSWORD` before the first start: the database keeps the first one. The compose files are copied by the first deploy.
+7. On <https://healthchecks.io>, make a check with a period of 1 minute and a grace time of 5 minutes, and put its ping URL in `.env` as `HEALTHCHECK_PING_URL`. It tells you when the whole server is down, which the app itself can't.
+8. Add the GitHub secrets above, then push to `main`, or run **Actions → Deploy → Run workflow**.
+9. After the first deploy, create the first Owner on the server:
+   ```sh
+   cd /opt/support
+   docker compose run --rm web npm run owner:create -- --email you@example.com --name "Your name" --workspace "Company"
+   ```
+   It prints a link to choose your password. It works for 24 hours.
+10. In the app, open **Settings**: check the timezone, add the Telegram chat ID, and press **Send test alert**.
+
+**A server that already runs the app, set up by hand:** use its folder as `DEPLOY_PATH`, and give it to the deploy user with `sudo chown -R deploy:deploy`, but not the files inside `backups` (they belong to root, and that is fine). The database stays, because the Compose project keeps its name. Skip step 9.
+
+## Roll back
+
+From GitHub: **Actions → Deploy → Run workflow**, with the commit SHA in **tag**. Or on the server, as the deploy user:
+
+```sh
+cd /opt/support
+deploy/rollback.sh              # shows the last versions
+deploy/rollback.sh COMMIT_SHA
+```
+
+Both make a backup first, run no migrations, and don't restore the database. To see what would happen without changing anything: `deploy/rollback.sh --dry-run COMMIT_SHA`.
+
+Only if the data itself is broken, see **Restore**, with the `backups/deploy-….dump` from before the bad deploy.
+
+## First setup by hand
 
 1. Install Docker Engine with the Compose plugin.
 2. Point the domain's DNS (A/AAAA) to the server, and open ports 80 and 443. Caddy gets the HTTPS certificate by itself.
@@ -64,7 +180,9 @@ To try everything on your own computer, with ports 80 and 443 free:
 
 `docker compose stop` stops it and keeps the data. Never reuse a local `.env` in production: generate `POSTGRES_PASSWORD`, `AUTH_SECRET` and the admin password again there.
 
-## Update
+## Update by hand
+
+Not on a server that GitHub deploys to: there, `docker-compose.override.yml` chooses the image.
 
 ```sh
 git pull
@@ -96,6 +214,8 @@ A compressed dump is written to `./backups` every day and kept for 14 days. To m
 docker compose exec backup sh /backup.sh once
 ```
 
+Every deploy also makes one, `backups/deploy-….dump`. The last 14 of those stay. Files you give another name are never deleted.
+
 They are on the same disk as the database. Copy the folder to another machine regularly, or a dead disk takes both.
 
 ## Restore
@@ -123,7 +243,7 @@ This replaces the current database with the backup. Anything newer than the back
    docker compose up -d
    ```
 
-On a new server, do steps 1 to 4 of **First setup**, put the dump in `backups`, run `docker compose build` and `docker compose up -d db backup`, then continue from step 3 here.
+On a new server, do steps 1 to 4 of **First setup by hand**, put the dump in `backups`, run `docker compose build` and `docker compose up -d db backup`, then continue from step 3 here.
 
 ## Locked out
 

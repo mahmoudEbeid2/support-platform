@@ -10,3 +10,7 @@ tests
 vitest.config.ts
 *.tsbuildinfo
 *.md
+.deploy
+.github
+deploy
+docker-compose*.yml
