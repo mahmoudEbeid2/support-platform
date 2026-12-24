@@ -38,6 +38,15 @@ export const LinkButton = ({ variant, size, className, ...p }: ComponentProps<ty
 
 export const controlStyle =
   "w-full rounded-control border border-line-strong bg-surface-2 px-3 text-fg placeholder:text-hint disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-bad";
+/** On or off, in a form like a checkbox. */
+export const Switch = ({ className, ...p }: Omit<ComponentProps<"input">, "type" | "role">) => (
+  <input
+    {...p}
+    type="checkbox"
+    role="switch"
+    className={cn("h-5 w-9 shrink-0 appearance-none rounded-full border border-line-strong bg-surface-3 p-0.5 transition-colors before:block before:size-3.5 before:rounded-full before:bg-muted before:transition-[margin] checked:border-brand checked:bg-brand checked:before:ms-4 checked:before:bg-on-brand", className)}
+  />
+);
 export const Input = ({ className, ...p }: ComponentProps<"input">) => (
   <input
     {...p}

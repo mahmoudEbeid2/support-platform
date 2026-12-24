@@ -172,6 +172,15 @@ export async function saveSiteChecks(user: CurrentUser, siteId: string, input: S
   });
 }
 
+/** One check runs like on the other sites again. The rest stays as it is saved. */
+export async function resetSiteCheck(user: CurrentUser, siteId: string, key: SettingKey) {
+  authorize(user, "monitoring.settings", { siteId });
+  await findSite(db, user, siteId);
+  const saved = await db.select().from(siteCheckSettings).where(eq(siteCheckSettings.siteId, siteId));
+  const input = SETTING_KEYS.map((k) => [k, k === key ? { enabled: true } : { enabled: saved.find((s) => s.check === k)?.enabled ?? true, config: siteConfig(saved, k) }]);
+  await saveSiteChecks(user, siteId, Object.fromEntries(input) as SiteChecksInput);
+}
+
 /** After a redesign: the current homepage size becomes the normal one. The next run closes the warning. */
 export async function acceptPageSize(user: CurrentUser, siteId: string) {
   authorize(user, "monitoring.ack", { siteId });

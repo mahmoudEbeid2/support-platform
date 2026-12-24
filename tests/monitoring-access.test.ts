@@ -8,10 +8,11 @@ import { events } from "@/core/events/schema";
 import { emitEvent } from "@/core/events/service";
 import { runJobNow } from "@/core/jobs/service";
 import { getSettings, updateModuleSettings } from "@/core/settings/service";
+import { changedChecks } from "@/modules/monitoring/checks/changed";
 import { fail, pass } from "@/modules/monitoring/checks/types";
 import { monitoringDefaults } from "@/modules/monitoring/config";
 import { siteCheckSettings } from "@/modules/monitoring/schema";
-import { acceptPageSize, getSiteMonitoring, listMonitoring, saveSiteChecks, type SiteChecksInput } from "@/modules/monitoring/service";
+import { acceptPageSize, getSiteMonitoring, listMonitoring, resetSiteCheck, saveSiteChecks, type SiteChecksInput } from "@/modules/monitoring/service";
 import { applyOutcome } from "@/modules/monitoring/state";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
@@ -131,6 +132,32 @@ describe("settings", () => {
     expect(rows).toHaveLength(13);
     expect(rows.every((r) => r.enabled)).toBe(true);
     await expect(saveSiteChecks(ws.owner.ctx, mine.id, input({ http: { enabled: true, config: { timeoutSeconds: "500" } } }))).rejects.toThrow();
+  });
+
+  it("knows which checks are changed, and resets one of them", async () => {
+    const owner = ws.owner.ctx;
+    const changed = async () => {
+      const d = await getSiteMonitoring(owner, mine.id);
+      return changedChecks(d.switches, d.config, d.defaults);
+    };
+    await saveSiteChecks(owner, mine.id, input());
+    expect(await changed()).toEqual([]);
+    await saveSiteChecks(owner, mine.id, input({
+      dns: { enabled: false },
+      // The same as the default: not a change.
+      http: { enabled: true, config: { timeoutSeconds: String(monitoringDefaults.timeoutSeconds) } },
+      redirect: { enabled: true, config: { allowedHosts: ["other.com"] } },
+      must_contain: { enabled: true, config: { text: "Hello" } },
+      slow: { enabled: true, config: { slowSeconds: "9" } },
+    }));
+    expect(await changed()).toEqual(["dns", "redirect", "must_contain", "slow"]);
+    await resetSiteCheck(owner, mine.id, "slow");
+    expect(await changed()).toEqual(["dns", "redirect", "must_contain"]);
+    expect((await getSiteMonitoring(owner, mine.id)).config).toMatchObject({ slow: {}, must_contain: { text: "Hello" } });
+    await resetSiteCheck(owner, mine.id, "dns");
+    expect(await changed()).toEqual(["redirect", "must_contain"]);
+    await expect(resetSiteCheck(clientUser, mine.id, "redirect")).rejects.toThrow("permission");
+    await saveSiteChecks(owner, mine.id, input());
   });
 
   it("saves the workspace defaults and refuses unsafe ones", async () => {

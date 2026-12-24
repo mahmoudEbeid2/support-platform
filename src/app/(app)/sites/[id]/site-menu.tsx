@@ -11,7 +11,7 @@ import { Button } from "@/ui/kit";
 import { DropdownMenu } from "@/ui/menu";
 
 /** What is asked before each of these. */
-const ASK = {
+export const ASK = {
   pause: { title: "Pause this site?", text: "Its checks and new alerts stop until you resume it. The history stays.", confirm: "Pause", variant: "primary" },
   discover: { title: "Re-run discovery?", text: "We open the site again and look for its platform, sitemap, domain and certificate. Nothing is changed: you apply the findings from Edit.", confirm: "Re-run discovery", variant: "primary" },
   archive: { title: "Archive this site?", text: "Its checks stop and it leaves the lists. The history stays, and you can restore it.", confirm: "Archive", variant: "danger" },

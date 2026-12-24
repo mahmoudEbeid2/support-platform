@@ -1,12 +1,14 @@
 "use server";
 
 import { formFields, mutate, redirectWith, type FormState } from "@/core/actions";
+import { UserError } from "@/core/errors";
 import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
 import type { z } from "zod";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
 import { saveManualProvider, saveWhereWePay } from "./providers/service";
-import { acceptChange, acceptPageSize, saveSiteChecks, type SiteChecksInput } from "./service";
+import { SETTING_KEYS } from "./checks/meta";
+import { acceptChange, acceptPageSize, resetSiteCheck, saveSiteChecks, type SiteChecksInput } from "./service";
 
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
 
@@ -51,6 +53,15 @@ export async function saveSiteChecksAction(siteId: string, _: FormState, fd: For
     };
     await saveSiteChecks(await requireUser(), siteId, input);
     return "Saved. The next run uses it.";
+  });
+}
+
+export async function resetSiteCheckAction(siteId: string, key: string) {
+  return mutate(async () => {
+    const known = SETTING_KEYS.find((k) => k === key);
+    if (!known) throw new UserError("This check doesn't exist.");
+    await resetSiteCheck(await requireUser(), siteId, known);
+    return "Back to the default. The next run uses it.";
   });
 }
 

@@ -3,6 +3,7 @@
 import { Archive, Ellipsis, Info, Pause, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog, Dialog, Sheet } from "@/ui/dialog";
+import { FilterChips } from "@/ui/filters";
 import { Button, Field, Input } from "@/ui/kit";
 import { DropdownMenu, SelectMenu } from "@/ui/menu";
 import { TabPanels } from "@/ui/tabs";
@@ -72,3 +73,8 @@ export function SelectDemo() {
 export const TabsDemo = () => (
   <TabPanels label="Example" items={["Overview", "Uptime", "Renewals"].map((t) => ({ key: t, label: t, content: <p className="text-fg-2">{t} content.</p> }))} />
 );
+
+export function ChipsDemo() {
+  const [value, setValue] = useState("all");
+  return <FilterChips label="Example" value={value} onChange={setValue} options={[{ value: "all", label: "All", count: 96 }, { value: "problems", label: "Problems", count: 4 }, { value: "paused", label: "Paused", count: 2 }]} />;
+}

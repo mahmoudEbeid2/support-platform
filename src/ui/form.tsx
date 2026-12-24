@@ -100,17 +100,20 @@ export function useAction() {
 }
 
 /** A single-click action. A dangerous one always asks first. */
-export function ActionButton({ action, children, confirm, variant = "secondary", done }: {
+export function ActionButton({ action, children, confirm, title, variant = "secondary", done, className }: {
   action: () => Promise<FormState>;
   children: ReactNode;
+  /** The question, when the button has more than a word on it. */
+  title?: string;
   /** For the toast. Without it, the answer of the action. */
   done?: string;
+  className?: string;
 } & ({ variant?: Exclude<ButtonVariant, "danger">; confirm?: string } | { variant: "danger"; confirm: string })) {
   const [pending, run] = useAction();
   const start = () => run(action, done);
-  const button = <Button variant={variant} disabled={pending} onClick={confirm ? undefined : start}>{pending ? "Working…" : children}</Button>;
+  const button = <Button variant={variant} className={className} disabled={pending} onClick={confirm ? undefined : start}>{pending ? "Working…" : children}</Button>;
   return confirm ? (
-    <ConfirmDialog trigger={button} title={typeof children === "string" ? children : "Are you sure?"} confirm={children} variant={variant === "danger" ? "danger" : "primary"} onConfirm={start}>
+    <ConfirmDialog trigger={button} title={title ?? (typeof children === "string" ? children : "Are you sure?")} confirm={children} variant={variant === "danger" ? "danger" : "primary"} onConfirm={start}>
       {confirm}
     </ConfirmDialog>
   ) : button;

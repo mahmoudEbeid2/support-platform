@@ -6,11 +6,12 @@ import { requireUser } from "@/core/auth/session";
 import { BarChart, CATEGORIES, categoryColor, Histogram, KpiCard, Ring } from "@/ui/charts";
 import { CountUp, HealthOrb, RelativeTime } from "@/ui/health";
 import { formatDate, formatSeconds } from "@/ui/format";
-import { Badge, Button, Card, Details, Empty, Field, Input, Notice, PageHeader, Select, Skeleton, Table, Textarea, textLink } from "@/ui/kit";
+import { Badge, Button, Card, Details, Empty, Field, Input, Notice, PageHeader, Select, Skeleton, Switch, Table, Textarea, textLink } from "@/ui/kit";
+import { Question, QuestionCard } from "@/ui/question";
 import { UptimeBar, UptimeLegend, type DayStatus } from "@/ui/uptime";
 import { Sparkline } from "@/ui/sparkline";
 import { DaysLeft, ProblemCard, StatusBadge, STATUSES, type Status } from "@/ui/status";
-import { DialogDemo, MenuDemo, SelectDemo, TabsDemo, ToastDemo, TooltipDemo } from "./demos";
+import { ChipsDemo, DialogDemo, MenuDemo, SelectDemo, TabsDemo, ToastDemo, TooltipDemo } from "./demos";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -109,6 +110,8 @@ export default async function DesignPage() {
             <Field label="Platform"><Select defaultValue="WordPress"><option>WordPress</option><option>Shopify</option></Select></Field>
             <Field label="Disabled"><Input disabled value="Can't be changed" /></Field>
             <Field label="Notes" className="sm:col-span-2"><Textarea rows={3} /></Field>
+            <label className="flex items-center gap-3"><Switch defaultChecked /> On</label>
+            <label className="flex items-center gap-3"><Switch /> Off</label>
           </div>
         </Card>
       </Group>
@@ -193,10 +196,19 @@ export default async function DesignPage() {
         <Empty action={<Button variant="secondary"><Plus /> Add site</Button>}>There are no sites yet.</Empty>
       </Group>
 
+      <Group title="Questions">
+        <Question question="Is it online?" answer="Down for 25 min · 99.71% online in the last 30 days" tone="bad" hint="Every tab of a site starts with one." />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <QuestionCard question="What expires next?" answer="Domain in 24 days" tone="warn" hint="SSL in 60 days" href="#colors" more="Renewals" />
+          <QuestionCard question="Anything missing?" answer="Nothing missing" tone="ok" hint="442 pages" href="#colors" more="Content" />
+        </div>
+      </Group>
+
       <Group title="Interactive">
         <Card title="Overlays"><Row><DialogDemo kind="form" /><DialogDemo kind="sheet" /><MenuDemo /><TooltipDemo /></Row></Card>
         <Card title="Toasts"><ToastDemo /></Card>
         <Card title="Select" hint="The search (Ctrl+K or ⌘K) is in the top bar of every page."><SelectDemo /></Card>
+        <Card title="Filter chips"><ChipsDemo /></Card>
         <Card title="Tabs"><TabsDemo /></Card>
       </Group>
     </div>

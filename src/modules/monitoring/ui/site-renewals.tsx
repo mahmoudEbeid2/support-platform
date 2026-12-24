@@ -23,7 +23,7 @@ const Cell = ({ list, marked, note }: { list: string[] | null; marked?: (v: stri
     <ul className="space-y-1">
       {list.map((v) => (
         <li key={v} className="num break-all">
-          {marked?.(v) ? <mark className="relative rounded-control border border-warn-border bg-warn-bg px-1.5 py-0.5 text-warn-text">{v}<span className="sr-only"> ({note})</span></mark> : v}
+          {marked?.(v) ? <mark className="relative inline-block rounded-control border border-warn-border bg-warn-bg px-1.5 py-0.5 text-warn-text">{v}<span className="sr-only"> ({note})</span></mark> : v}
         </li>
       ))}
     </ul>

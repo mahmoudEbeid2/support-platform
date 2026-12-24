@@ -2,14 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { cn } from "./cn";
 import { tabList, tabStyle } from "./tabs";
 
 /** Tabs with their own address. */
 export function Tabs({ items }: { items: { label: string; href: string }[] }) {
   const path = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the open tab can be outside of the row. Only the row moves, not the page.
+  useEffect(() => {
+    const row = nav.current;
+    const open = row?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (!row || !open) return;
+    const { left, right } = row.getBoundingClientRect();
+    if (open.right > right) row.scrollBy({ left: open.right - right });
+    else if (open.left < left) row.scrollBy({ left: open.left - left });
+  }, [path]);
   return (
-    <nav className={cn(tabList, "mb-6")}>
+    <nav ref={nav} className={cn(tabList, "mb-6")}>
       {items.map((t) => (
         <Link
           key={t.href}

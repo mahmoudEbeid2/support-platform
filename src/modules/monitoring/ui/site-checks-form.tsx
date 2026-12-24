@@ -1,13 +1,14 @@
+import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
-import { saveSiteChecksAction } from "@/modules/monitoring/actions";
+import { resetSiteCheckAction, saveSiteChecksAction } from "@/modules/monitoring/actions";
 import { CHECK_KEYS, HOURLY_KEYS, SETTINGS_META, type SettingKey } from "@/modules/monitoring/checks/meta";
 import type { getSiteMonitoring } from "@/modules/monitoring/service";
-import { SettingsForm } from "@/ui/form";
-import { Card, Field, Input, Textarea } from "@/ui/kit";
+import { ActionButton, SettingsForm } from "@/ui/form";
+import { Badge, Card, Field, Input, Switch, Textarea } from "@/ui/kit";
 
 type Data = Pick<Awaited<ReturnType<typeof getSiteMonitoring>>, "switches" | "config" | "defaults">;
 
-export function SiteChecksForm({ siteId, data: { switches, config, defaults } }: { siteId: string; data: Data }) {
+export function SiteChecksForm({ siteId, data: { switches, config, defaults }, changed }: { siteId: string; data: Data; /** Those that are not like the defaults. */ changed: SettingKey[] }) {
   const overrides: Partial<Record<SettingKey, ReactNode>> = {
     http: (
       <Field label="Timeout (seconds)">
@@ -59,14 +60,19 @@ export function SiteChecksForm({ siteId, data: { switches, config, defaults } }:
     <Card title={title} hint={hint}>
       <ul className="divide-y divide-line">
         {switches.filter((s) => keys.includes(s.key)).map(({ key, enabled }) => (
-          <li key={key} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-2">
-            <label className="flex items-start gap-3">
-              <input type="checkbox" name={`enabled.${key}`} defaultChecked={enabled} className="mt-1" />
-              <span>
-                <span className="type-label block">{SETTINGS_META[key].label}</span>
-                <span className="type-hint block text-hint">{SETTINGS_META[key].hint}</span>
-              </span>
-            </label>
+          // The key: after a save or a reset the row starts again from what is saved.
+          <li key={`${key} ${enabled} ${JSON.stringify(config[key])}`} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-2">
+            <div className="flex items-start gap-3">
+              <Switch id={`check-${key}`} name={`enabled.${key}`} defaultChecked={enabled} aria-describedby={`hint-${key}`} />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={`check-${key}`} className="type-label cursor-pointer">{SETTINGS_META[key].label}</label>
+                  {changed.includes(key) && <Badge tone="neutral">changed</Badge>}
+                </div>
+                <p id={`hint-${key}`} className="type-hint text-hint">{SETTINGS_META[key].hint}</p>
+                {changed.includes(key) && <ActionButton variant="ghost" className="-ms-3" action={resetSiteCheckAction.bind(null, siteId, key)}><RotateCcw /> Reset to default</ActionButton>}
+              </div>
+            </div>
             {overrides[key]}
           </li>
         ))}
@@ -76,7 +82,7 @@ export function SiteChecksForm({ siteId, data: { switches, config, defaults } }:
   return (
     <SettingsForm action={saveSiteChecksAction.bind(null, siteId)} submit="Save check settings">
       {group("Every 5 minutes", "Is the site up, fast and as usual?", CHECK_KEYS)}
-      {group("Every hour", "Domain, certificate, pages and products. Leave a number empty to use the one from the settings.", HOURLY_KEYS)}
+      {group("Every hour", "Domain, certificate, pages and products.", HOURLY_KEYS)}
     </SettingsForm>
   );
 }
