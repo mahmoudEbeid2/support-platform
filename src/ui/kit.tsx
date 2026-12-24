@@ -125,12 +125,16 @@ export const Empty = ({ icon: Icon = Inbox, action, children }: { icon?: LucideI
 );
 
 const noticeIcons = { ok: CircleCheck, warn: TriangleAlert, error: CircleAlert };
-export const Notice = ({ tone, children }: { tone: "ok" | "error" | "warn"; children: ReactNode }) => {
+/** Only the icon and the title have the status color, so long text stays easy to read. */
+export const Notice = ({ tone, title, children }: { tone: "ok" | "error" | "warn"; title?: string; children: ReactNode }) => {
   const Icon = noticeIcons[tone];
   return (
     <div role={tone === "error" ? "alert" : "status"} className={cn("flex items-start gap-2 rounded-control border px-3 py-2", tones[tone === "error" ? "bad" : tone])}>
       <Icon size={16} aria-hidden className="mt-0.5 shrink-0" />
-      <p className="min-w-0 break-words">{children}</p>
+      <div className="min-w-0 break-words">
+        {title && <p className="font-medium">{title}</p>}
+        <p className="text-fg-2">{children}</p>
+      </div>
     </div>
   );
 };

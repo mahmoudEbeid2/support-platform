@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { cn } from "./cn";
 import { relativeTime } from "./format";
 import { Numbers } from "./kit";
 import { Tooltip } from "./tooltip";
@@ -35,34 +34,35 @@ export function CountUp({ value, decimals = 0 }: { value: number; decimals?: num
 
 const orbTone = (score: number) => (score >= 90 ? "ok" : score >= 70 ? "warn" : "bad");
 
-/** The score out of 100. Hover or focus shows what it lost and why. */
+/** The score out of 100, in the color of its level. Hover, focus or tap shows what lowered it. */
 export function HealthOrb({ score, breakdown }: { score: number; breakdown: { points: number; reason: string }[] }) {
   const tone = orbTone(score);
   return (
-    <div className="relative mx-auto flex size-44 items-center justify-center">
-      <div
-        aria-hidden
-        className="heartbeat absolute inset-3 rounded-full"
-        style={{
-          background: `radial-gradient(circle, color-mix(in srgb, var(--${tone}) 26%, var(--surface-1)), var(--${tone}-bg) 70%)`,
-          boxShadow: `0 0 32px color-mix(in srgb, var(--${tone}) 28%, transparent), inset 0 0 0 1px var(--${tone}-border)`,
-        }}
-      />
-      <Tooltip
-        side="bottom"
-        content={
-          breakdown.length
-            ? <ul className="space-y-1">{breakdown.map((b) => <li key={b.reason}><span className="num text-fg">−{b.points}</span> {b.reason}</li>)}</ul>
-            : "Nothing is wrong now."
-        }
-      >
-        <button type="button" className={cn("relative rounded-control p-2")}>
-          <span className="type-display"><CountUp value={score} /></span>
-          <span className="num text-muted">/100</span>
-          <span className="sr-only"> overall health. Show what it lost.</span>
-        </button>
-      </Tooltip>
-    </div>
+    <Tooltip
+      tap
+      side="bottom"
+      content={
+        breakdown.length ? (
+          <>
+            <p className="mb-1 font-medium text-fg">What lowered it</p>
+            <ul className="space-y-1">{breakdown.map((b) => <li key={b.reason}><span className="num text-fg">−{b.points}</span> <Numbers>{b.reason}</Numbers></li>)}</ul>
+          </>
+        ) : "Nothing lowers it now."
+      }
+    >
+      <button type="button" className="relative mx-auto my-2 flex size-38 items-center justify-center rounded-full">
+        <span
+          aria-hidden
+          className="heartbeat absolute inset-0 rounded-full"
+          style={{
+            background: `radial-gradient(circle, color-mix(in srgb, var(--${tone}) 26%, var(--surface-1)), var(--${tone}-bg) 70%)`,
+            boxShadow: `0 0 32px color-mix(in srgb, var(--${tone}) 28%, transparent), inset 0 0 0 1px var(--${tone}-border)`,
+          }}
+        />
+        <span className="relative" style={{ color: `var(--${tone}-text)` }}><span className="type-display"><CountUp value={score} /></span><span className="num">/100</span></span>
+        <span className="sr-only"> overall health. Show what lowered it.</span>
+      </button>
+    </Tooltip>
   );
 }
 

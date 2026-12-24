@@ -39,8 +39,13 @@ describe("colors", () => {
 
 it("layout uses start and end, so Arabic can come later", () => {
   const physical = /(?<=[\s"'`:])-?(?:(?:ml|mr|pl|pr|left|right|scroll-ml|scroll-mr)-[\w[(./-]+|text-(?:left|right)|border-[lr](?:-[\w-]+)?|rounded-(?:[lr]|tl|tr|bl|br)(?:-[\w-]+)?)(?=[\s"'`])/g;
-  const found = files.filter((f) => f.endsWith(".tsx")).flatMap((f) => (read(f).match(physical) ?? []).filter((c) => c !== "right-top").map((c) => `src/${f}: ${c}`));
+  const found = files.filter((f) => f.endsWith(".tsx")).flatMap((f) => (read(f).match(physical) ?? []).map((c) => `src/${f}: ${c}`));
   expect(found).toEqual([]);
+});
+
+it("every number style uses the mono font, the health score too", () => {
+  const css = read(TOKENS);
+  for (const style of ["type-display", "type-number", "num"]) expect(css.match(new RegExp(`@utility ${style} \\{[^}]*`))![0]).toContain("var(--font-jetbrains)");
 });
 
 describe("contrast", () => {
@@ -72,6 +77,7 @@ describe("contrast", () => {
     ["on-brand", "brand"],
     ...TINTS.map((t) => [`${t}-text`, `${t}-bg`]),
   ])("%s on %s is readable (4.5:1)", (text, surface) => expect(ratio(text!, surface!)).toBeGreaterThanOrEqual(4.5));
+  it("the SSL ring looks different from the Domain ring", () => expect(ratio("cat-renewals-light", "cat-renewals")).toBeGreaterThanOrEqual(1.8));
   // Icons and chart bars.
   it.each(TINTS.filter((t) => t !== "off").map((t) => [t]))("%s is visible on a card (3:1)", (t) => expect(ratio(t, "surface-1")).toBeGreaterThanOrEqual(3));
 });

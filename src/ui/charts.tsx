@@ -6,7 +6,7 @@ import { Card } from "./kit";
 /** Which part of the system. Only for charts and KPI icons, never for status or buttons. */
 export const CATEGORIES = ["uptime", "speed", "renewals", "content"] as const;
 export type Category = (typeof CATEGORIES)[number];
-export const categoryColor = (c: Category) => ({ color: `var(--cat-${c})` });
+export const categoryColor = (c: Category | "renewals-light") => ({ color: `var(--cat-${c})` });
 
 const share = (v: number, max: number) => (max > 0 ? Math.max(0, v) / max : 0);
 
@@ -107,8 +107,15 @@ export function BarChart({ title, hint, alt, bars, category, format, highlight =
   );
 }
 
-/** "97 of 100" as a ring, with the number in the middle. */
-export function Ring({ value, total, label, hint, category }: { value: number; total: number; label: string; hint: string; category: Category }) {
+/** "97 of 100" as a ring, with the number in the middle. The dot by the label has the ring's color. */
+export function Ring({ value, total, label, hint, category }: {
+  value: number;
+  total: number;
+  label: string;
+  hint: string;
+  /** The light shade is for the second of two renewals rings side by side. */
+  category: Category | "renewals-light";
+}) {
   const r = 42;
   const around = 2 * Math.PI * r;
   return (
@@ -121,29 +128,9 @@ export function Ring({ value, total, label, hint, category }: { value: number; t
         <span aria-hidden className="type-number absolute inset-0 flex items-center justify-center">{value}</span>
       </div>
       <figcaption>
-        <p className="type-label">{label}</p>
+        <p className="type-label flex items-center justify-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-current" style={categoryColor(category)} /> {label}</p>
         <p className="type-hint text-hint">{hint}</p>
       </figcaption>
     </figure>
-  );
-}
-
-export type DayStatus = "ok" | "warn" | "bad" | "off";
-const DAY_WORDS: Record<DayStatus, string> = { ok: "online all day", warn: "had problems", bad: "was down", off: "not checked" };
-/** Trouble also changes the height, so it shows without the color. */
-const DAY_LOOK: Record<DayStatus, string> = { ok: "h-full bg-ok", warn: "h-3/4 bg-warn", bad: "h-1/2 bg-bad", off: "h-1/4 bg-off" };
-
-/** One bar a day, the newest at the end. */
-export function UptimeBar({ days, className }: { days: { label: string; status: DayStatus }[]; className?: string }) {
-  const count = (s: DayStatus) => days.filter((d) => d.status === s).length;
-  const alt = `Last ${days.length} days: ${(Object.keys(DAY_WORDS) as DayStatus[]).filter(count).map((s) => `${count(s)} ${DAY_WORDS[s]}`).join(", ")}`;
-  return (
-    <div role="img" aria-label={alt} className={cn("flex h-6 min-w-40 items-end gap-px", className)}>
-      {days.map((d, i) => (
-        <div key={i} title={`${d.label}: ${DAY_WORDS[d.status]}`} className="flex h-full flex-1 items-end">
-          <div className={cn("w-full rounded-[1px]", DAY_LOOK[d.status])} />
-        </div>
-      ))}
-    </div>
   );
 }

@@ -19,7 +19,7 @@ export const Toaster = () => (
         toast: "type-body flex w-full items-start gap-2 rounded-control border px-3 py-2",
         icon: "mt-0.5 shrink-0",
         title: "font-medium",
-        description: "opacity-90",
+        description: "text-fg-2",
         default: tones.neutral, success: tones.ok, error: tones.bad, warning: tones.warn, info: tones.neutral,
       },
     }}

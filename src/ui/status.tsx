@@ -52,8 +52,8 @@ export const ProblemCard = ({ tone, title, site, action, children }: { tone: "ba
       <Icon size={16} aria-hidden className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1 space-y-1">
         <h3 className="type-label"><Numbers>{title}</Numbers></h3>
-        {site && <p className="type-label break-words opacity-90">{site}</p>}
-        <p className="break-words">{children}</p>
+        {site && <p className="type-label break-words text-fg">{site}</p>}
+        <p className="break-words text-fg-2">{children}</p>
       </div>
       {action}
     </article>

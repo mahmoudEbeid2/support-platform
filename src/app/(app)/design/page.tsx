@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { requireUser } from "@/core/auth/session";
-import { BarChart, CATEGORIES, categoryColor, Histogram, KpiCard, Ring, UptimeBar, WaveLine, type DayStatus } from "@/ui/charts";
+import { BarChart, CATEGORIES, categoryColor, Histogram, KpiCard, Ring } from "@/ui/charts";
 import { CountUp, HealthOrb, RelativeTime } from "@/ui/health";
 import { formatDate, formatSeconds } from "@/ui/format";
 import { Badge, Button, Card, Details, Empty, Field, Input, Notice, PageHeader, Select, Skeleton, Table, Textarea, textLink } from "@/ui/kit";
+import { UptimeBar, UptimeLegend, type DayStatus } from "@/ui/uptime";
 import { DaysLeft, ProblemCard, StatusBadge, STATUSES, type Status } from "@/ui/status";
 import { DialogDemo, MenuDemo, PaletteDemo, SelectDemo, TabsDemo, ToastDemo, TooltipDemo } from "./demos";
 
@@ -34,10 +35,7 @@ const wave = (n: number, seed: number) => Array.from({ length: n }, (_, i) => 50
 const load = wave(48, 5).map((v, i) => Math.round(v * 6 + (i >= 28 && i <= 31 ? 900 - (i - 29) ** 2 * 60 : 0)));
 const slowest = [28, 29, 30, 31];
 const clock = (i: number) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
-const days = Array.from({ length: 90 }, (_, i) => ({
-  label: `${90 - i} days ago`,
-  status: (i < 6 ? "off" : i === 40 ? "bad" : i === 41 || i === 73 ? "warn" : "ok") as DayStatus,
-}));
+const dayStatus = (i: number): DayStatus => (i < 6 ? "off" : i === 40 ? "bad" : i === 41 || i === 73 ? "warn" : "ok");
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="space-y-4">
@@ -74,7 +72,7 @@ export default async function DesignPage() {
         <Card title="Neutrals"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{NEUTRALS.map(([t, u]) => <Swatch key={t} token={t} use={u} />)}</div></Card>
         <Card title="Text"><div className="space-y-2">{TEXTS.map(([t, u]) => <p key={t} style={{ color: `var(${t})` }}><span className="num">{t}</span> · {u}</p>)}</div></Card>
         <Card title="Status" hint="Is it working? Never for decoration."><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{STATUS.map(([t, u]) => <Tint key={t} name={t} use={u} />)}</div></Card>
-        <Card title="Category" hint="Which part of the system? Only for charts and KPI icons."><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{CATEGORIES.map((c) => <Tint key={c} name={`cat-${c}`} use={CATS[c]} />)}</div></Card>
+        <Card title="Category" hint="Which part of the system? Only for charts and KPI icons."><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{CATEGORIES.map((c) => <Tint key={c} name={`cat-${c}`} use={CATS[c]} />)}<Swatch token="--cat-renewals-light" use="SSL, next to a Domain ring" /></div></Card>
       </Group>
 
       <Group title="Type">
@@ -126,7 +124,7 @@ export default async function DesignPage() {
           <ProblemCard tone="bad" title="Site is down · 12 min" site="shop.example.com" action={<Button variant="secondary">Open</Button>}>The homepage answers with error 500. We checked it 3 times and told the team.</ProblemCard>
           <ProblemCard tone="warn" title="Domain expires in 5 days" site="example.com">Renew it at the registrar before 29 Dec, or the site and its email stop.</ProblemCard>
         </div>
-        <div className="space-y-2"><Notice tone="ok">Your changes were saved.</Notice><Notice tone="warn">The last lookup failed. The data below is from yesterday.</Notice><Notice tone="error">We couldn&apos;t save this. Try again.</Notice></div>
+        <div className="space-y-2"><Notice tone="ok">Your changes were saved.</Notice><Notice tone="warn">The last lookup failed. The data below is from yesterday.</Notice><Notice tone="error" title="We couldn&apos;t save this">The site didn&apos;t answer within 10 seconds. Check the address and try again.</Notice></div>
       </Group>
 
       <Group title="Numbers and charts">
@@ -146,18 +144,26 @@ export default async function DesignPage() {
             bars={load.map((value, i) => ({ label: clock(i), value: i > 44 ? null : value }))}
           />
         </div>
+        <Card title="Health score colors" hint="90 or more is green, 70 to 89 is yellow, less is red. Hover, focus or tap a score to see what lowered it.">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <HealthOrb score={100} breakdown={[]} />
+            <HealthOrb score={82} breakdown={[{ points: 12, reason: "3 sites down" }, { points: 6, reason: "domain expired 2 days ago" }]} />
+            <HealthOrb score={58} breakdown={[{ points: 32, reason: "8 sites down" }, { points: 10, reason: "10 warnings" }]} />
+          </div>
+        </Card>
         <Card title="Sites at a glance" hint="Out of 100 sites">
           <div className="grid gap-6 sm:grid-cols-3">
             <Ring value={97} total={100} label="Working now" hint="Answered the last check" category="uptime" />
-            <Ring value={99} total={100} label="SSL certificate OK" hint="Valid, and not expiring soon" category="renewals" />
+            <Ring value={99} total={100} label="SSL certificate OK" hint="Valid, and not expiring soon" category="renewals-light" />
             <Ring value={88} total={100} label="Domain not expiring soon" hint="More than 30 days left" category="renewals" />
           </div>
         </Card>
         <Card title="Small charts">
           <div className="space-y-4">
-            <UptimeBar days={days} />
+            <UptimeBar days={Array.from({ length: 90 }, (_, i) => ({ date: formatDate(ago((89 - i) * 1440), tz, false), status: dayStatus(i) }))} />
+            <UptimeLegend />
             <div className="flex flex-wrap gap-6">
-              {CATEGORIES.map((c) => <div key={c} className="w-32 space-y-2"><p className="type-hint" style={categoryColor(c)}>{c}</p><Histogram values={wave(24, c.length)} category={c} alt={`Example histogram in the ${c} color`} /><WaveLine values={wave(16, c.length)} category={c} alt={`Example line in the ${c} color`} /></div>)}
+              {CATEGORIES.map((c) => <div key={c} className="w-32 space-y-2"><p className="type-hint" style={categoryColor(c)}>{c}</p><Histogram values={wave(24, c.length)} category={c} alt={`Example histogram in the ${c} color`} /></div>)}
             </div>
           </div>
         </Card>
