@@ -10,7 +10,7 @@ import { Badge, Card, Details, Field, Input, LinkButton, Notice, Table, textLink
 import { DaysLeft } from "./days-left";
 import { RENEWAL_LABELS, SOURCE_LABELS } from "./labels";
 
-const list = (v?: string[]) => (v ? v.join(", ") || "none" : null);
+const list = (v?: string[]) => (v ? [...new Set(v)].join(", ") || "none" : null);
 
 export function SiteRenewals({ siteId, data, timezone, can }: {
   siteId: string;

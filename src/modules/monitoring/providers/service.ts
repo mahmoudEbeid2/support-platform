@@ -84,8 +84,8 @@ export async function getSiteProviders(user: CurrentUser, siteId: string) {
     items: [
       item("registrar", [domain?.registrarRaw, domain?.registrarIanaId && `IANA ID ${domain.registrarIanaId}`].filter(Boolean).join(", ")),
       item("hosting", [host?.hostingRaw, host?.hostingAsn && `AS${host.hostingAsn}`, host?.hostingCountry, host?.hostingIp].filter(Boolean).join(", ")),
-      item("dns", domain?.dnsRaw?.join(", ")),
-      item("email", domain?.emailRaw?.join(", ")),
+      item("dns", domain?.dnsRaw && [...new Set(domain.dnsRaw)].join(", ")),
+      item("email", domain?.emailRaw && [...new Set(domain.emailRaw)].join(", ")),
     ],
     proxy: p.proxy,
     error: host?.error ?? null,

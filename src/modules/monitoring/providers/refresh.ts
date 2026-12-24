@@ -8,7 +8,7 @@ import { describeError, isPublicIp } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
 import { sites } from "@/core/sites/schema";
 import type { DomainData } from "../domain/parse";
-import { liveRecords, type DnsRecords } from "../hourly/dns-records";
+import { distinct, liveRecords, type DnsRecords } from "../hourly/dns-records";
 import { siteProviders } from "../schema";
 import { askIp, cachedIp, ipServer, liveAsn, type IpDeps } from "./ip";
 import { dnsName, emailName, hostOf, registrarName, sameName, type IpOwner } from "./providers";
@@ -21,8 +21,8 @@ export interface ProviderRecords extends DnsRecords {
 const resolver = () => new Resolver({ timeout: 3000, tries: 2 });
 export const liveProviderRecords: ProviderRecords = {
   ...liveRecords,
-  aaaa: async (host) => (await resolver().resolve6(host)).sort(),
-  ns: async (domain) => (await resolver().resolveNs(domain)).map((h) => h.toLowerCase().replace(/\.$/, "")).sort(),
+  aaaa: async (host) => distinct(await resolver().resolve6(host)).sort(),
+  ns: async (domain) => distinct((await resolver().resolveNs(domain)).map((h) => h.toLowerCase().replace(/\.$/, ""))).sort(),
 };
 
 export interface ProviderDeps extends IpDeps {

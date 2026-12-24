@@ -20,12 +20,12 @@ const orNone = (err: NodeJS.ErrnoException) => {
   if (err.code === "ENODATA") return [];
   throw err;
 };
+/** Some resolvers repeat a record. */
+export const distinct = (list: string[]) => [...new Set(list)];
 export const liveRecords: DnsRecords = {
-  a: async (host) => (await resolver().resolve4(host).catch(orNone)).sort(),
+  a: async (host) => distinct(await resolver().resolve4(host).catch(orNone)).sort(),
   mx: async (domain) =>
-    (await resolver().resolveMx(domain).catch(orNone))
-      .map((r) => `${r.priority} ${r.exchange.toLowerCase().replace(/\.$/, "")}`)
-      .sort(),
+    distinct((await resolver().resolveMx(domain).catch(orNone)).map((r) => `${r.priority} ${r.exchange.toLowerCase().replace(/\.$/, "")}`)).sort(),
 };
 
 /** Baseline and snapshot of kind `dns`. A missing field was never seen. */
@@ -42,7 +42,8 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, 
 const show = (list: string[]) => list.join(", ") || "none";
 
 /** Compares what was seen with the baseline. The first value becomes the baseline. */
-async function compare(tx: Tx, site: HourlySite, seen: DnsData, now: Date) {
+async function compare(tx: Tx, site: HourlySite, found: DnsData, now: Date) {
+  const seen: DnsData = { ...found, ...(found.a && { a: distinct(found.a) }), ...(found.mx && { mx: distinct(found.mx) }) };
   const base = (await readBaseline<DnsData>(tx, site.id, "dns"))?.data ?? {};
   const next: DnsData = { ...base };
   // The site was edited: its old records mean nothing.
@@ -53,7 +54,8 @@ async function compare(tx: Tx, site: HourlySite, seen: DnsData, now: Date) {
   const list = async (field: "a" | "mx" | "ns", kind: string, hint: string) => {
     const current = seen[field];
     if (!current) return;
-    const normal = (next[field] ??= current);
+    // Older baselines can hold repeated records. That isn't a change.
+    const normal = (next[field] = distinct(next[field] ?? current));
     const problem: Problem | null = same(normal, current)
       ? null
       : { severity: "warning", cause: `changed: ${show(normal)} → ${show(current)}`, lines: [hint], accept: "dns" };

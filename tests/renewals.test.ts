@@ -187,6 +187,18 @@ describe("DNS records", () => {
     expect(log.map((l) => l.action)).toContain("monitoring.accept_change");
   });
 
+  it("doesn't take a repeated record for a change, also in an old baseline", async () => {
+    const site = await newSite();
+    w.a = ["1.1.1.1"];
+    await w.run();
+    await db.update(baselines).set({ data: { host: site.domain, a: ["1.1.1.1", "1.1.1.1"] } }).where(eq(baselines.siteId, site.id));
+    await w.run();
+    w.a = ["1.1.1.1", "1.1.1.1"];
+    await w.run();
+    expect(await open(site.id)).toEqual([]);
+    const { dns } = await getSiteRenewals(w.owner, site.id);
+    expect([dns.normal?.a, dns.seen?.a]).toEqual([["1.1.1.1"], ["1.1.1.1"]]);
+  });
   it("ignores failed lookups and rotating addresses", async () => {
     await newSite();
     await w.run();
