@@ -23,7 +23,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
   return (
     <>
       <PageHeader
-        title={<>{site.name} <Badge tone={site.archivedAt ? "neutral" : site.status === "active" ? "good" : "warn"}>{site.archivedAt ? "archived" : site.status}</Badge></>}
+        title={<>{site.name} <Badge tone={site.archivedAt ? "neutral" : site.status === "active" ? "ok" : "warn"}>{site.archivedAt ? "archived" : site.status}</Badge></>}
         sub={<a href={site.url} target="_blank" rel="noreferrer" className={textLink}>{site.domain}</a>}
       >
         {write && !site.archivedAt && (

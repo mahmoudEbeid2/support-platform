@@ -1,55 +1,75 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { CircleAlert, CircleCheck, Inbox, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
+/* ---------- Buttons ---------- */
+
 export const buttonStyle = cva(
-  "inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 text-sm font-medium disabled:opacity-50",
+  "type-label inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-control border border-transparent px-3 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "bg-accent text-accent-ink hover:opacity-90",
-        outline: "border border-line bg-panel hover:bg-bg",
-        danger: "border border-line bg-panel text-danger hover:bg-bg",
-        ghost: "px-2 text-muted hover:text-ink",
+        /** The one thing to do here. At most one per view. */
+        primary: "bg-brand text-on-brand hover:not-disabled:opacity-90",
+        secondary: "border-line-strong bg-surface-2 text-fg hover:not-disabled:bg-surface-3",
+        ghost: "text-muted hover:not-disabled:bg-surface-3 hover:not-disabled:text-fg",
+        /** Always behind a confirmation: use `ActionButton` with `confirm`, or `ConfirmDialog`. */
+        danger: "border-bad-border bg-bad-bg text-bad-text hover:not-disabled:border-bad",
       },
+      size: { md: "", icon: "w-9 px-0" },
     },
-    defaultVariants: { variant: "primary" },
+    defaultVariants: { variant: "primary", size: "md" },
   },
 );
-export type ButtonVariant = VariantProps<typeof buttonStyle>["variant"];
+type ButtonLook = VariantProps<typeof buttonStyle>;
+export type ButtonVariant = NonNullable<ButtonLook["variant"]>;
 
-export const Button = ({ variant, className, ...p }: ComponentProps<"button"> & { variant?: ButtonVariant }) => (
-  <button type="button" {...p} className={cn(buttonStyle({ variant }), className)} />
+export const Button = ({ variant, size, className, ...p }: ComponentProps<"button"> & ButtonLook) => (
+  <button type="button" {...p} className={cn(buttonStyle({ variant, size }), className)} />
 );
 
-export const LinkButton = ({ variant, className, ...p }: ComponentProps<typeof Link> & { variant?: ButtonVariant }) => (
-  <Link {...p} className={cn(buttonStyle({ variant }), className)} />
+export const LinkButton = ({ variant, size, className, ...p }: ComponentProps<typeof Link> & ButtonLook) => (
+  <Link {...p} className={cn(buttonStyle({ variant, size }), className)} />
 );
 
-const control = "w-full rounded-md border border-line bg-panel px-3 text-sm placeholder:text-muted disabled:opacity-60";
-export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cn(control, "h-9", className)} />;
-export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cn(control, "h-9", className)} />;
+/* ---------- Form controls ---------- */
+
+export const controlStyle =
+  "w-full rounded-control border border-line-strong bg-surface-2 px-3 text-fg placeholder:text-hint disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-bad";
+export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cn(controlStyle, "h-9", className)} />;
+/** The browser's own list, for forms. `SelectMenu` is the styled one, for filters. */
+export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cn(controlStyle, "h-9", className)} />;
 export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => (
-  <textarea rows={4} {...p} className={cn(control, "py-2", className)} />
+  <textarea rows={4} {...p} className={cn(controlStyle, "py-2", className)} />
 );
 
 /** The label wraps the control, so they are always connected. The hint stays out of the field's name. */
 export const Field = ({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) => (
-  <div className={cn("space-y-1.5", className)}>
-    <label className="block space-y-1.5">
-      <span className="block font-medium">{label}</span>
+  <div className={cn("space-y-1", className)}>
+    <label className="block space-y-1">
+      <span className="type-label block text-fg-2">{label}</span>
       {children}
     </label>
-    {hint && <p className="text-xs text-muted">{hint}</p>}
+    {hint && <p className="type-hint text-hint">{hint}</p>}
   </div>
 );
 
-export const Card = ({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={cn("rounded-lg border border-line bg-panel p-5", className)}>
+/** Puts the numbers of a text in the mono font: "Expired 4 days ago". */
+export const Numbers = ({ children }: { children: string }) =>
+  children.split(/(\d[\d.,:]*)/).map((part, i) => (i % 2 ? <span key={i} className="num">{part}</span> : part));
+
+/* ---------- Boxes ---------- */
+
+export const Card = ({ title, hint, actions, children, className }: { title?: ReactNode; hint?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) => (
+  <section className={cn("rounded-card border border-line bg-surface-1 p-4", className)}>
     {(title || actions) && (
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <div>
+          <h2 className="type-heading">{title}</h2>
+          {hint && <p className="type-hint text-hint">{hint}</p>}
+        </div>
         {actions}
       </div>
     )}
@@ -60,56 +80,72 @@ export const Card = ({ title, actions, children, className }: { title?: ReactNod
 export const PageHeader = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => (
   <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="text-xl font-semibold break-words">{title}</h1>
+      <h1 className="type-title break-words">{title}</h1>
       {sub && <p className="mt-1 text-muted">{sub}</p>}
     </div>
     <div className="flex flex-wrap items-start gap-2">{children}</div>
   </header>
 );
 
-const tones = { neutral: "text-muted", good: "text-accent", warn: "text-warn", bad: "text-danger" };
+/** Status tints. `neutral` says nothing about status: roles, tags, sources. */
+export const tones = {
+  neutral: "border-line-strong bg-surface-2 text-fg-2",
+  ok: "border-ok-border bg-ok-bg text-ok-text",
+  warn: "border-warn-border bg-warn-bg text-warn-text",
+  bad: "border-bad-border bg-bad-bg text-bad-text",
+  off: "border-off-border bg-off-bg text-off-text",
+};
 export type Tone = keyof typeof tones;
-export const Badge = ({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) => (
-  <span className={cn("inline-flex items-center rounded-full border border-current/30 px-2 py-0.5 text-xs font-medium whitespace-nowrap", tones[tone])}>
+
+export const Badge = ({ tone = "neutral", icon: Icon, className, children }: { tone?: Tone; icon?: LucideIcon; className?: string; children: ReactNode }) => (
+  <span className={cn("type-hint inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium whitespace-nowrap", tones[tone], className)}>
+    {Icon && <Icon size={12} aria-hidden className="shrink-0" />}
     {children}
   </span>
 );
 
-export const Table = ({ head, children }: { head: string[]; children: ReactNode }) => (
-  <div className="overflow-x-auto rounded-lg border border-line bg-panel">
-    <table className="w-full text-left [&_td]:border-t [&_td]:border-line [&_td]:px-4 [&_td]:py-2.5 [&_td]:align-top">
+export const Table = ({ head, children }: { head: ReactNode[]; children: ReactNode }) => (
+  <div className="overflow-x-auto rounded-card border border-line bg-surface-1">
+    <table className="w-full text-start [&_td]:border-t [&_td]:border-line [&_td]:px-4 [&_td]:py-3 [&_td]:align-top [&_tbody_tr:hover]:bg-surface-3">
       <thead>
-        <tr>{head.map((h, i) => <th key={i} className="px-4 py-2.5 text-xs font-medium whitespace-nowrap text-muted">{h}</th>)}</tr>
+        <tr>{head.map((h, i) => <th key={i} scope="col" className="type-label px-4 py-3 text-start whitespace-nowrap text-muted">{h}</th>)}</tr>
       </thead>
       <tbody>{children}</tbody>
     </table>
   </div>
 );
 
-export const Empty = ({ children }: { children: ReactNode }) => (
-  <div className="rounded-lg border border-dashed border-line px-6 py-12 text-center text-muted">{children}</div>
+/** One sentence, and what to do about it. */
+export const Empty = ({ icon: Icon = Inbox, action, children }: { icon?: LucideIcon; action?: ReactNode; children: ReactNode }) => (
+  <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-line-strong px-6 py-12 text-center text-muted">
+    <Icon size={24} aria-hidden className="text-hint" />
+    <p>{children}</p>
+    {action}
+  </div>
 );
 
-export const Notice = ({ tone, children }: { tone: "ok" | "error" | "warn"; children: ReactNode }) => (
-  <p
-    role={tone === "error" ? "alert" : "status"}
-    className={cn(
-      "rounded-md border border-current/30 px-3 py-2 text-sm break-words",
-      tone === "ok" ? "text-accent" : tone === "error" ? "text-danger" : "text-warn",
-    )}
-  >
-    {children}
-  </p>
-);
+const noticeIcons = { ok: CircleCheck, warn: TriangleAlert, error: CircleAlert };
+export const Notice = ({ tone, children }: { tone: "ok" | "error" | "warn"; children: ReactNode }) => {
+  const Icon = noticeIcons[tone];
+  return (
+    <div role={tone === "error" ? "alert" : "status"} className={cn("flex items-start gap-2 rounded-control border px-3 py-2", tones[tone === "error" ? "bad" : tone])}>
+      <Icon size={16} aria-hidden className="mt-0.5 shrink-0" />
+      <p className="min-w-0 break-words">{children}</p>
+    </div>
+  );
+};
 
-export const textLink = "font-medium text-accent underline-offset-4 hover:underline";
+/** Holds the place while something loads. It doesn't move. */
+export const Skeleton = ({ className }: { className?: string }) => <div aria-hidden className={cn("rounded-control bg-surface-3", className)} />;
+
+export const textLink = "font-medium text-brand underline-offset-4 hover:underline";
 
 export const Details = ({ items }: { items: [string, ReactNode][] }) => (
-  <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-6 gap-y-2.5">
+  <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-6 gap-y-2">
     {items.map(([k, v]) => (
       <div key={k} className="contents">
         <dt className="text-muted">{k}</dt>
-        <dd className="min-w-0 break-words">{v || "–"}</dd>
+        <dd className="min-w-0 break-words">{v || <span className="text-hint">–</span>}</dd>
       </div>
     ))}
   </dl>

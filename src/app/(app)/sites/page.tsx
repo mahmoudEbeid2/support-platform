@@ -32,7 +32,7 @@ export default async function SitesPage({ searchParams }: PageProps<"/sites">) {
   return (
     <>
       <PageHeader title="Sites" sub={`${sites.length} ${filtered ? "matching" : "in total"}`}>
-        {canAdd && <LinkButton href="/sites/import" variant="outline">Import</LinkButton>}
+        {canAdd && <LinkButton href="/sites/import" variant="secondary">Import</LinkButton>}
         {canAdd && <LinkButton href="/sites/new">Add site</LinkButton>}
       </PageHeader>
       <form className="mb-4 flex flex-wrap gap-2">
@@ -55,7 +55,7 @@ export default async function SitesPage({ searchParams }: PageProps<"/sites">) {
           <option value="paused">Paused</option>
           <option value="archived">Archived</option>
         </Select>
-        <Button type="submit" variant="outline">Filter</Button>
+        <Button type="submit" variant="secondary">Filter</Button>
         {filtered && <LinkButton href="/sites" variant="ghost">Clear</LinkButton>}
       </form>
       {sites.length ? (
@@ -68,7 +68,7 @@ export default async function SitesPage({ searchParams }: PageProps<"/sites">) {
               </td>
               <td>{s.client ?? "–"}</td>
               <td>{s.platform === "wordpress" ? (s.hasWoocommerce ? "WordPress + WooCommerce" : "WordPress") : s.platform === "other" ? "Other" : "Unknown"}</td>
-              <td><Badge tone={s.archivedAt ? "neutral" : s.status === "active" ? "good" : "warn"}>{s.archivedAt ? "archived" : s.status}</Badge></td>
+              <td><Badge tone={s.archivedAt ? "neutral" : s.status === "active" ? "ok" : "warn"}>{s.archivedAt ? "archived" : s.status}</Badge></td>
             </tr>
           ))}
         </Table>

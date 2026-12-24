@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useRef, useState, useTransition, type ReactNode } from "react";
 import type { FormState } from "@/core/actions";
+import { ConfirmDialog } from "./dialog";
 import { Button, Notice, type ButtonVariant } from "./kit";
 
 /** A form on a server action. Keeps what was typed when the action returns an error. */
@@ -44,40 +45,29 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
   );
 }
 
-/** A single-click action, with an optional confirmation. */
-export function ActionButton({ action, children, confirm, variant = "outline", showOk }: {
+/** A single-click action. A dangerous one always asks first. */
+export function ActionButton({ action, children, confirm, variant = "secondary", showOk }: {
   action: () => Promise<FormState>;
   children: ReactNode;
-  confirm?: string;
-  variant?: ButtonVariant;
   showOk?: boolean;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
+} & ({ variant?: Exclude<ButtonVariant, "danger">; confirm?: string } | { variant: "danger"; confirm: string })) {
   const [pending, start] = useTransition();
   const [state, setState] = useState<FormState>(null);
-  const run = () => {
-    dialog.current?.close();
+  const run = () =>
     start(async () => {
       const result = await action();
       startTransition(() => setState(result));
     });
-  };
+  const button = <Button variant={variant} disabled={pending} onClick={confirm ? undefined : run}>{pending ? "Working…" : children}</Button>;
   return (
     <div className="inline-flex flex-col items-start gap-1">
-      <Button variant={variant} disabled={pending} onClick={() => (confirm ? dialog.current?.showModal() : run())}>
-        {pending ? "Working…" : children}
-      </Button>
-      {state?.error && <span role="alert" className="max-w-64 text-xs whitespace-normal text-danger">{state.error}</span>}
-      {showOk && state?.ok && !pending && <span role="status" className="text-xs text-accent">{state.ok}</span>}
-      {confirm && (
-        <dialog ref={dialog} className="m-auto w-full max-w-sm rounded-lg border border-line bg-panel p-5 text-ink">
-          <p className="whitespace-normal">{confirm}</p>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => dialog.current?.close()}>Cancel</Button>
-            <Button onClick={run}>{children}</Button>
-          </div>
-        </dialog>
-      )}
+      {confirm ? (
+        <ConfirmDialog trigger={button} title={typeof children === "string" ? children : "Are you sure?"} confirm={children} variant={variant === "danger" ? "danger" : "primary"} onConfirm={run}>
+          {confirm}
+        </ConfirmDialog>
+      ) : button}
+      {state?.error && <span role="alert" className="type-hint max-w-64 whitespace-normal text-bad-text">{state.error}</span>}
+      {showOk && state?.ok && !pending && <span role="status" className="type-hint text-ok-text">{state.ok}</span>}
     </div>
   );
 }

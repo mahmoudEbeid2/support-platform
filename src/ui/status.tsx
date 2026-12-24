@@ -1,0 +1,61 @@
+import { CalendarClock, CalendarX, CircleCheck, CircleDashed, CirclePause, CircleX, Gauge, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "./cn";
+import { Badge, Numbers, tones, type Tone } from "./kit";
+
+/** Always an icon, a word and a color: never the color alone. */
+export const STATUSES = {
+  working: { label: "Working", icon: CircleCheck, tone: "ok" },
+  slow: { label: "Slow", icon: Gauge, tone: "warn" },
+  warning: { label: "Warning", icon: TriangleAlert, tone: "warn" },
+  blocked: { label: "Blocked", icon: ShieldAlert, tone: "warn" },
+  down: { label: "Down", icon: CircleX, tone: "bad" },
+  expired: { label: "Expired", icon: CalendarX, tone: "bad" },
+  paused: { label: "Paused", icon: CirclePause, tone: "off" },
+  unknown: { label: "Not checked yet", icon: CircleDashed, tone: "off" },
+} as const satisfies Record<string, { label: string; icon: LucideIcon; tone: Tone }>;
+export type Status = keyof typeof STATUSES;
+
+/** `detail` follows the word: "Down 12 min". */
+export function StatusBadge({ status, detail }: { status: Status; detail?: string }) {
+  const { label, icon: Icon, tone } = STATUSES[status];
+  return (
+    <Badge tone={tone}>
+      <span className="relative flex size-3 shrink-0 items-center justify-center">
+        {status === "down" && <span aria-hidden className="pulse-dot absolute size-2 rounded-full bg-bad" />}
+        <Icon size={12} aria-hidden className="relative" />
+      </span>
+      {label}
+      {detail && <Numbers>{detail}</Numbers>}
+    </Badge>
+  );
+}
+
+const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+
+/** Expired or at most 7 days: bad. At most 30: warn. */
+export function DaysLeft({ days }: { days: number | null }) {
+  if (days === null) return <span className="text-muted">–</span>;
+  const [tone, icon]: [Tone, LucideIcon] = days <= 0 ? ["bad", CalendarX] : days <= 7 ? ["bad", CalendarClock] : days <= 30 ? ["warn", CalendarClock] : ["ok", CircleCheck];
+  return (
+    <Badge tone={tone} icon={icon}>
+      <span><Numbers>{days > 0 ? plural(days) : days === 0 ? "Expired today" : `Expired ${plural(-days)} ago`}</Numbers></span>
+    </Badge>
+  );
+}
+
+/** Something that needs a person. Say what happened and what was done, in one plain sentence. */
+export const ProblemCard = ({ tone, title, site, action, children }: { tone: "bad" | "warn"; title: string; site?: ReactNode; action?: ReactNode; children: ReactNode }) => {
+  const Icon = tone === "bad" ? CircleX : TriangleAlert;
+  return (
+    <article className={cn("flex items-start gap-3 rounded-card border p-4", tones[tone])}>
+      <Icon size={16} aria-hidden className="mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <h3 className="type-label"><Numbers>{title}</Numbers></h3>
+        {site && <p className="type-label break-words opacity-90">{site}</p>}
+        <p className="break-words">{children}</p>
+      </div>
+      {action}
+    </article>
+  );
+};

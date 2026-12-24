@@ -23,14 +23,14 @@ export function SiteProviders({ siteId, data, timezone, canManage }: {
                 <span className="w-24 text-muted">{LABELS[p.kind]}</span>
                 {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={textLink}>{p.name}</a> : <span className="font-medium">{p.name ?? "Unknown"}</span>}
                 {p.kind === "hosting" && data.proxy && p.source === "auto" && <span className="text-muted">(real host hidden)</span>}
-                {p.source && <Badge tone={p.source === "manual" ? "warn" : "neutral"}>{p.source}</Badge>}
+                {p.source && <Badge>{p.source}</Badge>}
               </div>
               {p.source === "manual" && p.detected && p.detected !== p.name && <p className="mt-1 text-xs text-muted">Detected: {p.detected}</p>}
               {p.raw && <p className="mt-1 text-xs break-words text-muted">{p.raw}</p>}
               {p.notes && <p className="mt-1 break-words">Account: {p.notes}</p>}
               {canManage && (
                 <details className="mt-2">
-                  <summary className={`${buttonStyle({ variant: "outline" })} cursor-pointer list-none`} aria-label={`Edit ${LABELS[p.kind]}`}>Edit</summary>
+                  <summary className={`${buttonStyle({ variant: "secondary" })} cursor-pointer list-none`} aria-label={`Edit ${LABELS[p.kind]}`}>Edit</summary>
                   <ActionForm action={saveManualProviderAction.bind(null, siteId, p.kind)} submit="Save" className="mt-3 max-w-md space-y-4">
                     <Field label={`${LABELS[p.kind]} by hand`} hint="Wins over the detected one. Empty it to go back.">
                       <Input name="name" defaultValue={p.manual ?? ""} maxLength={120} list={`known-${p.kind}`} autoComplete="off" />

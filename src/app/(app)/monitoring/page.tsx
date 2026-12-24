@@ -82,7 +82,7 @@ export default async function MonitoringPage({ searchParams }: PageProps<"/monit
           <input type="checkbox" name="columns" value="registrar" defaultChecked={showRegistrar} />
           Registrar column
         </label>
-        <Button type="submit" variant="outline">Filter</Button>
+        <Button type="submit" variant="secondary">Filter</Button>
         {filtered && <LinkButton href={showRegistrar ? "/monitoring?columns=registrar" : "/monitoring"} variant="ghost">Clear</LinkButton>}
       </form>
       {sites.length ? (

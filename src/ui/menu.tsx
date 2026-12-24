@@ -1,0 +1,76 @@
+"use client";
+
+import { Check, ChevronDown, type LucideIcon } from "lucide-react";
+import { DropdownMenu as M, Select as S } from "radix-ui";
+import type { ReactNode } from "react";
+import { cn } from "./cn";
+import { controlStyle } from "./kit";
+
+const panel = "z-50 min-w-44 rounded-control border border-line-strong bg-surface-2 p-1";
+const option = "flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-surface-3";
+
+export interface MenuItem {
+  label: string;
+  icon?: LucideIcon;
+  onSelect: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+/** Groups are separated by a line. For something dangerous, open a `ConfirmDialog` from `onSelect`. */
+export const DropdownMenu = ({ trigger, groups, align = "end" }: { trigger: ReactNode; groups: MenuItem[][]; align?: "start" | "end" }) => (
+  <M.Root>
+    <M.Trigger asChild>{trigger}</M.Trigger>
+    <M.Portal>
+      <M.Content align={align} sideOffset={6} collisionPadding={8} className={panel}>
+        {groups.filter((g) => g.length).map((g, i) => (
+          <M.Group key={i} className={cn(i > 0 && "mt-1 border-t border-line-strong pt-1")}>
+            {g.map(({ label, icon: Icon, onSelect, danger, disabled }) => (
+              <M.Item key={label} disabled={disabled} onSelect={onSelect} className={cn(option, danger ? "text-bad-text" : "text-fg-2 data-highlighted:text-fg")}>
+                {Icon && <Icon size={16} aria-hidden />} {label}
+              </M.Item>
+            ))}
+          </M.Group>
+        ))}
+      </M.Content>
+    </M.Portal>
+  </M.Root>
+);
+
+/** Radix keeps "" for "nothing chosen", and our filters use it for "all". */
+const ALL = "__all";
+
+export const SelectMenu = ({ label, options, value, defaultValue, onValueChange, name, className }: {
+  /** For screen readers. */
+  label: string;
+  options: { value: string; label: string }[];
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  name?: string;
+  className?: string;
+}) => (
+  <S.Root
+    name={name}
+    value={value === "" ? ALL : value}
+    defaultValue={defaultValue === "" ? ALL : defaultValue}
+    onValueChange={(v) => onValueChange?.(v === ALL ? "" : v)}
+  >
+    <S.Trigger aria-label={label} className={cn(controlStyle, "flex h-9 w-auto items-center justify-between gap-2", className)}>
+      <S.Value />
+      <S.Icon><ChevronDown size={16} aria-hidden className="text-muted" /></S.Icon>
+    </S.Trigger>
+    <S.Portal>
+      <S.Content position="popper" sideOffset={6} collisionPadding={8} className={cn(panel, "max-h-80")}>
+        <S.Viewport>
+          {options.map((o) => (
+            <S.Item key={o.value} value={o.value || ALL} className={cn(option, "justify-between text-fg-2 data-highlighted:text-fg data-[state=checked]:text-fg")}>
+              <S.ItemText>{o.label}</S.ItemText>
+              <S.ItemIndicator><Check size={14} aria-hidden className="text-brand" /></S.ItemIndicator>
+            </S.Item>
+          ))}
+        </S.Viewport>
+      </S.Content>
+    </S.Portal>
+  </S.Root>
+);

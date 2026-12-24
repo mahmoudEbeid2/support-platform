@@ -33,7 +33,7 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
   return (
     <>
       <PageHeader
-        title={<>{member.name || member.email} <Badge tone={member.status === "active" ? "good" : "neutral"}>{member.status}</Badge></>}
+        title={<>{member.name || member.email} <Badge tone={member.status === "active" ? "ok" : "neutral"}>{member.status}</Badge></>}
         sub={member.name ? member.email : undefined}
       >
         {member.status === "active" && <ActionButton action={sendResetAction.bind(null, id)} showOk>Send password reset</ActionButton>}

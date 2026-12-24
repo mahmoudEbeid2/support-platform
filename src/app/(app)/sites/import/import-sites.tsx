@@ -5,7 +5,7 @@ import type { FormState } from "@/core/actions";
 import { importAction, previewImportAction, type PreviewRow } from "@/core/sites/actions";
 import { Badge, Button, Card, Field, Input, Notice, Table } from "@/ui/kit";
 
-const tone = { new: "good", duplicate: "neutral", invalid: "bad" } as const;
+const tone = { new: "ok", duplicate: "neutral", invalid: "bad" } as const;
 
 export function ImportSites() {
   const [file, setFile] = useState("");

@@ -64,7 +64,7 @@ export function SiteRenewals({ siteId, data, timezone, can }: {
             <div className="space-y-4">
               <Details
                 items={[
-                  ["Valid", ssl.isValid === null ? null : <Badge key="v" tone={ssl.isValid ? "good" : "bad"}>{ssl.isValid ? "yes" : "no"}</Badge>],
+                  ["Valid", ssl.isValid === null ? null : <Badge key="v" tone={ssl.isValid ? "ok" : "bad"}>{ssl.isValid ? "yes" : "no"}</Badge>],
                   ["Expires", ssl.validTo && <span className="flex flex-wrap items-center gap-2">{date(ssl.validTo)} <DaysLeft days={ssl.daysLeft} /></span>],
                   ["Issuer", ssl.issuer],
                   ["Last check", date(ssl.checkedAt, true)],
@@ -98,7 +98,7 @@ export function SiteRenewals({ siteId, data, timezone, can }: {
           ) : <p className="text-muted">Not checked yet. It runs once an hour.</p>}
         </Card>
       </section>
-      <Card title="Other renewals" actions={can.manage && <LinkButton variant="outline" href={`/renewals/new?site=${siteId}`}>Add renewal</LinkButton>}>
+      <Card title="Other renewals" actions={can.manage && <LinkButton variant="secondary" href={`/renewals/new?site=${siteId}`}>Add renewal</LinkButton>}>
         {data.renewals.length ? (
           <ul className="space-y-2">
             {data.renewals.map((r) => (

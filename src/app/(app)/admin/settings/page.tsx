@@ -44,7 +44,7 @@ export default async function SettingsPage() {
           <ul className="space-y-3">
             {modules.map((m) => (
               <li key={m.key} className="flex items-center justify-between gap-3">
-                <span>{m.name} <Badge tone={m.enabled ? "good" : "neutral"}>{m.enabled ? "on" : "off"}</Badge></span>
+                <span>{m.name} <Badge tone={m.enabled ? "ok" : "neutral"}>{m.enabled ? "on" : "off"}</Badge></span>
                 <ActionButton action={setModuleAction.bind(null, m.key, !m.enabled)} confirm={m.enabled ? `Turn off ${m.name}? Its pages and jobs stop for everyone. Its data stays.` : undefined}>
                   {m.enabled ? "Turn off" : "Turn on"}
                 </ActionButton>
@@ -63,8 +63,8 @@ export default async function SettingsPage() {
                   <td>{n.channel}</td>
                   <td>{n.recipient}</td>
                   <td>
-                    <Badge tone={n.status === "sent" ? "good" : n.status === "failed" ? "bad" : "neutral"}>{n.status}</Badge>
-                    {n.error && <div className="mt-1 text-xs text-danger">{n.error}</div>}
+                    <Badge tone={n.status === "sent" ? "ok" : n.status === "failed" ? "bad" : "neutral"}>{n.status}</Badge>
+                    {n.error && <div className="mt-1 text-xs text-bad">{n.error}</div>}
                   </td>
                 </tr>
               ))}

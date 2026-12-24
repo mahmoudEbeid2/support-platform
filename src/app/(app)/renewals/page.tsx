@@ -56,7 +56,7 @@ export default async function RenewalsPage({ searchParams }: PageProps<"/renewal
             {registrars.map((n) => <option key={n} value={n}>{n}</option>)}
           </Select>
         )}
-        <Button type="submit" variant="outline">Filter</Button>
+        <Button type="submit" variant="secondary">Filter</Button>
         {filtered && <LinkButton href="/renewals" variant="ghost">Clear</LinkButton>}
       </form>
       {rows.length ? (

@@ -72,7 +72,7 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
               ? ["off", "neutral"]
               : c.status === "failing" ? ["failing", CHECKS[c.key].down ? "bad" : "warn"]
               : blocked ? ["blocked", "warn"]
-              : c.status === "ok" ? ["ok", "good"] : ["not run yet", "neutral"];
+              : c.status === "ok" ? ["ok", "ok"] : ["not run yet", "neutral"];
             return (
               <tr key={c.key}>
                 <td className="whitespace-nowrap">{CHECKS[c.key].label}</td>
@@ -103,10 +103,10 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
         />
         <Card title="Incidents">
           {incidents.length ? (
-            <ol className="ml-1.5 border-l border-line">
+            <ol className="ms-1.5 border-s border-line">
               {incidents.map((i) => (
-                <li key={i.id} className="relative pb-5 pl-5 last:pb-0">
-                  <span aria-hidden className={`absolute top-1.5 -left-[5px] size-2.5 rounded-full ${i.resolvedAt ? "bg-muted" : "bg-danger"}`} />
+                <li key={i.id} className="relative pb-5 ps-5 last:pb-0">
+                  <span aria-hidden className={`absolute top-1.5 -start-[5px] size-2.5 rounded-full ${i.resolvedAt ? "bg-muted" : "bg-bad"}`} />
                   <p className="font-medium break-words">{i.check}: {i.cause}</p>
                   <p className="text-xs text-muted">
                     {formatDate(i.startedAt, tz)}

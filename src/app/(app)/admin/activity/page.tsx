@@ -31,7 +31,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
         </Select>
         <Input name="action" defaultValue={f.action} placeholder="Action, e.g. site.update" aria-label="Action" className="max-w-52" />
         <Input name="target" defaultValue={f.target} placeholder="Target, e.g. example.com" aria-label="Target" className="max-w-52" />
-        <Button type="submit" variant="outline">Filter</Button>
+        <Button type="submit" variant="secondary">Filter</Button>
         {filtered && <LinkButton href="/admin/activity" variant="ghost">Clear</LinkButton>}
       </form>
       {rows.length ? (
@@ -56,8 +56,8 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
         </Table>
       ) : <Empty>{filtered ? "Nothing matches these filters." : "Nothing has been logged yet."}</Empty>}
       <div className="mt-4 flex gap-2">
-        {page > 1 && <LinkButton variant="outline" href={link(page - 1)}>Newer</LinkButton>}
-        {hasMore && <LinkButton variant="outline" href={link(page + 1)}>Older</LinkButton>}
+        {page > 1 && <LinkButton variant="secondary" href={link(page - 1)}>Newer</LinkButton>}
+        {hasMore && <LinkButton variant="secondary" href={link(page + 1)}>Older</LinkButton>}
       </div>
     </>
   );

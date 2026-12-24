@@ -88,7 +88,7 @@ export function SiteContent({ siteId, data: { sitemap, woo, noindex }, timezone,
       <Card title="Visible to Google">
         {noindex ? (
           <div className="space-y-2">
-            <Badge tone={noindex.hidden.length ? "bad" : "good"}>{noindex.hidden.length ? "hidden" : "yes"}</Badge>
+            <Badge tone={noindex.hidden.length ? "bad" : "ok"}>{noindex.hidden.length ? "hidden" : "yes"}</Badge>
             {noindex.hidden.map((h) => <p key={h}>Found {h}.</p>)}
             <p className="text-xs text-muted">Last check {date(noindex.takenAt)}</p>
           </div>

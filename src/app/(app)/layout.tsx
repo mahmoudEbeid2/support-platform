@@ -19,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mt-6 border-t border-line px-2 pt-4">
             <p className="truncate font-medium">{user.name || user.email}</p>
             <p className="truncate text-xs text-muted">{user.role.name}</p>
-            <form action={logoutAction}><Button type="submit" variant="ghost" className="-ml-2">Sign out</Button></form>
+            <form action={logoutAction}><Button type="submit" variant="ghost" className="-ms-2">Sign out</Button></form>
           </div>
         }
       />

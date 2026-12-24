@@ -33,7 +33,7 @@ const pretty = (s: string) => s.replace("_", " ").replace(/^./, (c) => c.toUpper
 function Findings({ d, timezone, onApply }: { d: Discovery; timezone: string; onApply?: () => void }) {
   const date = (v: string | null) => (v ? formatDate(v, timezone, false) : "not found");
   return (
-    <Card title="What we found" actions={onApply && <Button variant="outline" onClick={onApply}>Use these values</Button>}>
+    <Card title="What we found" actions={onApply && <Button variant="secondary" onClick={onApply}>Use these values</Button>}>
       <ul className="space-y-1 break-words">
         <li>Homepage: {d.reachable ? `HTTP ${d.httpStatus} at ${d.url}` : "not reachable"}</li>
         <li>Platform: {d.platform ?? "unknown"}{d.hasWoocommerce && " + WooCommerce"}</li>
@@ -103,7 +103,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
         </Card>
 
         {internal && (
-          <Card title="Notes and links" actions={<Button variant="outline" onClick={addLink}>Add link</Button>}>
+          <Card title="Notes and links" actions={<Button variant="secondary" onClick={addLink}>Add link</Button>}>
             <div className="space-y-3">
               <Field label="Internal notes"><Textarea name="notes" defaultValue={values.notes} /></Field>
               {links.map((l) => (

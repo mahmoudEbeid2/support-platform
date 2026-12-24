@@ -1,33 +1,145 @@
 @import "tailwindcss";
 
+/* The only place with raw colors. Everything else uses these names. See them all on /design. */
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#f6f7f5, #131513);
-  --panel: light-dark(#ffffff, #1b1e1b);
-  --line: light-dark(#dfe3dc, #30352f);
-  --ink: light-dark(#1b211b, #e8ebe6);
-  --muted: light-dark(#5d675d, #9ba59a);
-  --accent: light-dark(#1f6b45, #6cc596);
-  --accent-ink: light-dark(#ffffff, #0d1f15);
-  --danger: light-dark(#b3261e, #f2938c);
-  --warn: light-dark(#8a5a00, #e5b455);
+  color-scheme: dark;
+
+  --bg: #050506;
+  --surface-1: #0d0e11;
+  --surface-2: #141519;
+  --surface-3: #1b1c21;
+  --border: #1b1c21;
+  --border-strong: #2a2c33;
+  --text: #f1f1f3;
+  --text-2: #b4b7bf;
+  --text-muted: #9a9ea7;
+  --text-hint: #7d818a;
+
+  /* Status: is it working? */
+  --ok: #3dd68c;
+  --warn: #f5b544;
+  --bad: #ff5f57;
+  --off: #5e616b;
+
+  /* Category: which part of the system? */
+  --cat-uptime: #4fd1e8;
+  --cat-speed: #f0508c;
+  --cat-renewals: #9b7bff;
+  --cat-content: #ff8a3d;
+
+  --brand: var(--cat-renewals);
+  --on-brand: var(--bg);
+
+  /* Tints: -bg and -border for boxes, -text for the words on them. */
+  --ok-bg: color-mix(in srgb, var(--ok) 8%, var(--bg));
+  --ok-border: color-mix(in srgb, var(--ok) 22%, var(--bg));
+  --ok-text: color-mix(in srgb, var(--ok) 65%, white);
+  --warn-bg: color-mix(in srgb, var(--warn) 8%, var(--bg));
+  --warn-border: color-mix(in srgb, var(--warn) 22%, var(--bg));
+  --warn-text: color-mix(in srgb, var(--warn) 65%, white);
+  --bad-bg: color-mix(in srgb, var(--bad) 8%, var(--bg));
+  --bad-border: color-mix(in srgb, var(--bad) 22%, var(--bg));
+  --bad-text: color-mix(in srgb, var(--bad) 65%, white);
+  --off-bg: color-mix(in srgb, var(--off) 8%, var(--bg));
+  --off-border: color-mix(in srgb, var(--off) 22%, var(--bg));
+  --off-text: color-mix(in srgb, var(--off) 65%, white);
+  --cat-uptime-bg: color-mix(in srgb, var(--cat-uptime) 8%, var(--bg));
+  --cat-uptime-border: color-mix(in srgb, var(--cat-uptime) 22%, var(--bg));
+  --cat-uptime-text: color-mix(in srgb, var(--cat-uptime) 65%, white);
+  --cat-speed-bg: color-mix(in srgb, var(--cat-speed) 8%, var(--bg));
+  --cat-speed-border: color-mix(in srgb, var(--cat-speed) 22%, var(--bg));
+  --cat-speed-text: color-mix(in srgb, var(--cat-speed) 65%, white);
+  --cat-renewals-bg: color-mix(in srgb, var(--cat-renewals) 8%, var(--bg));
+  --cat-renewals-border: color-mix(in srgb, var(--cat-renewals) 22%, var(--bg));
+  --cat-renewals-text: color-mix(in srgb, var(--cat-renewals) 65%, white);
+  --cat-content-bg: color-mix(in srgb, var(--cat-content) 8%, var(--bg));
+  --cat-content-border: color-mix(in srgb, var(--cat-content) 22%, var(--bg));
+  --cat-content-text: color-mix(in srgb, var(--cat-content) 65%, white);
+}
+
+/* Tailwind's own palette, radii and shadows are off, so nobody uses them by accident. */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --radius-control: 8px;
+  --radius-card: 14px;
 }
 
 @theme inline {
   --color-bg: var(--bg);
-  --color-panel: var(--panel);
-  --color-line: var(--line);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
-  --color-danger: var(--danger);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-muted: var(--text-muted);
+  --color-hint: var(--text-hint);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-border: var(--ok-border);
+  --color-ok-text: var(--ok-text);
   --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-border: var(--warn-border);
+  --color-warn-text: var(--warn-text);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-border: var(--bad-border);
+  --color-bad-text: var(--bad-text);
+  --color-off: var(--off);
+  --color-off-bg: var(--off-bg);
+  --color-off-border: var(--off-border);
+  --color-off-text: var(--off-text);
+  /* Arabic later: add `var(--font-arabic)` (IBM Plex Sans Arabic) after Inter. */
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+/* Type styles. The size, line and weight always go together. */
+@utility type-display {
+  font: 500 2rem/2.25rem var(--font-jetbrains), monospace;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-title { font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; }
+@utility type-heading { font-size: 1rem; line-height: 1.375rem; font-weight: 600; }
+@utility type-label { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; }
+@utility type-body { font-size: 0.8125rem; line-height: 1.25rem; font-weight: 400; }
+@utility type-hint { font-size: 0.71875rem; line-height: 1rem; font-weight: 400; }
+@utility type-number {
+  font: 500 1.375rem/1.75rem var(--font-jetbrains), monospace;
+  font-variant-numeric: tabular-nums;
+}
+/* A number inside text or a table: takes the size around it. */
+@utility num {
+  font-family: var(--font-jetbrains), monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
-  body { @apply bg-bg text-ink text-sm antialiased; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
-  button:not(:disabled), summary, select { cursor: pointer; }
-  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  body { @apply type-body bg-bg text-fg antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  button:not(:disabled), summary, select, label:has(input[type="checkbox"]) { cursor: pointer; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
+}
+
+/* Motion: a slow heartbeat and the "down" dot. Numbers count up in `CountUp`. Nothing else moves. */
+@utility heartbeat { animation: heartbeat 4s ease-in-out infinite; }
+@utility pulse-dot { animation: pulse-dot 1.6s ease-out infinite; }
+@keyframes heartbeat {
+  0%, 40%, 100% { transform: scale(1); }
+  10% { transform: scale(1.05); }
+  20% { transform: scale(1.01); }
+  28% { transform: scale(1.035); }
+}
+@keyframes pulse-dot {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
 }

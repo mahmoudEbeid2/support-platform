@@ -49,7 +49,7 @@ export default async function UsersPage() {
             </td>
             <td>{m.role}</td>
             <td>{m.client ?? "–"}</td>
-            <td><Badge tone={m.status === "active" ? "good" : "neutral"}>{m.status}</Badge></td>
+            <td><Badge tone={m.status === "active" ? "ok" : "neutral"}>{m.status}</Badge></td>
           </tr>
         ))}
       </Table>

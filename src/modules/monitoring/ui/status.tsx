@@ -1,13 +1,8 @@
 import type { SiteStatus } from "@/modules/monitoring/service";
-import { Badge, type Tone } from "@/ui/kit";
+import { StatusBadge as Badge, STATUSES, type Status } from "@/ui/status";
 
-export const STATUS_LABELS: Record<SiteStatus, string> = {
-  down: "Down", warning: "Warning", blocked: "Blocked", unknown: "Not checked yet", up: "Up", paused: "Paused",
-};
-const looks: Record<SiteStatus, [string, Tone]> = {
-  down: ["🔴", "bad"], warning: ["🟡", "warn"], blocked: ["🟡", "warn"], unknown: ["⚪", "neutral"], up: ["🟢", "good"], paused: ["⚪", "neutral"],
-};
+const LOOK: Record<SiteStatus, Status> = { down: "down", warning: "warning", blocked: "blocked", unknown: "unknown", up: "working", paused: "paused" };
 
-export const StatusBadge = ({ status }: { status: SiteStatus }) => (
-  <Badge tone={looks[status][1]}><span aria-hidden className="mr-1.5">{looks[status][0]}</span>{STATUS_LABELS[status]}</Badge>
-);
+export const STATUS_LABELS = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, STATUSES[v].label])) as Record<SiteStatus, string>;
+
+export const StatusBadge = ({ status }: { status: SiteStatus }) => <Badge status={LOOK[status]} />;

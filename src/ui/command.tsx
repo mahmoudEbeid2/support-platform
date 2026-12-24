@@ -1,0 +1,67 @@
+"use client";
+
+import { Command } from "cmdk";
+import { Search, type LucideIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Dialog as D } from "radix-ui";
+import { useEffect, useState } from "react";
+import { cn } from "./cn";
+import { buttonStyle } from "./kit";
+
+export interface CommandGroup {
+  label: string;
+  items: { href: string; label: string; hint?: string; icon?: LucideIcon }[];
+}
+
+/** ⌘K or Ctrl+K: jump to a site or a page. */
+export function CommandPalette({ groups, className }: { groups: CommandGroup[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey)) return;
+      e.preventDefault();
+      setOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <D.Root open={open} onOpenChange={setOpen}>
+      <D.Trigger className={cn(buttonStyle({ variant: "secondary" }), "justify-start text-muted", className)}>
+        <Search aria-hidden /> Search
+        <kbd className="num type-hint ms-auto ps-4 text-hint">Ctrl K</kbd>
+      </D.Trigger>
+      <D.Portal>
+        <D.Overlay className="fixed inset-0 z-40 bg-bg/80" />
+        <D.Content aria-describedby={undefined} className="fixed inset-x-4 top-[12vh] z-50 mx-auto max-w-lg overflow-hidden rounded-card border border-line-strong bg-surface-1">
+          <D.Title className="sr-only">Search sites and pages</D.Title>
+          <Command label="Search sites and pages">
+            <Command.Input placeholder="Search sites and pages" className="h-12 w-full border-b border-line-strong bg-transparent px-4 text-fg outline-none placeholder:text-hint" />
+            <Command.List className="max-h-80 overflow-y-auto p-2">
+              <Command.Empty className="px-2 py-6 text-center text-muted">Nothing found.</Command.Empty>
+              {groups.filter((g) => g.items.length).map((g) => (
+                <Command.Group key={g.label} heading={g.label} className="[&_[cmdk-group-heading]]:type-hint [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-hint">
+                  {g.items.map(({ href, label, hint, icon: Icon }) => (
+                    <Command.Item
+                      key={href}
+                      value={`${label} ${hint ?? ""} ${href}`}
+                      onSelect={() => {
+                        setOpen(false);
+                        router.push(href);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-control px-2 py-2 text-fg-2 data-[selected=true]:bg-surface-3 data-[selected=true]:text-fg"
+                    >
+                      {Icon && <Icon size={16} aria-hidden className="text-muted" />} {label}
+                      {hint && <span className="type-hint ms-auto text-hint">{hint}</span>}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              ))}
+            </Command.List>
+          </Command>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  );
+}
