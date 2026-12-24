@@ -1,8 +1,8 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import type { Inbox } from "@/core/inbox/service";
 import type { LiveStatus } from "@/core/jobs/service";
@@ -69,14 +69,15 @@ function NavLinks({ nav, full, tooltips, onNavigate }: { nav: Nav; full?: boolea
   );
 }
 
-function UserMenu({ person, signOut, full }: { person: Person; signOut: () => Promise<void>; full?: boolean }) {
+function UserMenu({ person, signOut, full, onNavigate }: { person: Person; signOut: () => Promise<void>; full?: boolean; onNavigate?: () => void }) {
+  const router = useRouter();
   const [pending, start] = useTransition();
   return (
     <DropdownMenu
       align="start"
       side="top"
       header={<><p className="type-label truncate text-fg">{person.name || person.email}</p>{person.name && <p className="type-hint truncate text-muted">{person.email}</p>}<p className="type-hint text-muted">{person.role}</p></>}
-      groups={[[{ label: "Sign out", icon: LogOut, disabled: pending, onSelect: () => start(signOut) }]]}
+      groups={[[{ label: "Your account", icon: UserRound, onSelect: () => { router.push("/account"); onNavigate?.(); } }], [{ label: "Sign out", icon: LogOut, disabled: pending, onSelect: () => start(signOut) }]]}
       trigger={
         <button type="button" aria-label="Your account" className="flex h-9 w-full items-center gap-2 rounded-control px-1 text-start hover:bg-surface-3">
           <Avatar name={person.name || person.email} />
@@ -150,9 +151,9 @@ export function Shell({ title, nav, sites, person, live, rail, inbox, signOut, c
               trigger={<Button variant="ghost" size="icon" aria-label="Menu" className="-ms-2 md:hidden"><Menu /></Button>}
             >
               <NavLinks nav={nav} full onNavigate={() => setMenu(false)} />
-              <div className="mt-4 border-t border-line-strong pt-4"><UserMenu person={person} signOut={signOut} full /></div>
+              <div className="mt-4 border-t border-line-strong pt-4"><UserMenu person={person} signOut={signOut} full onNavigate={() => setMenu(false)} /></div>
             </Sheet>
-            <Breadcrumb pages={pages} />
+            <Breadcrumb pages={[...pages, { href: "/account", label: "Your account" }]} />
             <LiveBadge initial={live} />
             <InboxBell />
             <CommandPalette

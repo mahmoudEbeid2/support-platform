@@ -14,6 +14,8 @@ export const users = pgTable("users", {
   sessionVersion: integer().notNull().default(1),
   emailVerifiedAt: ts(),
   disabledAt: ts(),
+  /** The private chat with our bot. Set by the person, with a link that works once. */
+  telegramChatId: text(),
   ...timestamps(),
 });
 
@@ -55,13 +57,13 @@ export const invitations = pgTable(
   (t) => [index().on(t.workspaceId, t.email)],
 );
 
-/** Magic links and password resets. Only the SHA-256 of the token is stored. */
+/** Magic links, password resets and codes to connect Telegram. Only the SHA-256 of the token is stored. */
 export const authTokens = pgTable("auth_tokens", {
   id: id(),
   userId: uuid()
     .notNull()
     .references(() => users.id),
-  kind: text({ enum: ["magic", "reset"] }).notNull(),
+  kind: text({ enum: ["magic", "reset", "telegram"] }).notNull(),
   tokenHash: text().notNull().unique(),
   expiresAt: ts().notNull(),
   usedAt: ts(),

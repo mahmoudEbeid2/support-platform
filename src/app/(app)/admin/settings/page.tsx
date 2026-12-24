@@ -2,9 +2,9 @@ import { CircleCheck, CircleOff, CircleX, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { db } from "@/core/db/client";
-import { type EmailProvider, providerName } from "@/core/notifications/email/config";
+import { EMAIL_PROVIDERS, type EmailProvider, providerName } from "@/core/notifications/email/config";
 import { emailStatus, recentNotifications } from "@/core/notifications/service";
-import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/settings/actions";
+import { saveSettingsAction, setModuleAction, testAlertAction, setProviderAction, testProviderAction } from "@/core/settings/actions";
 import { getCoreSettings, getSettings, listModules } from "@/core/settings/service";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
 import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
@@ -15,7 +15,7 @@ import { WorklogSettingsCard } from "@/modules/worklog/ui/reminders";
 import { ActionButton, FormDialog, SettingsForm } from "@/ui/form";
 import { eventName, formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
-import { Badge, Card, Details, Field, Input, Notice, Select, Textarea } from "@/ui/kit";
+import { Badge, Card, Field, Input, Notice, Select, Textarea } from "@/ui/kit";
 import { SettingsFrame } from "./settings-frame";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -49,6 +49,7 @@ export default async function SettingsPage() {
   const zones = [...new Set([timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
   const sections = [
     { id: "workspace", label: "Workspace and alerts" },
+    { id: "email", label: "Email" },
     ...(monitoring ? [{ id: "monitoring", label: "Monitoring" }] : []),
     ...(tickets ? [{ id: "tickets", label: "Tickets" }] : []),
     ...(worklog ? [{ id: "worklog", label: "Work log" }] : []),
@@ -73,22 +74,36 @@ export default async function SettingsPage() {
               </Field>
             </div>
           </SettingsForm>
-          <section className="mt-6 space-y-3 border-t border-line pt-4">
-            <h3 className="type-label">How emails are sent</h3>
+        </Card>
+      </div>
+      <div id="email">
+        <Card title="Email" hint="Who sends our emails. When the first one fails, the other one sends">
+          <div className="space-y-4">
             {email.warning && (
               <Notice tone="warn" title={`${providerName[email.warning.provider]} failed ${failedAt(email.warning.at, timezone)}, sent with ${providerName[email.warning.sentWith]}`}>{email.warning.error}</Notice>
             )}
-            {email.ignored && <Notice tone="warn">EMAIL_PROVIDER is “{email.ignored}”, but that provider isn&apos;t fully set in .env.</Notice>}
-            {email.primary ? (
-              <Details
-                items={[
-                  ["Primary", providerName[email.primary]],
-                  ["Fallback", email.fallback ? providerName[email.fallback] : "None"],
-                  ["Last sent", email.lastSent?.at ? <><RelativeTime date={email.lastSent.at} exact={formatDate(email.lastSent.at, timezone)} />{email.lastSent.provider && ` with ${providerName[email.lastSent.provider]}`}</> : "Nothing yet"],
-                ]}
-              />
-            ) : <p className="text-muted">Not set up, so no emails go out. Set EMAIL_FROM and a provider (Resend or SMTP) in .env on the server.</p>}
-          </section>
+            {email.ignored && <Notice tone="warn">{email.chosen ? <>You chose {providerName[email.chosen]}</> : <>EMAIL_PROVIDER is “{email.ignored}”</>}, but that provider isn&apos;t fully set in .env.</Notice>}
+            <ul className="divide-y divide-line rounded-control border border-line">
+              {EMAIL_PROVIDERS.map((p) => {
+                const missing = email.missing[p];
+                return (
+                  <li key={p} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2"><span className="type-label">{providerName[p]}</span> {missing.length ? <Badge tone="off" icon={CircleOff}>Not set up</Badge> : email.primary === p ? <Badge tone="ok" icon={CircleCheck}>Sends first</Badge> : <Badge>Takes over when the other fails</Badge>}</p>
+                      {missing.length > 0 && <p className="type-hint mt-1 wrap-anywhere text-hint">Still empty in .env: {missing.join(", ")}</p>}
+                    </div>
+                    {!missing.length && (
+                      <div className="flex flex-wrap gap-2">
+                        {email.primary !== p && <ActionButton action={setProviderAction.bind(null, p)} done={`${providerName[p]} sends first now.`}>Send with this first</ActionButton>}
+                        <ActionButton action={testProviderAction.bind(null, p)}>Send test email</ActionButton>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="type-hint text-hint">Last sent: {email.lastSent?.at ? <><RelativeTime date={email.lastSent.at} exact={formatDate(email.lastSent.at, timezone)} />{email.lastSent.provider && ` with ${providerName[email.lastSent.provider]}`}</> : "nothing yet"}</p>
+          </div>
         </Card>
       </div>
       {monitoring && <div id="monitoring"><MonitoringSettingsCard settings={monitoring} /></div>}

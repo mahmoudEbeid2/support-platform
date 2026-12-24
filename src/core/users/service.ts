@@ -7,7 +7,8 @@ import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
 import { emailConfigured } from "@/core/notifications/email/config";
-import { appUrl, sendEmail } from "@/core/notifications/send";
+import { appUrl } from "@/core/notifications/send";
+import { sendDirectEmail } from "@/core/notifications/service";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { assertCanGrant, getRole } from "@/core/permissions/service";
@@ -143,7 +144,7 @@ export async function sendPasswordReset(user: CurrentUser, memberId: string) {
   if (target.member.status !== "active") throw new UserError("Enable this user first.");
   if (!emailConfigured()) throw new UserError(NO_EMAIL);
   try {
-    await emailLoginLink(target.user, "reset");
+    await emailLoginLink(target.user, "reset", user.workspace.id);
   } catch (err) {
     console.error("[reset] email failed:", (err as Error).message);
     throw new UserError("The email could not be sent. Check the email settings.");
@@ -163,7 +164,7 @@ const inviteExpiry = () => new Date(Date.now() + INVITE_DAYS * 86_400_000);
 async function sendInvite(to: string, inviter: CurrentUser, token: string) {
   const workspace = inviter.workspace.name;
   try {
-    await sendEmail({
+    await sendDirectEmail(inviter.workspace.id, "invitation", {
       to,
       subject: `You're invited to ${workspace}`,
       lines: [`${inviter.name || inviter.email} invited you to join ${workspace}.`, `The link works for ${INVITE_DAYS} days.`],
@@ -325,10 +326,12 @@ export async function acceptInvitation(token: string, input: z.input<typeof acce
 
 /* ---------- Self-service links ---------- */
 
-async function emailLoginLink(account: { id: string; email: string }, kind: "magic" | "reset") {
+async function emailLoginLink(account: { id: string; email: string }, kind: "magic" | "reset", workspaceId: string) {
   const token = await createAuthToken(db, account.id, kind);
   const lines = [`The link works once, for ${TOKEN_MINUTES[kind]} minutes.`, "If you didn't ask for it, ignore this email."];
-  await sendEmail(
+  await sendDirectEmail(
+    workspaceId,
+    kind === "magic" ? "sign_in_link" : "password_reset",
     kind === "magic"
       ? { to: account.email, subject: "Your sign-in link", lines, actions: [{ label: "Sign in", href: appUrl(`/magic?token=${token}`) }] }
       : {
@@ -343,12 +346,12 @@ async function emailLoginLink(account: { id: string; email: string }, kind: "mag
 /** Silent when the email is unknown, so the form can't be used to find accounts. */
 export async function requestLoginLink(address: string, kind: "magic" | "reset") {
   const [row] = await db
-    .select({ id: users.id, email: users.email })
+    .select({ id: users.id, email: users.email, workspaceId: workspaceMembers.workspaceId })
     .from(users)
     .innerJoin(workspaceMembers, and(eq(workspaceMembers.userId, users.id), eq(workspaceMembers.status, "active")))
     .where(and(eq(users.email, address), isNull(users.disabledAt)))
     .limit(1);
-  if (row) await emailLoginLink(row, kind);
+  if (row) await emailLoginLink(row, kind, row.workspaceId);
 }
 
 export async function resetPassword(token: string, newPassword: string, ip?: string) {

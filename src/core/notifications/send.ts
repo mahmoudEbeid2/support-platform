@@ -30,7 +30,7 @@ const emailText = (m: Email) =>
 
 /** With the primary provider, or the fallback when that one fails. Throws a `DeliveryError` when nobody could send it. */
 export async function sendEmail(m: Email, options: DeliverOptions = {}): Promise<Delivery> {
-  const { primary } = emailSetup();
+  const { primary } = options.setup ?? emailSetup();
   if (process.env.NODE_ENV === "test" && !options.transports) {
     testOutbox.push(m);
     return { provider: options.only ?? primary ?? "resend", failures: [] };
@@ -41,39 +41,42 @@ export async function sendEmail(m: Email, options: DeliverOptions = {}): Promise
     return { provider: "resend", failures: [] };
   }
   const sent = await deliver(
-    { from: process.env.EMAIL_FROM ?? "", to: m.to, subject: m.subject, html: emailHtml(m), text: emailText(m), key: m.idempotencyKey },
+    { to: m.to, subject: m.subject, html: emailHtml(m), text: emailText(m), key: m.idempotencyKey },
     options,
   );
   for (const f of sent.failures) console.warn(`[email] ${providerName[f.provider]} failed, sent with ${providerName[sent.provider]}: ${f.error}`);
   return sent;
 }
 
-export async function sendTelegram(chatId: string, m: RenderedEvent) {
+/** One call to the Telegram bot API. */
+export async function callTelegram<T = unknown>(method: string, body: Record<string, unknown> = {}): Promise<T> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
-  // Telegram rejects buttons that point to non-public URLs such as localhost.
-  const buttons = m.actions.filter((a) => a.href.startsWith("https://"));
-  const text = [`<b>${esc(m.title)}</b>`, ...m.lines.map(esc)].join("\n").slice(0, 4000);
   let res: Response;
   try {
-    res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: "HTML",
-        link_preview_options: { is_disabled: true },
-        reply_markup: buttons.length ? { inline_keyboard: [buttons.map((b) => ({ text: b.label, url: b.href }))] } : undefined,
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (err) {
     // Never surface the URL: it contains the bot token.
     throw new Error(`Telegram: ${(err as Error).name}`);
   }
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { description?: string } | null;
-    throw new Error(`Telegram: ${body?.description ?? `HTTP ${res.status}`}`);
-  }
+  const answer = (await res.json().catch(() => null)) as { result?: T; description?: string } | null;
+  if (!res.ok || !answer) throw new Error(`Telegram: ${answer?.description ?? `HTTP ${res.status}`}`);
+  return answer.result as T;
+}
+
+export async function sendTelegram(chatId: string, m: RenderedEvent) {
+  // Telegram rejects buttons that point to non-public URLs such as localhost.
+  const buttons = m.actions.filter((a) => a.href.startsWith("https://"));
+  await callTelegram("sendMessage", {
+    chat_id: chatId,
+    text: [`<b>${esc(m.title)}</b>`, ...m.lines.map(esc)].join("\n").slice(0, 4000),
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    reply_markup: buttons.length ? { inline_keyboard: [buttons.map((b) => ({ text: b.label, url: b.href }))] } : undefined,
+  });
 }

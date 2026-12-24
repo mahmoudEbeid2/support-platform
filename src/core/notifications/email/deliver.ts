@@ -1,4 +1,4 @@
-import { type EmailProvider, type EmailSetup, emailSetup, hideSecrets, providerName } from "./config";
+import { type EmailProvider, type EmailSetup, emailSetup, hideSecrets, providerName, senderOf } from "./config";
 import { EmailError, realTransports, type ReadyEmail, type Transport } from "./providers";
 
 export interface EmailFailure {
@@ -28,14 +28,14 @@ export interface DeliverOptions {
 }
 
 /** The primary, then the fallback once. */
-export async function deliver(m: ReadyEmail, { only, beforeTry, transports = realTransports, setup = emailSetup() }: DeliverOptions = {}): Promise<Delivery> {
+export async function deliver(m: Omit<ReadyEmail, "from">, { only, beforeTry, transports = realTransports, setup = emailSetup() }: DeliverOptions = {}): Promise<Delivery> {
   const providers = [setup.primary, setup.fallback].filter((p): p is EmailProvider => p !== null && (!only || p === only));
   if (!providers.length) throw new Error(only ? `${providerName[only]} isn't set up in .env` : "Email isn't set up in .env");
   const failures: EmailFailure[] = [];
   for (const provider of providers) {
     await beforeTry?.(provider);
     try {
-      await transports[provider](m);
+      await transports[provider]({ ...m, from: senderOf(provider) });
       return { provider, failures };
     } catch (err) {
       const kind = err instanceof EmailError ? err.kind : "provider";

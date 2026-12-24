@@ -6,7 +6,7 @@ import { authTokens } from "@/core/users/schema";
 export const newToken = () => randomBytes(32).toString("base64url");
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export const TOKEN_MINUTES = { magic: 15, reset: 60 } as const;
+export const TOKEN_MINUTES = { magic: 15, reset: 60, telegram: 15 } as const;
 type Kind = keyof typeof TOKEN_MINUTES;
 
 export async function createAuthToken(ex: Executor, userId: string, kind: Kind, minutes: number = TOKEN_MINUTES[kind]) {

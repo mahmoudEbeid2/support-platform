@@ -29,18 +29,28 @@ export const isTimezone = (tz: string) => {
   }
 };
 
+/** Without the defaults, so what is missing can be told apart from what is empty. */
+const givenSettings = z.object({
+  alertEmails: coreSettingsSchema.shape.alertEmails.unwrap().optional(),
+  telegramChatId: coreSettingsSchema.shape.telegramChatId.unwrap().optional(),
+  emailProvider: coreSettingsSchema.shape.emailProvider.unwrap().optional(),
+});
+
 export const workspaceInput = z.object({
   name: z.string().trim().min(1).max(100),
   timezone: z.string().trim().refine(isTimezone, "Unknown timezone"),
-  settings: coreSettingsSchema,
+  settings: givenSettings,
 });
 
+/** What isn't given stays as it is. */
 export async function updateWorkspaceSettings(user: CurrentUser, input: z.input<typeof workspaceInput>) {
   authorize(user, "core.settings.manage");
-  const { name, timezone, settings } = workspaceInput.parse(input);
+  const { name, timezone, settings: given } = workspaceInput.parse(input);
   const workspaceId = user.workspace.id;
   await db.transaction(async (tx) => {
-    const before = { ...(await getCoreSettings(tx, workspaceId)), name: user.workspace.name, timezone: user.workspace.timezone };
+    const old = await getCoreSettings(tx, workspaceId);
+    const settings = coreSettingsSchema.parse({ ...old, ...given });
+    const before = { ...old, name: user.workspace.name, timezone: user.workspace.timezone };
     await tx.update(workspaces).set({ name, timezone }).where(eq(workspaces.id, workspaceId));
     await tx
       .insert(workspaceSettings)
@@ -56,6 +66,10 @@ export async function updateWorkspaceSettings(user: CurrentUser, input: z.input<
     });
   });
 }
+
+/** Which email provider goes first. */
+export const setEmailProvider = (user: CurrentUser, emailProvider: CoreSettings["emailProvider"]) =>
+  updateWorkspaceSettings(user, { name: user.workspace.name, timezone: user.workspace.timezone, settings: { emailProvider } });
 
 /** Settings of a module, checked by the schema in its manifest. */
 export async function updateModuleSettings(user: CurrentUser, module: string, input: unknown) {

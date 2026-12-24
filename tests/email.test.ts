@@ -3,12 +3,13 @@ import { type AddressInfo, createServer as createTcp, type Server } from "node:n
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/core/db/client";
-import { notifications } from "@/core/events/schema";
-import { emailConfigured, type EmailProvider, emailSetup, hideSecrets } from "@/core/notifications/email/config";
+import { deliveryLog, notifications } from "@/core/events/schema";
+import { emailConfigured, type EmailProvider, emailSetup, hideSecrets, missingSettings, senderOf } from "@/core/notifications/email/config";
 import { deliver } from "@/core/notifications/email/deliver";
 import { EmailError, type FailureKind, type ReadyEmail, realTransports, resendFailure, smtpFailure } from "@/core/notifications/email/providers";
 import { dispatchNotifications, emailStatus, realSenders, recentNotifications, sendTestAlert, type Senders } from "@/core/notifications/service";
-import { updateWorkspaceSettings } from "@/core/settings/service";
+import { setEmailProvider, updateWorkspaceSettings } from "@/core/settings/service";
+import { inviteUser } from "@/core/users/service";
 import { setupWorkspace, unique } from "./helpers";
 
 // Generated, so nothing that looks like a real password lives in the repo.
@@ -56,6 +57,16 @@ function fakes(fail: Partial<Record<EmailProvider, FailureKind>> = {}) {
   };
   return { sent, tried, fail, transports: { resend: make("resend"), smtp: make("smtp") } };
 }
+
+it("the choice in the settings wins, and SMTP can have its own sender", () => {
+  expect(emailSetup({ ...RESEND, ...SMTP, EMAIL_PROVIDER: "resend" }, "smtp")).toMatchObject({ primary: "smtp", fallback: "resend", ignored: null });
+  expect(emailSetup(RESEND, "smtp")).toMatchObject({ primary: "resend", ignored: "smtp" });
+  const env = { ...SMTP, EMAIL_FROM: "", SMTP_FROM: "smtp@support.test" };
+  expect(emailSetup(env)).toMatchObject({ primary: "smtp", fallback: null });
+  expect(senderOf("smtp", { ...env, EMAIL_FROM: "a@support.test" })).toBe("smtp@support.test");
+  expect(senderOf("resend", { ...env, EMAIL_FROM: "a@support.test" })).toBe("a@support.test");
+  expect(missingSettings({ SMTP_HOST: "x", EMAIL_FROM: "a" })).toEqual({ resend: ["RESEND_API_KEY"], smtp: ["SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD"] });
+});
 
 describe("sending alerts", () => {
   const silent: Senders = { email: async () => {}, telegram: async () => {} };
@@ -105,6 +116,29 @@ describe("sending alerts", () => {
     await a.dispatch(works);
     expect(works.sent).toEqual(["resend"]);
     expect(await a.row()).toMatchObject({ status: "sent", failures: null, error: null });
+  });
+
+  it("follows the choice of the workspace, and writes down every attempt", async () => {
+    const a = await alert();
+    await setEmailProvider(a.ws.owner.ctx, "smtp");
+    const both = fakes({ smtp: "provider", resend: "provider" });
+    await a.dispatch(both);
+    expect(both.tried).toEqual(["smtp", "resend"]);
+    await a.due();
+    await a.dispatch(fakes({ smtp: "provider" }));
+    const log = await db.select().from(deliveryLog).where(eq(deliveryLog.workspaceId, a.ws.workspace.id)).orderBy(deliveryLog.createdAt);
+    expect(log).toMatchObject([
+      { status: "retry", attempts: 1, provider: null, about: "alert.test", recipient: a.ws.owner.ctx.email },
+      { status: "sent", attempts: 2, provider: "resend", error: "SMTP: smtp is broken" },
+    ]);
+  });
+
+  it("invitations are written down too, without the link in them", async () => {
+    const ws = await setupWorkspace();
+    await inviteUser(ws.owner.ctx, { email: `${unique("new")}@example.com`, roleId: (await ws.role("developer")).id, clientId: null });
+    const [log] = await db.select().from(deliveryLog).where(eq(deliveryLog.workspaceId, ws.workspace.id));
+    expect(log).toMatchObject({ about: "invitation", status: "sent", eventId: null });
+    expect(JSON.stringify(log)).not.toContain("token");
   });
 
   it("a bad address goes to nobody else, and is not tried again", async () => {

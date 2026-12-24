@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ModuleManifest } from "@/core/modules/types";
+import { EMAIL_PROVIDERS } from "@/core/notifications/email/config";
 
 /** Empty, a numeric chat ID, or a public channel. */
 export const telegramChat = z
@@ -12,6 +13,8 @@ export const coreSettingsSchema = z.object({
   /** Empty means: send to every active Owner. */
   alertEmails: z.array(z.email()).default([]),
   telegramChatId: telegramChat,
+  /** Which email provider goes first. Empty: what EMAIL_PROVIDER says. */
+  emailProvider: z.enum(["", ...EMAIL_PROVIDERS]).default(""),
 });
 export type CoreSettings = z.infer<typeof coreSettingsSchema>;
 
@@ -100,5 +103,5 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { key: "core.watchdog", label: "Watchdog", cron: "*/5 * * * *", timeoutSeconds: 60, retries: 0 },
     { key: "core.cleanup", label: "Cleanup", cron: "30 3 * * *", timeoutSeconds: 300, retries: 2 },
   ],
-  settings: { schema: coreSettingsSchema, defaults: { alertEmails: [], telegramChatId: "" } },
+  settings: { schema: coreSettingsSchema, defaults: { alertEmails: [], telegramChatId: "", emailProvider: "" } },
 };

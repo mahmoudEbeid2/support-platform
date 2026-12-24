@@ -4,7 +4,10 @@ export const providerName: Record<EmailProvider, string> = { resend: "Resend", s
 
 type Env = Record<string, string | undefined>;
 
-/** The settings each provider needs, besides EMAIL_FROM. SMTP_SECURE is optional. */
+/** The sender. SMTP can have its own, because Resend only sends from a domain it verified. */
+export const senderOf = (p: EmailProvider, env: Env = process.env) => (p === "smtp" && env.SMTP_FROM) || env.EMAIL_FROM || "";
+
+/** The settings each provider needs, besides the sender. SMTP_SECURE is optional. */
 const NEEDS: Record<EmailProvider, string[]> = {
   resend: ["RESEND_API_KEY"],
   smtp: ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD"],
@@ -13,19 +16,26 @@ const NEEDS: Record<EmailProvider, string[]> = {
 export interface EmailSetup {
   primary: EmailProvider | null;
   fallback: EmailProvider | null;
-  /** What EMAIL_PROVIDER asks for, when that provider isn't fully set or doesn't exist. */
+  /** What the settings or EMAIL_PROVIDER ask for, when that provider isn't fully set or doesn't exist. */
   ignored: string | null;
 }
 
-export function emailSetup(env: Env = process.env): EmailSetup {
-  const ready = EMAIL_PROVIDERS.filter((p) => env.EMAIL_FROM && NEEDS[p].every((name) => env[name]));
-  const wanted = env.EMAIL_PROVIDER?.trim().toLowerCase();
+/** `chosen` comes from the settings of the workspace, and wins over EMAIL_PROVIDER. */
+export function emailSetup(env: Env = process.env, chosen?: EmailProvider | ""): EmailSetup {
+  const ready = EMAIL_PROVIDERS.filter((p) => senderOf(p, env) && NEEDS[p].every((name) => env[name]));
+  const wanted = chosen || env.EMAIL_PROVIDER?.trim().toLowerCase();
   // Resend comes first in the list, so it wins when nothing is chosen.
   const primary = ready.find((p) => p === wanted) ?? ready[0] ?? null;
   return { primary, fallback: ready.find((p) => p !== primary) ?? null, ignored: wanted && wanted !== primary ? wanted : null };
 }
 
 /** Without a provider the app runs, but offers nothing that needs an email. */
+/** The names that are still empty, for each provider. Never the values. */
+export const missingSettings = (env: Env = process.env): Record<EmailProvider, string[]> => ({
+  resend: [...(senderOf("resend", env) ? [] : ["EMAIL_FROM"]), ...NEEDS.resend.filter((n) => !env[n])],
+  smtp: [...(senderOf("smtp", env) ? [] : ["SMTP_FROM"]), ...NEEDS.smtp.filter((n) => !env[n])],
+});
+
 export const emailConfigured = () => emailSetup().primary !== null;
 
 /** Mail servers sometimes repeat what they were sent. */

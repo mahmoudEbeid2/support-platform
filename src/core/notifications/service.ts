@@ -1,15 +1,16 @@
 import { and, desc, eq, gt, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
-import { events, notifications } from "@/core/events/schema";
+import { deliveryLog, events, notifications } from "@/core/events/schema";
 import { emitEvent, renderEvent } from "@/core/events/service";
 import type { RenderedEvent } from "@/core/modules/types";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
+import { getCoreSettings } from "@/core/settings/service";
 import { sites } from "@/core/sites/schema";
 import { workspaces } from "@/core/workspaces/schema";
-import { type EmailProvider, emailSetup, providerName } from "./email/config";
+import { type EmailProvider, type EmailSetup, emailSetup, missingSettings, providerName } from "./email/config";
 import { type Delivery, DeliveryError, type DeliverOptions } from "./email/deliver";
-import { sendEmail, sendTelegram } from "./send";
+import { type Email, sendEmail, sendTelegram } from "./send";
 
 const MAX_ATTEMPTS = 8;
 /** If the worker dies mid-send, the row becomes due again after this. */
@@ -28,13 +29,27 @@ export const realSenders: Senders = {
 type Row = typeof notifications.$inferSelect;
 const change = (id: string, values: Partial<Row>) => db.update(notifications).set(values).where(eq(notifications.id, id));
 
+const FROM_STATUS = { sent: "sent", pending: "retry", failed: "failed" } as const;
+
+/** Writes down how one attempt went. A log that can't be written must not send the message again. */
+async function logDelivery(n: Row, about: string, result: Partial<Row>) {
+  await db
+    .insert(deliveryLog)
+    .values({
+      workspaceId: n.workspaceId, channel: n.channel, recipient: n.recipient, eventId: n.eventId, about, attempts: n.attempts,
+      provider: n.channel === "telegram" ? "telegram" : result.provider, status: FROM_STATUS[result.status!],
+      error: result.error ?? (result.failures?.length ? result.failures.map((f) => `${providerName[f.provider]}: ${f.error}`).join(" · ") : null),
+    })
+    .catch((err: Error) => console.error("[notifications] log:", err.message));
+}
+
 /**
  * Sends one notification and says what to write down. An email is never sent
  * twice: `trying` is saved before a provider gets it. When it is still there on
  * the next attempt, the worker died in between. Resend knows the email by its key,
  * so asking it again is safe. SMTP can't tell, so then we stop.
  */
-async function attempt(n: Row, message: RenderedEvent, senders: Senders): Promise<Partial<Row>> {
+async function attempt(n: Row, message: RenderedEvent, senders: Senders, setup: EmailSetup): Promise<Partial<Row>> {
   const done = { status: "sent" as const, sentAt: new Date(), error: null };
   if (n.trying === "smtp") {
     return { status: "failed", trying: null, error: "SMTP: the worker stopped while it was sending, so the email may have arrived. It was not sent again." };
@@ -45,6 +60,7 @@ async function attempt(n: Row, message: RenderedEvent, senders: Senders): Promis
       return { ...done, sentAt: new Date() };
     }
     const sent = await senders.email(n.recipient, message, n.id, {
+      setup,
       only: n.onlyProvider ?? n.trying ?? undefined,
       beforeTry: async (provider) => void (await change(n.id, { trying: provider })),
     });
@@ -92,7 +108,10 @@ export async function dispatchNotifications(senders: Senders = realSenders) {
 
   await Promise.all(
     rows.map(async ({ n, e, timezone, site }) => {
-      await change(n.id, await attempt(n, renderEvent(e.module, { ...e, site }, timezone), senders));
+      const { emailProvider } = await getCoreSettings(db, n.workspaceId);
+      const result = await attempt(n, renderEvent(e.module, { ...e, site }, timezone), senders, emailSetup(process.env, emailProvider));
+      await change(n.id, result);
+      await logDelivery(n, e.type, result);
     }),
   );
   return rows.length;
@@ -115,6 +134,7 @@ export async function sendTestAlert(user: CurrentUser, onlyProvider?: EmailProvi
 /** How emails go out now, and whether the primary provider had to be replaced lately. */
 export async function emailStatus(user: CurrentUser) {
   authorize(user, "core.settings.manage");
+  const { emailProvider } = await getCoreSettings(db, user.workspace.id);
   const sent = and(eq(notifications.workspaceId, user.workspace.id), eq(notifications.channel, "email"), eq(notifications.status, "sent"));
   const latest = async (where?: SQL) => {
     const [row] = await db
@@ -126,7 +146,7 @@ export async function emailStatus(user: CurrentUser) {
   const failure = replaced?.failures?.[0];
   // Over as soon as that provider sends something again.
   const recovered = failure && (await latest(and(eq(notifications.provider, failure.provider), gt(notifications.sentAt, replaced!.at!))));
-  return { ...emailSetup(), lastSent, warning: failure && !recovered ? { ...failure, sentWith: replaced!.provider! } : null };
+  return { ...emailSetup(process.env, emailProvider), chosen: emailProvider, missing: missingSettings(), lastSent, warning: failure && !recovered ? { ...failure, sentWith: replaced!.provider! } : null };
 }
 
 export async function recentNotifications(user: CurrentUser) {
@@ -141,4 +161,18 @@ export async function recentNotifications(user: CurrentUser) {
     .where(eq(notifications.workspaceId, user.workspace.id))
     .orderBy(sql`${notifications.createdAt} desc`)
     .limit(10);
+}
+
+/** Sends an email that isn't about an event, such as an invitation, and writes it down. `about` says which kind. */
+export async function sendDirectEmail(workspaceId: string | null, about: string, m: Email) {
+  const chosen = workspaceId ? (await getCoreSettings(db, workspaceId)).emailProvider : "";
+  const log = (values: Pick<typeof deliveryLog.$inferInsert, "status" | "provider" | "error">) =>
+    db.insert(deliveryLog).values({ workspaceId, channel: "email", recipient: m.to, about, ...values }).catch((err: Error) => console.error("[email] log:", err.message));
+  try {
+    const { provider } = await sendEmail(m, { setup: emailSetup(process.env, chosen) });
+    await log({ status: "sent", provider });
+  } catch (err) {
+    await log({ status: "failed", error: (err as Error).message.slice(0, 500) });
+    throw err;
+  }
 }

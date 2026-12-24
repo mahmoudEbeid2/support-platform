@@ -1,5 +1,7 @@
 /** What an action did, to put after the person's name: "changed the site". */
 export const ACTIONS: Record<string, string> = {
+  "account.telegram_connect": "connected their Telegram",
+  "account.telegram_disconnect": "disconnected their Telegram",
   "auth.login": "signed in",
   "auth.login_failed": "couldn't sign in",
   "auth.logout": "signed out",
@@ -64,7 +66,7 @@ export const ACTIONS: Record<string, string> = {
 };
 
 /** The person did it to themselves or to everything, so a target would only repeat it. */
-const NO_TARGET = /^(auth\.|settings\.|site\.import$|user\.(seed|invite_accept)$)/;
+const NO_TARGET = /^(auth\.|account\.|settings\.|site\.import$|user\.(seed|invite_accept)$)/;
 
 export const describeAction = (action: string) => ({ text: ACTIONS[action] ?? action, showsTarget: !NO_TARGET.test(action) });
 

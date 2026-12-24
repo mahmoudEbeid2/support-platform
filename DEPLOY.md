@@ -222,7 +222,7 @@ Set `EMAIL_FROM` and at least one provider in `.env`, then run `docker compose u
 - **Resend:** `RESEND_API_KEY`.
 - **SMTP:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD`. `SMTP_SECURE` is optional: `true` for port 465, `false` for 587. The connection is always encrypted.
 
-With both, the second one sends when the first one fails. `EMAIL_PROVIDER` chooses which goes first (`resend` or `smtp`). Without it, Resend does.
+With both, the second one sends when the first one fails. Settings › Email › "Send with this first" chooses which goes first. Until someone chooses there, `EMAIL_PROVIDER` decides (`resend` or `smtp`), and without it Resend goes first. `SMTP_FROM` is only for an SMTP server that needs another sender than `EMAIL_FROM`.
 
 **Settings** shows the two providers, the last email that went out, and a warning when the first one failed. **Send test alert** can test each one alone.
 

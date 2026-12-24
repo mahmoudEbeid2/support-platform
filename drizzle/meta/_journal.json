@@ -64,6 +64,13 @@
       "when": 1798150816374,
       "tag": "0008_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798151309187,
+      "tag": "0009_delivery_log_and_personal_telegram",
+      "breakpoints": true
     }
   ]
 }

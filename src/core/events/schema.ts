@@ -4,7 +4,7 @@ import { sites } from "@/core/sites/schema";
 import type { EmailFailure } from "@/core/notifications/email/deliver";
 import { EMAIL_PROVIDERS } from "@/core/notifications/email/config";
 import { users } from "@/core/users/schema";
-import { workspaceId } from "@/core/workspaces/schema";
+import { workspaceId, workspaces } from "@/core/workspaces/schema";
 
 export const events = pgTable(
   "events",
@@ -57,4 +57,26 @@ export const notifications = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.eventId, t.channel, t.recipient), index().on(t.status, t.nextAttemptAt)],
+);
+
+/** Every message that was handed to a provider, or that could not be: also invitations and sign-in links, which are no event. Never what is in it. */
+export const deliveryLog = pgTable(
+  "delivery_log",
+  {
+    id: id(),
+    /** Null for an email to someone without a workspace. */
+    workspaceId: uuid().references(() => workspaces.id),
+    channel: text({ enum: ["email", "telegram"] }).notNull(),
+    provider: text(),
+    recipient: text().notNull(),
+    eventId: uuid().references(() => events.id),
+    /** The type of the event, or what kind of email it was. */
+    about: text().notNull(),
+    status: text({ enum: ["sent", "retry", "failed"] }).notNull(),
+    error: text(),
+    /** Which attempt this was. */
+    attempts: integer().notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.workspaceId, t.createdAt), index().on(t.eventId)],
 );

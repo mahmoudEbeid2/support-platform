@@ -6,6 +6,7 @@ import { createBoss, queueOptions, singletonKey, type JobPayload } from "@/core/
 import { closeInterruptedRuns, runJob } from "@/core/jobs/runner";
 import { workerHeartbeats } from "@/core/jobs/schema";
 import { dispatchNotifications } from "@/core/notifications/service";
+import { pollTelegram } from "@/core/telegram/service";
 import { coreWorker } from "@/core/worker";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
 import { monitoringWorker } from "@/modules/monitoring/worker";
@@ -81,6 +82,7 @@ async function main() {
     loop("heartbeat", 60, heartbeat),
     loop("schedules", 300, syncSchedules),
     loop("notifications", 5, () => dispatchNotifications()),
+    loop("telegram", 4, () => pollTelegram()),
     ...workers.flatMap((w) => (w.loops ?? []).map((l) => loop(l.name, l.seconds, () => forWorkspaces(w.key, l.run)))),
   ]);
 }
