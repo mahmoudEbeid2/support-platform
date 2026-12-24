@@ -2,12 +2,18 @@ import { ArrowRight, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { ackEventAction } from "@/core/events/actions";
 import { listSiteEvents } from "@/core/events/inbox";
+import { can } from "@/core/permissions/can";
 import { dnsAnswer, dnsRows, expiryAnswer, missingAnswer, onlineAnswer, untilWords } from "@/modules/monitoring/answers";
 import { getSiteContent } from "@/modules/monitoring/content";
 import { siteEventText } from "@/modules/monitoring/problem-text";
 import { getSiteProviders } from "@/modules/monitoring/providers/service";
 import { getSiteRenewals } from "@/modules/monitoring/renewals";
 import { SiteProblems } from "@/modules/monitoring/ui/problems";
+import { ticketsOfEvents } from "@/modules/tickets/auto";
+import { ticketPath } from "@/modules/tickets/constants";
+import { openRequests } from "@/modules/tickets/service";
+import { TicketStatusBadge } from "@/modules/tickets/ui/labels";
+import { getWorkSummary } from "@/modules/worklog/service";
 import { formatDate, formatSeconds } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Badge, Card, Notice, Numbers, textLink } from "@/ui/kit";
@@ -24,21 +30,56 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
   const loaded = await loadSite((await params).id);
   const { user, site } = loaded;
   const summary = await loadSummary(site.id);
-  const providers = summary && (await getSiteProviders(user, site.id));
+  const resource = { siteId: site.id };
+  const [providers, work, requests] = await Promise.all([
+    summary && getSiteProviders(user, site.id),
+    can(user, "worklog.read", resource) ? getWorkSummary(user, site.id) : null,
+    can(user, "tickets.read", resource) ? openRequests(user, site.id) : null,
+  ]);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
-      <SiteCard {...loaded} providers={providers} />
-      {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} /> : <Notice tone="warn">You don&apos;t see the checks of this site.</Notice>}
+      <SiteCard {...loaded} providers={providers} work={work} />
+      {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} /> : (
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <Notice tone="warn">You don&apos;t see the checks of this site.</Notice>
+          {requests && <OpenRequests siteId={site.id} requests={requests} />}
+        </div>
+      )}
     </div>
   );
 }
 
-async function Answers({ user, site, summary: s, providers }: Loaded & { summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
-  const [content, { dns }, events] = await Promise.all([
+type Requests = Awaited<ReturnType<typeof openRequests>>;
+
+/** What people asked for on this site, and what waits. */
+function OpenRequests({ siteId, requests: { open, onMe, waiting } }: { siteId: string; requests: Requests }) {
+  return (
+    <QuestionCard
+      question="Open requests" href={`/sites/${siteId}/tickets`} more="Tickets" tone={onMe ? "warn" : open.length ? "neutral" : "ok"}
+      answer={open.length ? `${open.length} open` : "Nothing is open"}
+      hint={open.length > 0 && <Numbers>{[onMe && `${onMe} waiting on you`, waiting.length && `${waiting.length} waiting for an answer`].filter(Boolean).join(" · ") || "None is waiting on you"}</Numbers>}
+    >
+      {open.length > 0 && (
+        <ul className="space-y-2">
+          {[...open].sort((a, b) => Number(b.mine.turn) - Number(a.mine.turn)).slice(0, 3).map((t) => (
+            <li key={t.id} className="flex items-center justify-between gap-2">
+              <Link href={ticketPath(t.number)} className="flex min-w-0 items-baseline gap-2 rounded-control hover:underline"><span className="num type-hint text-hint">#{t.number}</span><span dir="auto" className="min-w-0 truncate text-fg-2">{t.title}</span></Link>
+              <TicketStatusBadge status={t.status} waitingOn={t.waitingOn} onMe={t.mine.turn} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </QuestionCard>
+  );
+}
+
+async function Answers({ user, site, summary: s, providers, requests }: Loaded & { requests: Requests | null; summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
+  const [content, { dns }, events, tickets] = await Promise.all([
     getSiteContent(user, site.id),
     getSiteRenewals(user, site.id),
     // A reminder says again what is on the list already.
     listSiteEvents(user, site, { except: ["monitoring.reminder"], limit: 3 }),
+    requests ? ticketsOfEvents(user.workspace.id, s.problems.map((p) => p.id)) : {},
   ]);
   const tz = user.workspace.timezone;
   const tab = (name: string) => `/sites/${site.id}/${name}`;
@@ -48,7 +89,7 @@ async function Answers({ user, site, summary: s, providers }: Loaded & { summary
   const join = (...parts: (string | false | null | undefined)[]) => <Numbers>{parts.filter(Boolean).join(" · ")}</Numbers>;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
-      <SiteProblems problems={s.problems} paused={s.status === "paused"} ack={ackEventAction} />
+      <SiteProblems problems={s.problems} tickets={tickets} paused={s.status === "paused"} ack={ackEventAction} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <QuestionCard
           question="Is it online?" answer={online.text} tone={online.tone} href={tab("uptime")} more="Uptime"
@@ -79,6 +120,7 @@ async function Answers({ user, site, summary: s, providers }: Loaded & { summary
           question="DNS & email" answer={records.text} tone={records.tone} href={`${tab("renewals")}#dns`} more="Renewals"
           hint={join(known("dns") && `DNS at ${known("dns")}`, known("email") && `email at ${known("email")}`)}
         />
+        {requests && <div className="col-span-full grid"><OpenRequests siteId={site.id} requests={requests} /></div>}
       </div>
       <Card title="Latest events" actions={<Link href={tab("history")} className={`${textLink} inline-flex items-center gap-1`}>History <ArrowRight size={14} aria-hidden className="rtl:rotate-180" /></Link>}>
         {events.length ? (

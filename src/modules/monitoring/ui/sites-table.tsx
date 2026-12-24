@@ -21,7 +21,7 @@ type Show = "" | "problems" | "expiring" | "paused";
 
 const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "" };
 const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "columns", "site"] as const;
-const COLUMNS = [["registrar", "Registrar"], ["hosting", "Host"]] as const;
+const COLUMNS = [["registrar", "Registrar"], ["hosting", "Host"], ["worked", "Last worked on"]] as const;
 
 const SHOWS: { value: Show; label: string; has: (s: Site) => boolean }[] = [
   { value: "", label: "All", has: () => true },
@@ -37,7 +37,7 @@ const choices = (pairs: (readonly [string, string])[]) => [...new Map(pairs)].ma
 
 export const rowId = (siteId: string) => `site-${siteId}`;
 
-export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] }) {
+export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: string[]; /** When each site was last worked on. Null for people who don't see that. */ worked: Record<string, { text: string; exact: string }> | null }) {
   const { values: f, change } = useFilters(KEYS);
   const show = showOf(f.status);
   const name = (pick: (s: Site) => string | null) => choices(sites.flatMap((s) => { const n = pick(s); return n ? [[n, n] as const] : []; }));
@@ -60,7 +60,8 @@ export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] })
       (!on("hosting") || s.hosting === f.hosting),
   );
   const shown = found.filter(SHOWS.find((s) => s.value === show)!.has);
-  const columns = COLUMNS.filter(([key]) => f.columns.split(",").includes(key));
+  const offered = COLUMNS.filter(([key]) => key !== "worked" || worked);
+  const columns = offered.filter(([key]) => f.columns.split(",").includes(key));
   const seesTeam = sites.some((s) => s.team !== null);
   const open = sites.find((s) => s.id === f.site) ?? null;
   const move = (by: 1 | -1) => {
@@ -101,9 +102,9 @@ export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] })
         <div className="ms-auto max-lg:hidden">
           <CheckMenu
             trigger={<Button variant="ghost"><Columns3 /> Columns</Button>}
-            items={COLUMNS.map(([key, label]) => ({
+            items={offered.map(([key, label]) => ({
               label, checked: columns.some(([k]) => k === key),
-              onChange: (checked) => change({ columns: COLUMNS.map(([k]) => k).filter((k) => (k === key ? checked : columns.some(([c]) => c === k))).join(",") }),
+              onChange: (checked) => change({ columns: offered.map(([k]) => k).filter((k) => (k === key ? checked : columns.some(([c]) => c === k))).join(",") }),
             }))}
           />
         </div>
@@ -143,7 +144,7 @@ export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] })
               </td>
               <td className="num whitespace-nowrap max-md:hidden">{formatSeconds(s.loadMs)}</td>
               <td className="max-sm:hidden">{s.next ? <DaysLeft days={s.next.days} name={s.next.label} /> : <span className="text-muted">–</span>}</td>
-              {columns.map(([key]) => <td key={key} className="max-w-44 min-w-28 break-words text-fg-2 max-lg:hidden">{s[key] ?? "–"}</td>)}
+              {columns.map(([key]) => <td key={key} className="max-w-44 min-w-28 break-words text-fg-2 max-lg:hidden">{key === "worked" ? <span title={worked?.[s.id]?.exact}><Numbers>{worked?.[s.id]?.text ?? "Never"}</Numbers></span> : (s[key] ?? "–")}</td>)}
               {seesTeam && <td className="max-md:hidden"><Team people={s.team ?? []} /></td>}
             </tr>
           ))}

@@ -9,6 +9,8 @@ import { events } from "@/core/events/schema";
 import { setSiteStatus } from "@/core/sites/service";
 import { siteAccess } from "@/core/sites/schema";
 import { markRenewed, saveRenewal } from "@/modules/monitoring/renewals";
+import { createTicket, updateTicket } from "@/modules/tickets/service";
+import { logWork } from "@/modules/worklog/service";
 import { getSiteHistory, mergeHistory, type HistoryAction } from "@/modules/monitoring/site-history";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
@@ -81,4 +83,30 @@ describe("actionSentence", () => {
     const { hint } = say("monitoring.where_we_pay", { company: { from: null, to: "Natro" }, loginChanged: true, notesChanged: true });
     expect(hint).toBe("Changed: company, login, notes");
   });
+});
+
+it("shows the tickets and the work log of the site, only to those who may see them", async () => {
+  const ws = await setupWorkspace();
+  const owner = ws.owner.ctx;
+  const [site, other] = [await addSite(owner, `${unique("h")}.com`), await addSite(owner, `${unique("o")}.com`)];
+  const ticket = await createTicket(owner, { siteId: site.id, type: "design", title: "New banner" });
+  await createTicket(owner, { siteId: other.id, type: "design", title: "Elsewhere" });
+  await updateTicket(owner, ticket.number, { priority: "high" });
+  await logWork(owner, site.id, { type: "seo", title: "New titles", doneAt: "2026-01-02" });
+  const read = async (user = owner, show: Parameters<typeof getSiteHistory>[2]["show"] = null) => {
+    const { entries, shows } = await getSiteHistory(user, site, { show, limit: 50 });
+    return { shows, said: entries.flatMap((e) => (e.by === "person" ? [actionSentence(e)] : [])) };
+  };
+  const tickets = await read(owner, "tickets");
+  expect(tickets.said.map((s) => s.title)).toEqual([expect.stringMatching(/changed the ticket #1 New banner$/), expect.stringMatching(/opened the ticket #1 New banner$/)]);
+  expect(tickets.said.map((s) => s.hint)).toEqual(["Priority: Normal → High", null]);
+  expect((await read(owner, "work")).said).toEqual([{ title: expect.stringMatching(/logged work: New titles$/), hint: null }]);
+  expect((await read(owner, "team")).said.some((s) => /ticket|logged/.test(s.title))).toBe(false);
+  expect(tickets.shows).toEqual(["problems", "team", "renewals", "tickets", "work"]);
+
+  const { ctx } = await ws.add("developer");
+  const without = { ...ctx, permissions: new Set([...ctx.permissions].filter((p) => !p.startsWith("tickets.") && !p.startsWith("worklog."))) };
+  const plain = await read(without);
+  expect(plain.shows).not.toContain("tickets");
+  expect(plain.said.some((s) => /ticket|logged/.test(s.title))).toBe(false);
 });

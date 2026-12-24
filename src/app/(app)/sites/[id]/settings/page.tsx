@@ -1,6 +1,11 @@
+import { db } from "@/core/db/client";
+import { getSettings } from "@/core/settings/service";
 import { changedChecks } from "@/modules/monitoring/checks/changed";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
 import { SiteChecksForm } from "@/modules/monitoring/ui/site-checks-form";
+import type { WorklogSettings } from "@/modules/worklog/config";
+import { getSiteReminders } from "@/modules/worklog/service";
+import { SiteRemindersCard } from "@/modules/worklog/ui/reminders";
 import { Question } from "@/ui/question";
 import { loadTab } from "../load";
 import { DangerZone } from "./danger-zone";
@@ -10,6 +15,7 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
   // Without `monitoring.read` there is nothing to set.
   await loadTab(site.id);
   const data = await getSiteMonitoring(user, site.id);
+  const [reminders, defaults] = await Promise.all([may("worklog.manage") ? getSiteReminders(user, site.id) : null, getSettings<WorklogSettings>(db, user.workspace.id, "worklog")]);
   const changed = changedChecks(data.switches, data.config, data.defaults);
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -19,6 +25,7 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
         hint="Leave a number empty to use the default one."
       />
       <SiteChecksForm siteId={site.id} data={data} changed={changed} />
+      {reminders && <SiteRemindersCard siteId={site.id} own={reminders} defaults={defaults} />}
       <DangerZone siteId={site.id} status={site.status} archived={!!site.archivedAt} canWrite={may("core.sites.write")} canArchive={may("core.sites.delete")} />
     </div>
   );

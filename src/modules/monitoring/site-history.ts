@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, not, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, not, notInArray, or, sql } from "drizzle-orm";
 import { activityLog } from "@/core/activity/schema";
 import { db } from "@/core/db/client";
 import { listSiteEvents } from "@/core/events/inbox";
@@ -8,7 +8,7 @@ import { users } from "@/core/users/schema";
 import { siteEventText } from "./problem-text";
 import { incidents, renewals } from "./schema";
 
-export const HISTORY_SHOWS = ["problems", "team", "renewals"] as const;
+export const HISTORY_SHOWS = ["problems", "team", "renewals", "tickets", "work"] as const;
 export type HistoryShow = (typeof HISTORY_SHOWS)[number];
 
 interface Base { id: string; at: Date }
@@ -40,6 +40,9 @@ export function mergeHistory<T extends Base>(lists: { entries: T[]; end: Date | 
 const RENEWED = "monitoring.expiry_renewed";
 /** Events that say that an incident began. */
 const STARTS = ["monitoring.site_down", "monitoring.site_blocked", "monitoring.check_failing", "monitoring.check_critical"];
+/** What other modules write to the log about a site, and who may see it. */
+const OTHERS = { tickets: { target: "ticket", permission: "tickets.read" }, work: { target: "worklog", permission: "worklog.read" } } as const;
+const isOther = (show: HistoryShow | null): show is keyof typeof OTHERS => show !== null && show in OTHERS;
 const aboutRenewals = or(sql`${activityLog.action} like 'renewal.%'`, eq(activityLog.action, "monitoring.manual_expiry"))!;
 
 async function listEvents(user: CurrentUser, site: { id: string; domain: string }, show: HistoryShow | null, limit: number, seesTeam: boolean) {
@@ -73,6 +76,7 @@ async function listEvents(user: CurrentUser, site: { id: string; domain: string 
 }
 
 async function listActions(user: CurrentUser, siteId: string, show: HistoryShow | null, limit: number) {
+  const others = Object.values(OTHERS).filter((o) => can(user, o.permission, { siteId })).map((o) => o.target);
   const rows = await db
     .select({ log: activityLog, name: users.name, event: { type: events.type, payload: events.payload } })
     .from(activityLog)
@@ -84,11 +88,11 @@ async function listActions(user: CurrentUser, siteId: string, show: HistoryShow 
         or(
           and(eq(activityLog.targetType, "site"), eq(activityLog.targetId, siteId)),
           and(eq(activityLog.targetType, "renewal"), inArray(activityLog.targetId, db.select({ id: sql<string>`${renewals.id}::text` }).from(renewals).where(eq(renewals.siteId, siteId)))),
-          and(eq(activityLog.action, "event.ack"), sql`${activityLog.data}->>'siteId' = ${siteId}`),
+          and(or(eq(activityLog.action, "event.ack"), others.length ? inArray(activityLog.targetType, others) : undefined), sql`${activityLog.data}->>'siteId' = ${siteId}`),
         ),
         // Asking for a check changes nothing.
         not(eq(activityLog.action, "job.run")),
-        show === "renewals" ? aboutRenewals : show === "team" ? not(aboutRenewals) : undefined,
+        show === "renewals" ? aboutRenewals : show === "team" ? and(not(aboutRenewals), notInArray(activityLog.targetType, Object.values(OTHERS).map((o) => o.target))) : isOther(show) ? eq(activityLog.targetType, OTHERS[show].target) : undefined,
       ),
     )
     .orderBy(desc(activityLog.createdAt))
@@ -110,8 +114,8 @@ export async function getSiteHistory(user: CurrentUser, site: { id: string; doma
   const seesTeam = can(user, "core.sites.internal", { siteId: site.id });
   // One more than fits, to know if there is more.
   const [checks, people] = await Promise.all([
-    show === "team" ? null : listEvents(user, site, show, o.limit + 1, seesTeam),
+    show === "team" || isOther(show) ? null : listEvents(user, site, show, o.limit + 1, seesTeam),
     show === "problems" || !seesTeam ? null : listActions(user, site.id, show, o.limit + 1),
   ]);
-  return { ...mergeHistory<HistoryEntry>([checks, people].filter((l) => l !== null), o.limit), seesTeam };
+  return { ...mergeHistory<HistoryEntry>([checks, people].filter((l) => l !== null), o.limit), shows: HISTORY_SHOWS.filter((s) => (s !== "team" && !isOther(s)) || (seesTeam && (!isOther(s) || can(user, OTHERS[s].permission, { siteId: site.id })))) };
 }

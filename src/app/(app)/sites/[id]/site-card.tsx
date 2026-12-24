@@ -5,6 +5,8 @@ import { can } from "@/core/permissions/can";
 import { quickLinks } from "@/modules/monitoring/quick-links";
 import { Company } from "@/modules/monitoring/ui/bought-at";
 import { EditPay, EditProvider, ProviderValue, Sourced, type Providers } from "@/modules/monitoring/ui/site-providers";
+import type { getWorkSummary } from "@/modules/worklog/service";
+import { LastWork } from "@/modules/worklog/ui/work-list";
 import { Dialog } from "@/ui/dialog";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
@@ -12,6 +14,7 @@ import { Avatar, Badge, Details, LinkButton, Notice, textLink } from "@/ui/kit";
 import type { loadSite } from "./load";
 
 type Loaded = Awaited<ReturnType<typeof loadSite>>;
+type WorkSummary = Awaited<ReturnType<typeof getWorkSummary>>;
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="space-y-3 border-t border-line pt-4 first:border-0 first:pt-0">
@@ -32,8 +35,8 @@ const Row = ({ label, edit, children }: { label: string; edit?: ReactNode; child
 
 const none = (text: string) => <span className="text-hint">{text}</span>;
 
-/** Who, where, and the links: what people look for first. `providers` is null for people who don't see the monitoring. */
-export function SiteCard({ user, site, providers }: Loaded & { providers: Providers | null }) {
+/** Who, where, and the links: what people look for first. `providers` is null for people who don't see the monitoring, `work` for those who don't see the work log. */
+export function SiteCard({ user, site, providers, work }: Loaded & { providers: Providers | null; work: WorkSummary | null }) {
   const resource = { siteId: site.id };
   const manage = can(user, "monitoring.renewals.manage", resource);
   const edit = (label: string) => can(user, "core.sites.write", resource) && (
@@ -69,6 +72,12 @@ export function SiteCard({ user, site, providers }: Loaded & { providers: Provid
           </Row>
         )}
       </Section>
+      {work && (
+        <Section title="Last worked on">
+          <Row label="Last design update"><LastWork summary={work} type="design" /></Row>
+          <Row label="Last technical update"><LastWork summary={work} type="technical" /></Row>
+        </Section>
+      )}
       {providers && (
         <>
           <Section title="Where it lives">

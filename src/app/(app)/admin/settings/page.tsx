@@ -8,6 +8,10 @@ import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/set
 import { getCoreSettings, getSettings, listModules } from "@/core/settings/service";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
 import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
+import type { TicketSettings } from "@/modules/tickets/config";
+import { TicketSettingsCard } from "@/modules/tickets/ui/settings-card";
+import type { WorklogSettings } from "@/modules/worklog/config";
+import { WorklogSettingsCard } from "@/modules/worklog/ui/reminders";
 import { ActionButton, FormDialog, SettingsForm } from "@/ui/form";
 import { eventName, formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
@@ -32,18 +36,22 @@ const failedAt = (at: string, timezone: string) => {
 export default async function SettingsPage() {
   const user = await requirePage("core.settings.manage");
   const { id, name, timezone } = user.workspace;
-  const [settings, modules, sent, email, monitoring] = await Promise.all([
+  const [settings, modules, sent, email, monitoring, tickets, worklog] = await Promise.all([
     getCoreSettings(db, id),
     listModules(user),
     recentNotifications(user),
     emailStatus(user),
     user.enabledModules.has("monitoring") ? getSettings<MonitoringSettings>(db, id, "monitoring") : null,
+    user.enabledModules.has("tickets") ? getSettings<TicketSettings>(db, id, "tickets") : null,
+    user.enabledModules.has("worklog") ? getSettings<WorklogSettings>(db, id, "worklog") : null,
   ]);
   const providers = [email.primary, email.fallback].filter((p): p is EmailProvider => p !== null);
   const zones = [...new Set([timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
   const sections = [
     { id: "workspace", label: "Workspace and alerts" },
     ...(monitoring ? [{ id: "monitoring", label: "Monitoring" }] : []),
+    ...(tickets ? [{ id: "tickets", label: "Tickets" }] : []),
+    ...(worklog ? [{ id: "worklog", label: "Work log" }] : []),
     { id: "notifications", label: "Latest alerts" },
     { id: "danger", label: "Danger zone" },
   ];
@@ -88,6 +96,8 @@ export default async function SettingsPage() {
             </Card>
           </div>
           {monitoring && <div id="monitoring"><MonitoringSettingsCard settings={monitoring} /></div>}
+          {tickets && <div id="tickets"><TicketSettingsCard settings={tickets} /></div>}
+          {worklog && <div id="worklog"><WorklogSettingsCard settings={worklog} /></div>}
           <div id="notifications">
             <Card title="Latest alerts" hint="What we sent, and whether it arrived" actions={
               <FormDialog label="Send test alert" title="Send test alert" description="Shows up here in a few seconds." action={testAlertAction} submit="Send">

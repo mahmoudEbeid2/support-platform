@@ -28,6 +28,8 @@ function targetHref(user: CurrentUser, r: Row) {
     case "site": return can(user, "core.sites.read") ? `/sites/${id}` : null;
     case "client": return can(user, "core.clients.read") ? `/clients/${id}` : null;
     case "renewal": return can(user, "monitoring.renewals.manage") ? `/renewals/${id}` : null;
+    case "ticket": return can(user, "tickets.read") ? `/tickets/${id}` : null;
+    case "worklog": return typeof r.data?.siteId === "string" && can(user, "worklog.read") ? `/sites/${r.data.siteId}/work-log` : null;
     case "role": return can(user, "core.roles.manage") ? `/admin/roles/${id}` : null;
     case "job": return can(user, "core.jobs.read") ? `/admin/jobs/${id}` : null;
     case "module": return can(user, "core.settings.manage") ? "/admin/settings" : null;
