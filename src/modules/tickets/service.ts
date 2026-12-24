@@ -191,7 +191,7 @@ export async function createTicket(user: CurrentUser, input: NewTicket) {
     await attach(tx, user, files, ticket.id, null);
     const me = user.name || user.email;
     await notifyPeople(tx, ticket, people, {
-      actorId: user.id, text: ticket.description, group: false,
+      actorId: user.id, text: ticket.description, group: false, about: { kind: "created", title: `${me} opened` },
       news: [
         { userId: assigneeId, kind: "assigned", title: `${me} asked you for` },
         ...findMentions(ticket.description, people).map((userId) => ({ userId, kind: "mention" as const, title: `${me} mentioned you in` })),
@@ -227,7 +227,7 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
     const me = user.name || user.email;
     const involved = [ticket.requesterId, ticket.assigneeId, ticket.waitingOnUserId, ...authors];
     await notifyPeople(tx, ticket, people, {
-      actorId: user.id, text: body || `${files.length} file${files.length === 1 ? "" : "s"}`, group: true,
+      actorId: user.id, text: body || `${files.length} file${files.length === 1 ? "" : "s"}`, group: true, about: { kind: "reply", title: `${me} replied on` },
       news: [
         ...involved.map((userId) => ({ userId, kind: "reply" as NewsKind, title: `${me} replied on` })),
         ...(sendBack ? [{ userId: ticket.waitingOnUserId, kind: "turn" as const, title: `${me} is waiting for you on` }] : []),
@@ -271,6 +271,7 @@ export const ticketChanges = z.object({
   clientVisible: z.boolean().optional(),
 });
 
+const STATUS_NEWS: Record<TicketStatus, string> = { new: "reopened", in_progress: "started on", waiting: "is waiting for someone on", done: "finished" };
 const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
 export async function updateTicket(user: CurrentUser, number: number, input: z.input<typeof ticketChanges>) {
@@ -310,7 +311,7 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
       ticket = changed;
     }
     await dropWaitingEmails(tx, ticket.id, user.email);
-    await notifyPeople(tx, ticket, people, { actorId: user.id, news, text: "", group: true });
+    await notifyPeople(tx, ticket, people, { actorId: user.id, news, text: "", group: true, about: ticket.status === before.status ? undefined : { kind: "status", title: `${me} ${STATUS_NEWS[ticket.status]}` } });
     return ticket;
   });
 }

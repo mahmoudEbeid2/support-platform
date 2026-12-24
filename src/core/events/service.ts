@@ -1,12 +1,17 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
-import type { EventRecord, RenderedEvent } from "@/core/modules/types";
+import { addToInbox } from "@/core/inbox/service";
+import type { EventRecord, RenderedEvent, Severity } from "@/core/modules/types";
 import type { EmailProvider } from "@/core/notifications/email/config";
+import { quietUntil } from "@/core/notifications/quiet";
+import { routeNews, type Routed } from "@/core/notifications/rules/route";
+import { eventEscalations } from "@/core/notifications/schema";
 import { appUrl } from "@/core/notifications/send";
-import { roles } from "@/core/permissions/schema";
+import { alertList } from "@/core/recipients/resolve";
 import { getCoreSettings } from "@/core/settings/service";
-import { users, workspaceMembers } from "@/core/users/schema";
-import { eventDef } from "@/registry";
+import { sites } from "@/core/sites/schema";
+import { workspaces } from "@/core/workspaces/schema";
+import { eventDef, kindDefs } from "@/registry";
 import { events, notifications } from "./schema";
 
 export type Recipient = Pick<typeof notifications.$inferInsert, "channel" | "recipient">;
@@ -21,36 +26,90 @@ export interface NewEvent {
   payload?: Record<string, unknown>;
   /** Only emails, and only with this provider. */
   onlyProvider?: EmailProvider;
-  /** Instead of the people and the group that get the alerts. */
+  /** Instead of the people in the notification rules. */
   to?: Recipient[];
   /** Not before this. */
   sendAt?: Date;
+  /** With `to`: the end of the quiet hours, when they are on. */
+  held?: Date | null;
+  /** Who did it. They don't need to hear about it. */
+  except?: string;
 }
 
 /**
  * Writes the event and queues its notifications together. Pass the open
  * transaction that changed the state. Returns false for a duplicate.
  */
-export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, ...e }: NewEvent): Promise<boolean> {
+export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, held, except, ...e }: NewEvent): Promise<boolean> {
   const def = eventDef(e.module, e.type);
   if (!def) throw new Error(`Unknown event type: ${e.module}/${e.type}`);
   const payload = e.payload ?? {};
-  const severity = typeof def.severity === "function" ? def.severity(payload) : def.severity;
+  const severity = resolve(def.severity, payload);
   return ex.transaction(async (tx) => {
     const [row] = await tx
       .insert(events)
       .values({ ...e, severity, payload })
       .onConflictDoNothing({ target: [events.workspaceId, events.dedupeKey] })
-      .returning({ id: events.id });
+      .returning();
     if (!row) return false;
-    if (def.notify === false) return true;
-    const recipients = (to ?? (await alertRecipients(tx, e.workspaceId))).filter((r) => (!onlyProvider && def.notify !== "email") || r.channel === "email");
-    if (recipients.length) {
-      await tx.insert(notifications).values(recipients.map((r) => ({ ...r, workspaceId: e.workspaceId, eventId: row.id, onlyProvider, nextAttemptAt: sendAt })));
+    if (to) {
+      await queue(tx, row, to.filter((r) => !onlyProvider || r.channel === "email"), { onlyProvider, sendAt, held });
+      return true;
+    }
+    if (!def.kind) return true;
+    const kind = resolve(def.kind, payload);
+    const routed = await routeNews(tx, {
+      workspaceId: e.workspaceId, siteId: e.siteId ?? null, kind, severity, weight: def.weight && resolve(def.weight, payload), permission: def.readPermission, except,
+      daysLeft: typeof payload.daysLeft === "number" ? payload.daysLeft : undefined,
+    });
+    await deliver(tx, row, kind, routed, { sendAt });
+    if (def.ackPermission && routed.escalations.length) {
+      await tx.insert(eventEscalations).values(routed.escalations.map((x) => ({ workspaceId: e.workspaceId, eventId: row.id, ruleId: x.ruleId, dueAt: new Date(Date.now() + x.minutes * 60_000) }))).onConflictDoNothing();
     }
     return true;
   });
 }
+
+const resolve = <T extends string>(v: T | ((payload: Record<string, unknown>) => T), payload: Record<string, unknown>): T => (typeof v === "function" ? v(payload) : v);
+type EventRow = typeof events.$inferSelect;
+
+/** Only critical news leaves the app during the quiet hours. Null: send it now. */
+export async function heldUntil(ex: Executor, workspaceId: string, severity: Severity, now = new Date()) {
+  if (severity === "critical") return null;
+  const { quietFrom, quietTo } = await getCoreSettings(ex, workspaceId);
+  if (!quietFrom || !quietTo) return null;
+  const [w] = await ex.select({ timezone: workspaces.timezone }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  return quietUntil(now, w!.timezone, quietFrom, quietTo);
+}
+
+async function queue(tx: Executor, e: EventRow, to: Recipient[], o: { onlyProvider?: EmailProvider; sendAt?: Date; held?: Date | null; escalated?: boolean } = {}) {
+  if (!to.length) return;
+  const nextAttemptAt = o.held && (!o.sendAt || o.held > o.sendAt) ? o.held : o.sendAt;
+  await tx
+    .insert(notifications)
+    .values(to.map((r) => ({ ...r, workspaceId: e.workspaceId, eventId: e.id, onlyProvider: o.onlyProvider, nextAttemptAt, heldUntil: o.held, escalated: o.escalated })))
+    .onConflictDoNothing();
+}
+
+/** Hands an event to the people the rules found: in the app at once, and to the outbox for the rest. */
+export async function deliver(tx: Executor, e: EventRow, kind: string, to: Omit<Routed, "escalations">, o: { sendAt?: Date; escalated?: boolean } = {}) {
+  const out: Recipient[] = [...to.emails.map((recipient) => ({ channel: "email" as const, recipient })), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient }))];
+  if (out.length) await queue(tx, e, out, { ...o, held: await heldUntil(tx, e.workspaceId, e.severity) });
+  if (!to.inApp.length) return;
+  const def = eventDef(e.module, e.type)!;
+  const [w] = await tx.select({ timezone: workspaces.timezone }).from(workspaces).where(eq(workspaces.id, e.workspaceId));
+  const [site] = e.siteId ? await tx.select({ id: sites.id, name: sites.name, domain: sites.domain }).from(sites).where(eq(sites.id, e.siteId)) : [];
+  const { title, lines } = renderEvent(e.module, { ...e, site: site ?? null }, w!.timezone);
+  await addToInbox(tx, to.inApp.map((p) => ({
+    workspaceId: e.workspaceId, userId: p.id, permission: def.readPermission, siteId: e.siteId, eventId: e.id, kind, category: kindDefs.get(kind)!.category, severity: e.severity,
+    title: `${o.escalated ? "Nobody is on it yet: " : ""}${withoutIcon(title)}`, body: lines.join(" · ").slice(0, 300),
+    href: def.path?.(e) ?? (e.siteId ? `/sites/${e.siteId}` : "/dashboard"),
+  })));
+}
+
+const ICON = /^\p{Extended_Pictographic}\uFE0F?\s*/u;
+/** The icon is for email and Telegram. */
+export const withoutIcon = (title: string) => title.replace(ICON, "");
 
 /** Resolves events whose problem is over: they leave the open list, acknowledged or not. */
 export async function closeEvents(
@@ -72,22 +131,10 @@ export async function closeEvents(
     );
 }
 
+/** For what goes to the alert list and nobody else, such as a test. */
 export async function alertRecipients(ex: Executor, workspaceId: string): Promise<Recipient[]> {
-  const settings = await getCoreSettings(ex, workspaceId);
-  let emails = settings.alertEmails;
-  if (emails.length === 0) {
-    const owners = await ex
-      .select({ email: users.email })
-      .from(workspaceMembers)
-      .innerJoin(users, eq(users.id, workspaceMembers.userId))
-      .innerJoin(roles, eq(roles.id, workspaceMembers.roleId))
-      .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.status, "active"), eq(roles.isOwner, true)));
-    emails = owners.map((o) => o.email);
-  }
-  return [
-    ...[...new Set(emails.map((e) => e.toLowerCase()))].map((recipient) => ({ channel: "email" as const, recipient })),
-    ...(settings.telegramChatId ? [{ channel: "telegram" as const, recipient: settings.telegramChatId }] : []),
-  ];
+  const { emails, chats } = await alertList(ex, workspaceId);
+  return [...emails.map((recipient) => ({ channel: "email" as const, recipient })), ...chats.map((recipient) => ({ channel: "telegram" as const, recipient }))];
 }
 
 export function renderEvent(module: string, event: EventRecord, timezone: string): RenderedEvent {

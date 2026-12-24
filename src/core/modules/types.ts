@@ -1,6 +1,7 @@
 import type { ZodType } from "zod";
 import type { Tx } from "@/core/db/client";
 import type { JobError } from "@/core/jobs/schema";
+import type { NewsCategory } from "@/core/notifications/categories";
 import type { CurrentUser } from "@/core/permissions/can";
 
 export type Severity = "info" | "warning" | "critical";
@@ -85,8 +86,14 @@ export interface EventTypeDef {
   ackPermission?: Permission;
   /** For news without an end, such as "X changed": acknowledging it takes it off the open list. */
   closeOnAck?: boolean;
-  /** False keeps the event in the system without sending email/Telegram. "email" leaves out Telegram. */
-  notify?: boolean | "email";
+  /** What the rules call it, from `kinds` of the manifest. Without it, it only goes where the code sends it. */
+  kind?: string | ((payload: Record<string, unknown>) => string);
+  /** For the end of a problem: how bad that problem was. */
+  weight?: Severity | ((payload: Record<string, unknown>) => Severity);
+  /** The page in this app that shows more. Without it, the page of the site. */
+  path?(e: { type: string; payload: Record<string, unknown>; siteId: string | null }): string;
+  /** False: it repeats something that is in the history of the site already. */
+  history?: false;
   /** For events that belong to an open problem. */
   problem?(event: EventFacts, ctx: { now: Date; date(d: Date): string }): ProblemInfo;
   /** `link` turns an app path into an absolute URL, `date` formats in the workspace timezone. */
@@ -105,6 +112,12 @@ export interface JobDef {
   retries: number;
 }
 
+/** One kind of news that people can choose to hear about. */
+export interface KindDef {
+  category: NewsCategory;
+  label: string;
+}
+
 /** Plain data and pure functions only: imported by both `web` and `worker`. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface ModuleManifest<S = any> {
@@ -114,6 +127,8 @@ export interface ModuleManifest<S = any> {
   defaultGrants: Partial<Record<Exclude<SystemRoleKey, "owner">, Permission[]>>;
   nav: NavItem[];
   siteTabs: SiteTab[];
+  /** The catalog for the notification rules. The keys start with the key of the module. */
+  kinds?: Record<string, KindDef>;
   events: Record<string, EventTypeDef>;
   jobs: JobDef[];
   settings?: { schema: ZodType<S>; defaults: S };

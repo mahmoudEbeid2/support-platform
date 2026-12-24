@@ -27,7 +27,7 @@ describe("notifications", () => {
       timezone: "Africa/Cairo",
       settings: { telegramChatId: "-100123", alertEmails: ["Ops@example.com", "ops@example.com"] },
     });
-    const event = { workspaceId: workspace.id, module: "core", type: "alert.test", dedupeKey: "same", payload: { by: "me" } };
+    const event = { workspaceId: workspace.id, module: "core", type: "job.recovered", dedupeKey: "same", payload: { label: "Test job" } };
     const results = await Promise.all([1, 2, 3].map(() => emitEvent(db, event)));
     expect(results.filter(Boolean)).toHaveLength(1);
     const sent: string[] = [];
@@ -36,7 +36,7 @@ describe("notifications", () => {
       telegram: async (to, m) => void sent.push(`telegram ${to} ${m.title}`),
     };
     await Promise.all([dispatchNotifications(senders), dispatchNotifications(senders)]);
-    expect(sent.sort()).toEqual(["email ops@example.com ✅ Test alert", "telegram -100123 ✅ Test alert"]);
+    expect(sent.sort()).toEqual(['email ops@example.com 🟢 Job "Test job" is running again', 'telegram -100123 🟢 Job "Test job" is running again']);
   });
 
   it("falls back to the Owners, retries failures and records the error", async () => {

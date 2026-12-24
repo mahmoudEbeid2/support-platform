@@ -72,7 +72,7 @@ describe("each kind of target", () => {
     const everywhere = await team(unique("All"), [dev, admin]);
     const limited = await team(unique("Limited"), [dev, admin], { siteScope: "sites", siteIds: [other.id], telegramChatId: "-1001" });
     expect(await ids([{ type: "team", id: everywhere.id }])).toEqual(same(dev, admin));
-    expect(await resolve([{ type: "team", id: limited.id }])).toEqual({ people: [], teams: [] });
+    expect(await resolve([{ type: "team", id: limited.id }])).toEqual({ people: [], teams: [], emails: [], chats: [] });
     expect(await resolve([{ type: "everyone" }, { type: "team", id: limited.id }], { siteId: other.id })).toMatchObject({ teams: [{ id: limited.id, telegramChatId: "-1001", via: 1 }] });
     // News about no site isn't about their sites either.
     expect(await ids([{ type: "team", id: limited.id }], { siteId: null })).toEqual([]);

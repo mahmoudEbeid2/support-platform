@@ -1,5 +1,5 @@
 import { coreManifest } from "@/core/manifest";
-import type { EventTypeDef, JobDef, ModuleManifest, PermissionDef } from "@/core/modules/types";
+import type { EventTypeDef, JobDef, KindDef, ModuleManifest, PermissionDef } from "@/core/modules/types";
 import { monitoringManifest } from "@/modules/monitoring/manifest";
 import { ticketsManifest } from "@/modules/tickets/manifest";
 import { worklogManifest } from "@/modules/worklog/manifest";
@@ -15,6 +15,11 @@ export const permissionDefs = new Map<string, PermissionDef & { module: string }
 
 export const jobDefs = new Map<string, JobDef & { module: string }>(
   modules.flatMap((m) => m.jobs.map((j) => [j.key, { ...j, module: m.key }] as const)),
+);
+
+/** Everything people can choose to hear about. */
+export const kindDefs = new Map<string, KindDef & { module: string }>(
+  modules.flatMap((m) => Object.entries(m.kinds ?? {}).map(([key, k]) => [key, { ...k, module: m.key }] as const)),
 );
 
 export const eventDef = (module: string, type: string): EventTypeDef | undefined => getModule(module)?.events[type];

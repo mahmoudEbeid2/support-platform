@@ -53,7 +53,7 @@ export default async function SettingsPage() {
     ...(monitoring ? [{ id: "monitoring", label: "Monitoring" }] : []),
     ...(tickets ? [{ id: "tickets", label: "Tickets" }] : []),
     ...(worklog ? [{ id: "worklog", label: "Work log" }] : []),
-    { id: "notifications", label: "Latest alerts" },
+    { id: "log", label: "Latest alerts" },
     { id: "danger", label: "Danger zone" },
   ];
   return (
@@ -109,7 +109,7 @@ export default async function SettingsPage() {
       {monitoring && <div id="monitoring"><MonitoringSettingsCard settings={monitoring} /></div>}
       {tickets && <div id="tickets"><TicketSettingsCard settings={tickets} /></div>}
       {worklog && <div id="worklog"><WorklogSettingsCard settings={worklog} /></div>}
-      <div id="notifications">
+      <div id="log">
         <Card title="Latest alerts" hint="What we sent, and whether it arrived" actions={
           <FormDialog label="Send test alert" title="Send test alert" description="Shows up here in a few seconds." action={testAlertAction} submit="Send">
             <Field label="Send with" hint="With one provider, only the emails go out: no Telegram, no fallback and no retry.">
@@ -130,6 +130,8 @@ export default async function SettingsPage() {
                       <p className="type-label">{eventName(n.type)}</p>
                       <p className="type-hint wrap-anywhere text-muted">{n.channel === "telegram" ? "Telegram" : "Email"} to <span className={n.channel === "telegram" ? "num" : undefined}>{n.recipient}</span>{n.provider && ` with ${providerName[n.provider]}`}</p>
                       {n.status === "sent" && n.failures?.map((f) => <p key={f.provider} className="type-hint mt-1 wrap-anywhere text-warn-text">{providerName[f.provider]} failed: {f.error}</p>)}
+                      {n.bundled && <p className="type-hint mt-1 text-hint">In the summary after the quiet hours</p>}
+                      {n.status === "pending" && n.heldUntil && <p className="type-hint mt-1 text-hint">Waits for the end of the quiet hours</p>}
                       {n.error && <p className="type-hint mt-1 wrap-anywhere text-bad-text">{n.error}</p>}
                     </div>
                     <div className="type-hint flex items-center gap-3 text-hint"><RelativeTime date={n.createdAt} exact={formatDate(n.createdAt, timezone)} /><Badge tone={look.tone} icon={look.icon}>{look.label}</Badge></div>

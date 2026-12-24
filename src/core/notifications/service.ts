@@ -1,15 +1,18 @@
-import { and, desc, eq, gt, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { deliveryLog, events, notifications } from "@/core/events/schema";
-import { emitEvent, renderEvent } from "@/core/events/service";
+import { alertRecipients, deliver, emitEvent, renderEvent } from "@/core/events/service";
 import type { RenderedEvent } from "@/core/modules/types";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { getCoreSettings } from "@/core/settings/service";
 import { sites } from "@/core/sites/schema";
 import { workspaces } from "@/core/workspaces/schema";
+import { eventDef } from "@/registry";
 import { type EmailProvider, type EmailSetup, emailSetup, missingSettings, providerName } from "./email/config";
 import { type Delivery, DeliveryError, type DeliverOptions } from "./email/deliver";
+import { deliverTo } from "./rules/route";
+import { eventEscalations, notificationRules } from "./schema";
 import { type Email, sendEmail, sendTelegram } from "./send";
 
 const MAX_ATTEMPTS = 8;
@@ -79,12 +82,75 @@ async function attempt(n: Row, message: RenderedEvent, senders: Senders, setup: 
   }
 }
 
+/** What the quiet hours kept back: one message for each address, or as it was when there is only one. */
+async function releaseHeld() {
+  await db.transaction(async (tx) => {
+    // One at a time: two workers that each see a part of it would send two summaries.
+    const lock = await tx.execute<{ ok: boolean }>(sql`select pg_try_advisory_xact_lock(hashtext('release-held')) as ok`);
+    if (!lock.rows[0]?.ok) return;
+    const rows = await tx
+      .select({ n: notifications, e: events, timezone: workspaces.timezone, site: { id: sites.id, name: sites.name, domain: sites.domain } })
+      .from(notifications)
+      .innerJoin(events, eq(events.id, notifications.eventId))
+      .innerJoin(workspaces, eq(workspaces.id, notifications.workspaceId))
+      .leftJoin(sites, eq(sites.id, events.siteId))
+      .where(and(eq(notifications.status, "pending"), lte(notifications.heldUntil, sql`now()`), lte(notifications.nextAttemptAt, sql`now()`)))
+      .orderBy(events.createdAt)
+      .limit(1000)
+      .for("update", { of: notifications, skipLocked: true });
+    const groups: Record<string, typeof rows> = {};
+    for (const r of rows) (groups[`${r.n.workspaceId} ${r.n.channel} ${r.n.recipient}`] ??= []).push(r);
+    for (const group of Object.values(groups)) {
+      const ids = group.map((r) => r.n.id);
+      if (group.length === 1) {
+        await tx.update(notifications).set({ heldUntil: null }).where(inArray(notifications.id, ids));
+        continue;
+      }
+      const { workspaceId, channel, recipient } = group[0]!.n;
+      const items = group.map(({ e, site, timezone }) => ({ title: renderEvent(e.module, { ...e, site }, timezone).title, at: e.createdAt.toISOString() }));
+      await emitEvent(tx, { workspaceId, module: "core", type: "news.summary", dedupeKey: `news.summary:${crypto.randomUUID()}`, payload: { items }, to: [{ channel, recipient }] });
+      await tx.update(notifications).set({ status: "sent", bundled: true, sentAt: new Date() }).where(inArray(notifications.id, ids));
+    }
+  });
+}
+
+/** Tells more people about problems nobody took in time. */
+export async function escalateDue() {
+  const due = await db.select({ id: eventEscalations.id }).from(eventEscalations).where(and(isNull(eventEscalations.doneAt), lte(eventEscalations.dueAt, sql`now()`))).limit(100);
+  for (const { id } of due) {
+    await db.transaction(async (tx) => {
+      const [x] = await tx.update(eventEscalations).set({ doneAt: new Date() }).where(and(eq(eventEscalations.id, id), isNull(eventEscalations.doneAt))).returning();
+      if (!x) return;
+      const [rule] = await tx.select().from(notificationRules).where(eq(notificationRules.id, x.ruleId));
+      // Locked, so "I'm on it" can't come in between.
+      const [event] = await tx.select().from(events).where(eq(events.id, x.eventId)).for("update");
+      if (!rule?.enabled || !event || event.ackedAt || event.resolvedAt) return;
+      const def = eventDef(event.module, event.type);
+      if (!def?.kind) return;
+      const kind = typeof def.kind === "function" ? def.kind(event.payload) : def.kind;
+      const to = await deliverTo(tx, { workspaceId: event.workspaceId, siteId: event.siteId, kind, severity: event.severity, permission: def.readPermission }, [{ targets: rule.escalateTargets, channels: rule.channels }]);
+      await deliver(tx, event, kind, to, { escalated: true });
+    });
+  }
+  return due.length;
+}
+
+/** Says that messages don't arrive: once a day for each channel, and never about itself. */
+async function reportFailure(n: Row, type: string, error: string | null) {
+  if (type === "alert.test" || type === "delivery.failing") return;
+  await emitEvent(db, {
+    workspaceId: n.workspaceId, module: "core", type: "delivery.failing", dedupeKey: `delivery.failing:${n.channel}:${new Date().toISOString().slice(0, 10)}`,
+    payload: { channel: n.channel, recipient: n.recipient, error },
+  }).catch((err: Error) => console.error("[notifications] report:", err.message));
+}
+
 /** Sends what is due. Returns how many were attempted. */
 export async function dispatchNotifications(senders: Senders = realSenders) {
+  await releaseHeld();
   const due = db
     .select({ id: notifications.id })
     .from(notifications)
-    .where(sql`${notifications.status} = 'pending' and ${notifications.nextAttemptAt} <= now()`)
+    .where(sql`${notifications.status} = 'pending' and ${notifications.nextAttemptAt} <= now() and ${notifications.heldUntil} is null`)
     .orderBy(notifications.createdAt)
     .limit(20)
     .for("update", { skipLocked: true });
@@ -109,9 +175,12 @@ export async function dispatchNotifications(senders: Senders = realSenders) {
   await Promise.all(
     rows.map(async ({ n, e, timezone, site }) => {
       const { emailProvider } = await getCoreSettings(db, n.workspaceId);
-      const result = await attempt(n, renderEvent(e.module, { ...e, site }, timezone), senders, emailSetup(process.env, emailProvider));
+      const message = renderEvent(e.module, { ...e, site }, timezone);
+      if (n.escalated) message.title = `Nobody is on it yet: ${message.title}`;
+      const result = await attempt(n, message, senders, emailSetup(process.env, emailProvider));
       await change(n.id, result);
       await logDelivery(n, e.type, result);
+      if (result.status === "failed") await reportFailure(n, e.type, result.error ?? null);
     }),
   );
   return rows.length;
@@ -128,6 +197,7 @@ export async function sendTestAlert(user: CurrentUser, onlyProvider?: EmailProvi
     dedupeKey: `alert.test:${crypto.randomUUID()}`,
     payload: { by: user.email },
     onlyProvider,
+    to: await alertRecipients(db, user.workspace.id),
   });
 }
 
@@ -135,7 +205,7 @@ export async function sendTestAlert(user: CurrentUser, onlyProvider?: EmailProvi
 export async function emailStatus(user: CurrentUser) {
   authorize(user, "core.settings.manage");
   const { emailProvider } = await getCoreSettings(db, user.workspace.id);
-  const sent = and(eq(notifications.workspaceId, user.workspace.id), eq(notifications.channel, "email"), eq(notifications.status, "sent"));
+  const sent = and(eq(notifications.workspaceId, user.workspace.id), eq(notifications.channel, "email"), eq(notifications.status, "sent"), eq(notifications.bundled, false));
   const latest = async (where?: SQL) => {
     const [row] = await db
       .select({ at: notifications.sentAt, provider: notifications.provider, failures: notifications.failures })
@@ -154,7 +224,7 @@ export async function recentNotifications(user: CurrentUser) {
   return db
     .select({
       id: notifications.id, channel: notifications.channel, recipient: notifications.recipient,
-      status: notifications.status, error: notifications.error, provider: notifications.provider, failures: notifications.failures, createdAt: notifications.createdAt, type: events.type,
+      status: notifications.status, error: notifications.error, provider: notifications.provider, failures: notifications.failures, bundled: notifications.bundled, heldUntil: notifications.heldUntil, createdAt: notifications.createdAt, type: events.type,
     })
     .from(notifications)
     .innerJoin(events, eq(events.id, notifications.eventId))

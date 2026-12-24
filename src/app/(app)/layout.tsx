@@ -17,8 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     can(user, "core.jobs.read") ? getSystemWarnings(user) : [],
     getLiveStatus(user),
     can(user, "core.sites.read") ? listSites(user) : [],
-    // Only tickets write to it for now.
-    can(user, "tickets.read") ? getInbox(user) : null,
+    getInbox(user),
     cookies(),
   ]);
   return (

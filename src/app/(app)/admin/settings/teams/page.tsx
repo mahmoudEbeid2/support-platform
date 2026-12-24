@@ -1,10 +1,13 @@
 import { Globe, Send, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
+import { CATEGORY_LABELS } from "@/core/notifications/categories";
+import { categoriesOfTeams } from "@/core/notifications/rules/service";
 import { deleteTeamAction, testTeamGroupAction } from "@/core/teams/actions";
 import { listTeams, teamOptions } from "@/core/teams/service";
 import { ActionButton } from "@/ui/form";
 import { Avatar, Badge, Empty } from "@/ui/kit";
+import { NewsIcon } from "@/ui/news";
 import { TeamIcon } from "@/ui/team";
 import { SettingsFrame } from "../settings-frame";
 import { TeamDialog } from "./team-dialog";
@@ -15,7 +18,7 @@ const SHOWN = 6;
 
 export default async function TeamsPage() {
   const user = await requirePage("teams.manage");
-  const [teams, options] = await Promise.all([listTeams(user), teamOptions(user)]);
+  const [teams, options, hears] = await Promise.all([listTeams(user), teamOptions(user), categoriesOfTeams(user)]);
   return (
     <SettingsFrame user={user} here="/admin/settings/teams" title="Teams" sub="Groups of people who hear about the same things." action={<TeamDialog options={options} />}>
       {teams.length ? (
@@ -27,6 +30,7 @@ export default async function TeamsPage() {
                 <h2 className="type-label wrap-anywhere">{t.name}</h2>
                 {t.description && <p className="type-hint wrap-anywhere text-muted">{t.description}</p>}
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {hears[t.id]?.map((c) => <span key={c} className="type-hint inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-fg-2"><NewsIcon category={c} size={12} /> {CATEGORY_LABELS[c].label}</span>)}
                   {t.siteScope === "sites" && <Badge icon={Globe}>{t.siteIds.length === 1 ? "1 site" : `${t.siteIds.length} sites`}</Badge>}
                   {t.telegramChatId && <Badge icon={Send}>Own Telegram group</Badge>}
                 </div>

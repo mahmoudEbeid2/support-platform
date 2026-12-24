@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
-import { alertRecipients, emitEvent } from "@/core/events/service";
+import { emitEvent } from "@/core/events/service";
 import type { EventFacts, ProblemInfo } from "@/core/modules/types";
 import type { CurrentUser } from "@/core/permissions/can";
 import { getSettings } from "@/core/settings/service";
@@ -86,12 +86,11 @@ async function openTicket(tx: Tx, { event, info, key }: { event: Event; info: In
     title: info.short.slice(0, 200), status: onIt ? "in_progress" : "new", priority: urgent ? "urgent" : "normal",
     description: [info.text, `See more under [${label}](${href}).`, ...(previous ? [`This happened before, see #${previous.number}.`] : [])].join("\n\n"),
   }, null);
-  await notifyPeople(tx, ticket, people, { actorId: null, text: info.text, group: false, news: [{ userId: assigneeId, kind: "assigned", title: "Assigned to you:" }] });
+  await notifyPeople(tx, ticket, people, { actorId: null, text: info.text, group: false, about: { kind: "created", title: "The monitor opened" }, news: [{ userId: assigneeId, kind: "assigned", title: "Assigned to you:" }] });
   if (urgent && source === "monitoring") {
     await emitEvent(tx, {
-      workspaceId, module: "tickets", type: "tickets.urgent_ticket", dedupeKey: `tickets.urgent:${ticket.id}`,
+      workspaceId, module: "tickets", type: "tickets.urgent_ticket", siteId: siteId ?? undefined, dedupeKey: `tickets.urgent:${ticket.id}`,
       payload: { number: ticket.number, title: ticket.title, site: site?.domain ?? null, text: info.text, assignee: people.find((p) => p.id === assigneeId)?.name ?? null },
-      to: (await alertRecipients(tx, workspaceId)).filter((r) => r.channel === "telegram"),
     });
   }
 }

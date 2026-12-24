@@ -4,7 +4,10 @@ import { PageHeader } from "@/ui/kit";
 import { SectionNav, type Section } from "./section-nav";
 
 /** The settings that have a page of their own. */
-const PAGES = [{ href: "/admin/settings/teams", label: "Teams", permission: "teams.manage" }];
+const PAGES = [
+  { href: "/admin/settings/notifications", label: "Notifications", permission: "core.settings.manage" },
+  { href: "/admin/settings/teams", label: "Teams", permission: "teams.manage" },
+];
 
 /** Every settings page: the title, the menu and the content. `sections` are parts of the general page. */
 export function SettingsFrame({ user, here, title, sub, action, sections, children }: { user: CurrentUser; here: string; title: string; sub: string; action?: ReactNode; sections?: Section[]; children: ReactNode }) {

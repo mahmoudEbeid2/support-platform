@@ -1,0 +1,29 @@
+// Pure data: manifests, the server and the browser use it.
+
+/** What news is about. Rules, mutes and the tabs of the notification center go by it. */
+export const NEWS_CATEGORIES = ["uptime", "speed", "renewals", "content", "design", "email", "tickets", "chat", "vault", "system"] as const;
+export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
+
+export const CATEGORY_LABELS: Record<NewsCategory, { label: string; hint: string }> = {
+  uptime: { label: "Uptime", hint: "Sites that are down, blocked or show an error" },
+  speed: { label: "Speed", hint: "Sites that got slow" },
+  renewals: { label: "Renewals", hint: "Domains, certificates, hosting and DNS" },
+  content: { label: "Content", hint: "Pages, products and what Google sees" },
+  design: { label: "Design & links", hint: "Designs, reviews and links" },
+  email: { label: "Email", hint: "Mailboxes of the sites" },
+  tickets: { label: "Tickets", hint: "Requests, replies and work that is due" },
+  chat: { label: "Chat", hint: "When someone mentions you" },
+  vault: { label: "Vault security", hint: "Who looked at passwords and codes" },
+  system: { label: "System", hint: "The monitor itself: jobs, network and sending" },
+};
+
+export const CHANNELS = ["in_app", "email", "telegram"] as const;
+export type Channel = (typeof CHANNELS)[number];
+export const CHANNEL_LABELS: Record<Channel, string> = { in_app: "In the app", email: "Email", telegram: "Telegram" };
+
+export const SEVERITIES = ["info", "warning", "critical"] as const;
+export type NewsSeverity = (typeof SEVERITIES)[number];
+export const SEVERITY_LABELS: Record<NewsSeverity, string> = { info: "Everything", warning: "Warnings and worse", critical: "Only critical" };
+
+/** Some news is too important to switch off for oneself. */
+export const canMute = (category: NewsCategory, severity?: NewsSeverity) => category !== "vault" && !(category === "uptime" && severity === "critical");

@@ -1,11 +1,12 @@
 import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import { db, pool } from "@/core/db/client";
+import { emitEvent } from "@/core/events/service";
 import { createBoss, queueOptions, singletonKey, type JobPayload } from "@/core/jobs/boss";
 import { closeInterruptedRuns, runJob } from "@/core/jobs/runner";
 import { workerHeartbeats } from "@/core/jobs/schema";
-import { dispatchNotifications } from "@/core/notifications/service";
+import { dispatchNotifications, escalateDue } from "@/core/notifications/service";
 import { pollTelegram } from "@/core/telegram/service";
 import { coreWorker } from "@/core/worker";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
@@ -28,8 +29,22 @@ async function loop(name: string, seconds: number, fn: () => Promise<unknown>) {
   }
 }
 
+/** A deploy takes less than this. */
+const OFF_MINUTES = 10;
+
+/** After a real gap: nobody could say so while it lasted. */
+async function reportGap(now: Date) {
+  const [last] = await db.select({ at: max(workerHeartbeats.lastSeenAt) }).from(workerHeartbeats);
+  if (!last?.at || now.getTime() - last.at.getTime() < OFF_MINUTES * 60_000) return;
+  const from = last.at.toISOString();
+  for (const { id } of await db.select({ id: workspaces.id }).from(workspaces)) {
+    await emitEvent(db, { workspaceId: id, module: "core", type: "worker.was_off", dedupeKey: `worker.was_off:${from}`, payload: { from, until: now.toISOString() } });
+  }
+}
+
 async function heartbeat() {
   const now = new Date();
+  await reportGap(now).catch((err: Error) => console.error("[heartbeat]", err.message));
   await db
     .insert(workerHeartbeats)
     .values({ workerId: "main", lastSeenAt: now, startedAt })
@@ -82,6 +97,7 @@ async function main() {
     loop("heartbeat", 60, heartbeat),
     loop("schedules", 300, syncSchedules),
     loop("notifications", 5, () => dispatchNotifications()),
+    loop("escalations", 30, () => escalateDue()),
     loop("telegram", 4, () => pollTelegram()),
     ...workers.flatMap((w) => (w.loops ?? []).map((l) => loop(l.name, l.seconds, () => forWorkspaces(w.key, l.run)))),
   ]);

@@ -71,6 +71,13 @@
       "when": 1798151309187,
       "tag": "0009_delivery_log_and_personal_telegram",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798152022417,
+      "tag": "0010_notification_rules",
+      "breakpoints": true
     }
   ]
 }

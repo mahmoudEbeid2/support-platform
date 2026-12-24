@@ -1,0 +1,86 @@
+import type { Metadata } from "next";
+import { Fragment } from "react";
+import { requirePage } from "@/core/auth/session";
+import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITY_LABELS } from "@/core/notifications/categories";
+import { deleteOverrideAction, deleteRuleAction } from "@/core/notifications/rules/actions";
+import { listRules, ruleOptions, usedCategories, type RuleView } from "@/core/notifications/rules/service";
+import { ActionButton } from "@/ui/form";
+import { Badge, Card, Table } from "@/ui/kit";
+import { NewsIcon } from "@/ui/news";
+import { TargetChips } from "@/ui/target-chip";
+import { SettingsFrame } from "../settings-frame";
+import { ChannelSwitch, RuleSwitch } from "./channel-switch";
+import { QuietForm } from "./quiet-form";
+import { OverrideDialog, RuleDialog } from "./rule-dialog";
+
+export const metadata: Metadata = { title: "Who hears about what" };
+
+const minutes = (n: number) => (n % 60 ? `${n} min` : `${n / 60} h`);
+
+export default async function NotificationRulesPage() {
+  const user = await requirePage("core.settings.manage");
+  const [{ rules, overrides, kinds, quiet }, options] = await Promise.all([listRules(user), ruleOptions(user)]);
+  const categories = usedCategories(user);
+  const label = (r: RuleView) => [CATEGORY_LABELS[r.category].label, r.name].filter(Boolean).join(": ");
+  const kindLabel = (key: string) => kinds.find((k) => k.key === key)?.label ?? key;
+  const about = (r: RuleView) => {
+    if (!r.kinds.length) return null;
+    const [first, second, ...rest] = r.kinds.map(kindLabel);
+    return [first, second].filter(Boolean).join(", ") + (rest.length ? ` and ${rest.length} more` : "");
+  };
+  return (
+    <SettingsFrame user={user} here="/admin/settings/notifications" title="Who hears about what?" sub="The bell, email and Telegram, for each kind of news." action={<RuleDialog categories={categories} kinds={kinds} options={options} />}>
+      <Table head={["About", { label: "Who", className: "max-sm:hidden" }, ...CHANNELS.map((c) => ({ label: CHANNEL_LABELS[c], className: "max-md:hidden" })), { label: "How bad", className: "max-xl:hidden" }, <span key="on" className="sr-only">Change</span>]}>
+        {categories.map((c) => (
+          <Fragment key={c}>
+            {rules.filter((r) => r.category === c).map((r, i) => (
+              <tr key={r.id} className={r.enabled ? undefined : "[&>td:not(:last-child)]:opacity-50"}>
+                <td>
+                  <div className="flex items-start gap-2.5">
+                    {i === 0 ? <NewsIcon category={c} className="mt-0.5" /> : <span aria-hidden className="w-4 shrink-0" />}
+                    <div className="min-w-0 space-y-1">
+                      <p className="type-label">{r.name || CATEGORY_LABELS[c].label}{r.name && i === 0 && <span className="type-hint block font-normal text-hint">{CATEGORY_LABELS[c].label}</span>}</p>
+                      <p className="type-hint text-muted">{about(r) ?? CATEGORY_LABELS[c].hint}</p>
+                      {!r.enabled && <Badge tone="off">Off</Badge>}
+                      {r.siteScope === "sites" && <Badge>{r.siteIds.length === 1 ? (options.sites.find((s) => s.id === r.siteIds[0])?.name ?? "1 site") : `${r.siteIds.length} sites`}</Badge>}
+                      {r.maxDays && <Badge>{r.maxDays} days before</Badge>}
+                      {r.escalateMinutes && <div className="type-hint flex flex-wrap items-center gap-1.5 text-muted">After {minutes(r.escalateMinutes)}: <TargetChips targets={r.escalateTargets} names={options} /></div>}
+                      <div className="space-y-2 sm:hidden"><TargetChips targets={r.targets} names={options} /></div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 md:hidden">{CHANNELS.map((ch) => <span key={ch} className="type-hint flex items-center gap-1.5 text-muted"><ChannelSwitch rule={{ id: r.id, label: label(r) }} channel={ch} on={r.channels.includes(ch)} /> {CHANNEL_LABELS[ch]}</span>)}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="max-sm:hidden"><TargetChips targets={r.targets} names={options} /></td>
+                {CHANNELS.map((ch) => <td key={ch} className="max-md:hidden"><ChannelSwitch rule={{ id: r.id, label: label(r) }} channel={ch} on={r.channels.includes(ch)} /></td>)}
+                <td className="text-fg-2 max-xl:hidden">{SEVERITY_LABELS[r.minSeverity]}</td>
+                <td>
+                  <div className="flex items-center justify-end gap-2 max-sm:flex-col max-sm:items-end">
+                    <RuleDialog rule={r} categories={categories} kinds={kinds} options={options} />
+                    <RuleSwitch rule={{ id: r.id, label: label(r) }} on={r.enabled} />
+                    {!r.fixed && <ActionButton variant="danger" action={deleteRuleAction.bind(null, r.id)} title="Delete this rule?" confirm={`"${label(r)}" stops. The other rules stay as they are.`}>Delete</ActionButton>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </Fragment>
+        ))}
+      </Table>
+      <Card title="Sites with their own people" hint="For these sites, they hear about it instead of the people above" actions={<OverrideDialog categories={categories} options={options} />}>
+        {overrides.length ? (
+          <ul className="divide-y divide-line">
+            {overrides.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-40 flex-1"><p className="type-label">{o.site.name}</p><p className="type-hint flex items-center gap-1.5 text-muted"><NewsIcon category={o.category} size={14} /> {CATEGORY_LABELS[o.category].label}</p></div>
+                <TargetChips targets={o.targets} names={options} />
+                <ActionButton variant="danger" action={deleteOverrideAction.bind(null, o.id)} done="Removed." title={`Remove this for ${o.site.name}?`} confirm="The people in the rules hear about it again.">Remove</ActionButton>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-muted">Every site follows the rules above.</p>}
+      </Card>
+      <Card title="Quiet hours" hint="Only critical news goes out by email and Telegram then. The rest comes in one summary at the end. The bell always gets everything.">
+        <QuietForm from={quiet.from} to={quiet.to} timezone={user.workspace.timezone} />
+      </Card>
+    </SettingsFrame>
+  );
+}

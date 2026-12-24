@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
 import type { SystemRoleKey } from "@/core/modules/types";
+import { syncRules } from "@/core/notifications/rules/defaults";
 import { rolePermissions, roles } from "@/core/permissions/schema";
 import { modules } from "@/registry";
 import { workspaceModules, workspaces } from "./schema";
@@ -32,6 +33,7 @@ export async function syncModules(ex: Executor, workspaceId: string, newRoleIds:
     });
     if (grants.length) await ex.insert(rolePermissions).values(grants).onConflictDoNothing();
   }
+  await syncRules(ex, workspaceId);
 }
 
 export async function createWorkspace(ex: Executor, input: { name: string; slug: string }) {

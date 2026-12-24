@@ -28,6 +28,17 @@ export const ticketsManifest: ModuleManifest<TicketSettings> = {
     { label: "New request", href: "/tickets?new=1", icon: "plus", permission: "tickets.create", order: 59, searchOnly: true, keywords: "add ticket task" },
   ],
   siteTabs: [{ key: "tickets", label: "Tickets", permission: "tickets.read", order: 50 }],
+  kinds: {
+    "tickets.assigned": { category: "tickets", label: "Assigned to you" },
+    "tickets.turn": { category: "tickets", label: "Waiting for you" },
+    "tickets.mention": { category: "tickets", label: "You were mentioned" },
+    "tickets.reply": { category: "tickets", label: "New reply" },
+    "tickets.created": { category: "tickets", label: "New ticket" },
+    "tickets.status": { category: "tickets", label: "Status changed" },
+    "tickets.due": { category: "tickets", label: "Due tomorrow" },
+    "tickets.overdue": { category: "tickets", label: "Overdue" },
+    "tickets.urgent": { category: "tickets", label: "The monitor opened an urgent ticket" },
+  },
   events: {
     /** Only carries an email to one person. */
     "tickets.ticket_update": {
@@ -43,7 +54,8 @@ export const ticketsManifest: ModuleManifest<TicketSettings> = {
       },
     },
     "tickets.urgent_ticket": {
-      severity: "critical", readPermission: "tickets.read",
+      severity: "critical", readPermission: "tickets.read", kind: "tickets.urgent", history: false,
+      path: ({ payload: p }) => ticketPath(Number(p.number)),
       render: ({ payload: p }, { link }) => ({
         title: `🎫 New urgent ticket #${p.number}: ${p.title}`,
         lines: [...(p.site ? [`Site: ${p.site}`] : []), String(p.text), p.assignee ? `Assigned to ${p.assignee}` : "Nobody is assigned yet"],

@@ -34,6 +34,8 @@ const givenSettings = z.object({
   alertEmails: coreSettingsSchema.shape.alertEmails.unwrap().optional(),
   telegramChatId: coreSettingsSchema.shape.telegramChatId.unwrap().optional(),
   emailProvider: coreSettingsSchema.shape.emailProvider.unwrap().optional(),
+  quietFrom: coreSettingsSchema.shape.quietFrom.unwrap().optional(),
+  quietTo: coreSettingsSchema.shape.quietTo.unwrap().optional(),
 });
 
 export const workspaceInput = z.object({

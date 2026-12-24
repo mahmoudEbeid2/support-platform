@@ -7,6 +7,7 @@ import { roles } from "@/core/permissions/schema";
 import { updateModuleSettings, updateWorkspaceSettings } from "@/core/settings/service";
 import { siteAccess, sites } from "@/core/sites/schema";
 import { workspaceModules } from "@/core/workspaces/schema";
+import { localDay } from "@/core/validation";
 import { listProblems, openProblems } from "@/modules/monitoring/open-problems";
 import { TICKET_TYPES } from "@/modules/tickets/constants";
 import { createTicket, updateTicket } from "@/modules/tickets/service";
@@ -16,7 +17,7 @@ import { deleteWork, getWorkSummary, lastWorkBySite, listWork, logWork, saveSite
 import { ago, lastWorkedOn, minutesText, monthsBetween } from "@/modules/worklog/words";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
-const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+const day = (daysAgo: number) => localDay(new Date(Date.now() - daysAgo * 86_400_000), "Africa/Cairo");
 const work = (extra = {}) => ({ type: "design" as const, title: "New homepage", doneAt: day(1), ...extra });
 
 async function setup() {

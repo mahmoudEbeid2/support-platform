@@ -2,6 +2,13 @@
 export const ACTIONS: Record<string, string> = {
   "account.telegram_connect": "connected their Telegram",
   "account.telegram_disconnect": "disconnected their Telegram",
+  "account.mute": "switched off some of their own notifications",
+  "account.unmute": "switched on some of their own notifications",
+  "notifications.rule_create": "added a notification rule for",
+  "notifications.rule_update": "changed who hears about",
+  "notifications.rule_delete": "deleted the notification rule for",
+  "notifications.override_save": "changed who hears about the site",
+  "notifications.override_delete": "removed the site's own notification rule of",
   "auth.login": "signed in",
   "auth.login_failed": "couldn't sign in",
   "auth.logout": "signed out",
@@ -74,7 +81,7 @@ export const describeAction = (action: string) => ({ text: ACTIONS[action] ?? ac
 export const AREAS = [
   { value: "site.", label: "Sites" }, { value: "monitoring.", label: "Checks" }, { value: "event.", label: "Problems" }, { value: "renewal.", label: "Renewals" },
   { value: "ticket.", label: "Tickets" }, { value: "worklog.", label: "Work log" }, { value: "client.", label: "Clients" }, { value: "user.", label: "Users" }, { value: "team.", label: "Teams" }, { value: "role.", label: "Roles" }, { value: "job.", label: "Jobs" },
-  { value: "module.", label: "Modules" }, { value: "settings.", label: "Settings" }, { value: "auth.", label: "Signing in" },
+  { value: "module.", label: "Modules" }, { value: "settings.", label: "Settings" }, { value: "notifications.", label: "Notification rules" }, { value: "auth.", label: "Signing in" },
 ];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

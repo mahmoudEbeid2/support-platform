@@ -9,7 +9,7 @@ import { users } from "@/core/users/schema";
 import { eventDef, getModule, modules } from "@/registry";
 import { runHooks } from "@/core/modules/hooks";
 import { events } from "./schema";
-import { renderEvent } from "./service";
+import { renderEvent, withoutIcon } from "./service";
 
 /** Events whose problem isn't over. Acknowledged ones stay, after those that still need a person. */
 export async function listOpenEvents(user: CurrentUser, module: string, siteId?: string) {
@@ -48,11 +48,9 @@ export async function listOpenEvents(user: CurrentUser, module: string, siteId?:
   });
 }
 
-const ICON = /^\p{Extended_Pictographic}\uFE0F?\s*/u;
-
 /** What happened to a site, the newest first, over all the modules. */
 export async function listSiteEvents(user: CurrentUser, site: { id: string; domain: string }, o: { except?: string[]; only?: string[]; limit?: number } = {}) {
-  const readable = modules.flatMap((m) => Object.entries(m.events).filter(([type, def]) => !o.except?.includes(type) && (!o.only || o.only.includes(type)) && can(user, def.readPermission, { siteId: site.id })).map(([type]) => type));
+  const readable = modules.flatMap((m) => Object.entries(m.events).filter(([type, def]) => def.history !== false && !o.except?.includes(type) && (!o.only || o.only.includes(type)) && can(user, def.readPermission, { siteId: site.id })).map(([type]) => type));
   if (!readable.length) return [];
   const rows = await db
     .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain } })
@@ -64,7 +62,7 @@ export async function listSiteEvents(user: CurrentUser, site: { id: string; doma
   return rows.map(({ event, site: s }) => {
     const { title, lines } = renderEvent(event.module, { ...event, site: s }, user.workspace.timezone);
     // The icon is for email and Telegram, and the page says already which site it is.
-    const text = title.replace(ICON, "").replace(`${s.domain}: `, "");
+    const text = withoutIcon(title).replace(`${s.domain}: `, "");
     return {
       id: event.id, at: event.createdAt, type: event.type, payload: event.payload,
       tone: event.severity === "critical" ? "bad" as const : event.severity === "warning" ? "warn" as const : /^[🟢✅]/u.test(title) ? "ok" as const : "off" as const,

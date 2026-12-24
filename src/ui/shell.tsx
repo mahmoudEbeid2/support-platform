@@ -153,7 +153,7 @@ export function Shell({ title, nav, sites, person, live, rail, inbox, signOut, c
               <NavLinks nav={nav} full onNavigate={() => setMenu(false)} />
               <div className="mt-4 border-t border-line-strong pt-4"><UserMenu person={person} signOut={signOut} full onNavigate={() => setMenu(false)} /></div>
             </Sheet>
-            <Breadcrumb pages={[...pages, { href: "/account", label: "Your account" }]} />
+            <Breadcrumb pages={[...pages, { href: "/account", label: "Your account" }, { href: "/notifications", label: "Notifications" }]} />
             <LiveBadge initial={live} />
             <InboxBell />
             <CommandPalette

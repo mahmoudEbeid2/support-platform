@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import type { EmailFailure } from "@/core/notifications/email/deliver";
@@ -54,6 +54,12 @@ export const notifications = pgTable(
     onlyProvider: text({ enum: EMAIL_PROVIDERS }),
     /** Emails: set while a provider has it. Still there later means the worker died, and nobody knows if it was sent. */
     trying: text({ enum: EMAIL_PROVIDERS }),
+    /** Kept back by the quiet hours. */
+    heldUntil: ts(),
+    /** It went out inside the summary at the end of the quiet hours. The status is `sent`. */
+    bundled: boolean().notNull().default(false),
+    /** Sent because nobody took it in time. */
+    escalated: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.eventId, t.channel, t.recipient), index().on(t.status, t.nextAttemptAt)],

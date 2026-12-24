@@ -9,7 +9,7 @@ const words = (p: Record<string, unknown>) => {
 };
 
 const overdue: EventTypeDef = {
-  severity: "warning", readPermission: "worklog.read", ackPermission: "worklog.write", notify: "email",
+  severity: "warning", readPermission: "worklog.read", ackPermission: "worklog.write", kind: "worklog.overdue", path: (e) => `/sites/${e.siteId}/work-log`,
   problem: ({ payload: p, siteId, id }: EventFacts): ProblemInfo => {
     const { title, text } = words(p);
     return { key: `work:${p.kind}:${siteId}`, occurrence: id, title, short: title, text, solved: () => "Updated" };
@@ -36,6 +36,7 @@ export const worklogManifest: ModuleManifest<WorklogSettings> = {
   },
   nav: [],
   siteTabs: [{ key: "work-log", label: "Work log", permission: "worklog.read", order: 40 }],
+  kinds: { "worklog.overdue": { category: "tickets", label: "No design or technical update for a while" } },
   events: { "worklog.design_overdue": overdue, "worklog.technical_overdue": overdue },
   jobs: [{ key: "worklog.reminders", label: "Work log reminders", cron: "30 8 * * *", timeoutSeconds: 300, retries: 2 }],
   settings: { schema: worklogSettingsSchema, defaults: worklogDefaults },

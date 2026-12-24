@@ -3,7 +3,7 @@ import { formatDate, shortDuration } from "@/ui/format";
 import { problemGroup, problemKey, problemText } from "./problem-text";
 
 /** The part of the site's page that says more about it. */
-function placeOf({ type, payload: p, siteId }: EventFacts): { href: string; label: string } {
+export function placeOf({ type, payload: p, siteId }: Pick<EventFacts, "type" | "payload" | "siteId">): { href: string; label: string } {
   if (!siteId) return problemGroup(type) === "expiry" ? { href: "/renewals", label: "Renewals" } : { href: "/dashboard", label: "Dashboard" };
   const tab = (key: string, label: string) => ({ href: `/sites/${siteId}/${key}`, label });
   const kind = String(p.check ?? "");

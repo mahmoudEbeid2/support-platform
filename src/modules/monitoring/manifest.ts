@@ -3,9 +3,9 @@ import { checkLabel } from "./checks/meta";
 import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings } from "./config";
 import { duration } from "./duration";
 import { changePath } from "./paths";
-import { problemInfo } from "./problem-info";
+import { placeOf, problemInfo } from "./problem-info";
 import type { RenewAt } from "./providers/service";
-import { eventSeverity } from "./severity";
+import { eventSeverity, severityOf } from "./severity";
 
 type RenderCtx = Parameters<EventTypeDef["render"]>[1];
 
@@ -66,11 +66,34 @@ const expiry: EventTypeDef["render"] = (e, ctx) => {
   };
 };
 
+/** What the rules call a check. */
+const CHECK_KIND: Record<string, string> = {
+  redirect: "redirect", must_contain: "required_text", slow: "slow", page_size: "page_shrunk",
+  domain_status: "domain_changed", domain_lock: "domain_changed", domain_ns: "dns_changed", dns_a: "dns_changed", dns_mx: "dns_changed", ssl: "ssl_broken",
+  sitemap_broken: "sitemap_broken", sitemap_pages: "pages_missing", woo: "products_dropped", woo_api: "store_api", noindex: "noindex",
+};
+const checkKind = (check: unknown) => `monitoring.${CHECK_KIND[String(check)] ?? "down"}`;
+const isExpired = (p: Record<string, unknown>) => Number(p.daysLeft) <= 0;
+/** A reminder repeats several problems. It counts as the worst one. */
+const reminderKind = (p: Record<string, unknown>) => {
+  const open = (p.incidents ?? []) as { check: string; severity?: string }[];
+  return p.status === "down" ? "monitoring.down" : checkKind((open.find((i) => i.severity === "critical") ?? open[0])?.check);
+};
+const KIND_OF: Record<string, EventTypeDef["kind"]> = {
+  site_down: "monitoring.down", site_blocked: "monitoring.blocked", monitor_network_issue: "monitoring.network",
+  check_failing: (p) => checkKind(p.check), check_critical: (p) => checkKind(p.check), reminder: reminderKind,
+  expiry_soon: "monitoring.expiring", expiry_urgent: (p) => (isExpired(p) ? "monitoring.expired" : "monitoring.expiring"),
+  registrar_changed: "monitoring.provider_changed", email_provider_changed: "monitoring.provider_changed",
+};
+const path: EventTypeDef["path"] = (e) => placeOf(e).href;
+
 const alert = (type: string) => ({
   severity: (payload: Record<string, unknown>) => eventSeverity({ type, payload }),
-  readPermission: "monitoring.read", ackPermission: "monitoring.ack", problem: problemInfo,
+  readPermission: "monitoring.read", ackPermission: "monitoring.ack", problem: problemInfo, path,
+  kind: KIND_OF[type.replace("monitoring.", "")],
 } as const);
-const notice = { severity: "info", readPermission: "monitoring.read" } as const;
+/** The end of a problem reaches the people who heard about its start. */
+const notice = (kind: EventTypeDef["kind"], weight: EventTypeDef["weight"] = "info") => ({ severity: "info", readPermission: "monitoring.read", path, kind, weight }) as const;
 
 export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
   key: "monitoring",
@@ -99,6 +122,28 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     { key: "history", label: "History", permission: "monitoring.read", order: 60 },
     { key: "settings", label: "Settings", permission: "monitoring.settings", order: 70 },
   ],
+  kinds: {
+    "monitoring.down": { category: "uptime", label: "Site is down" },
+    "monitoring.up": { category: "uptime", label: "Site is back" },
+    "monitoring.blocked": { category: "uptime", label: "Site blocks our checks" },
+    "monitoring.redirect": { category: "uptime", label: "Site sends visitors elsewhere" },
+    "monitoring.required_text": { category: "uptime", label: "Required text is missing" },
+    "monitoring.slow": { category: "speed", label: "Site is slow" },
+    "monitoring.expiring": { category: "renewals", label: "Expires soon" },
+    "monitoring.expired": { category: "renewals", label: "Expired" },
+    "monitoring.renewed": { category: "renewals", label: "Renewed" },
+    "monitoring.dns_changed": { category: "renewals", label: "DNS changed" },
+    "monitoring.domain_changed": { category: "renewals", label: "Domain status or lock changed" },
+    "monitoring.provider_changed": { category: "renewals", label: "Registrar, hosting or email provider changed" },
+    "monitoring.ssl_broken": { category: "renewals", label: "Certificate doesn't work" },
+    "monitoring.pages_missing": { category: "content", label: "Pages disappeared" },
+    "monitoring.products_dropped": { category: "content", label: "Products dropped" },
+    "monitoring.store_api": { category: "content", label: "Store doesn't answer us" },
+    "monitoring.noindex": { category: "content", label: "Hidden from Google" },
+    "monitoring.sitemap_broken": { category: "content", label: "Sitemap is broken" },
+    "monitoring.page_shrunk": { category: "content", label: "Homepage got much smaller" },
+    "monitoring.network": { category: "system", label: "Our own network has a problem" },
+  },
   events: {
     "monitoring.site_down": {
       ...alert("monitoring.site_down"),
@@ -112,7 +157,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       }),
     },
     "monitoring.site_up": {
-      ...notice,
+      ...notice("monitoring.up", "critical"),
       render: (e, ctx) => ({
         title: `🟢 ${siteName(e)} is back after ${lasted(e)}`,
         lines: [`Down from ${ctx.date(time(e.payload.since))} to ${ctx.date(time(e.payload.until))}`],
@@ -124,7 +169,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     "monitoring.expiry_soon": { ...alert("monitoring.expiry_soon"), render: expiry },
     "monitoring.expiry_urgent": { ...alert("monitoring.expiry_urgent"), render: expiry },
     "monitoring.expiry_renewed": {
-      ...notice,
+      ...notice("monitoring.renewed", "warning"),
       render: (e, ctx) => ({ title: `✅ Renewed: ${expiryName(e)}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) }),
     },
     "monitoring.registrar_changed": {
@@ -136,7 +181,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       render: providerChange("the email provider changed", "The client's email is at risk if this wasn't planned."),
     },
     "monitoring.hosting_changed": {
-      ...notice,
+      ...notice("monitoring.provider_changed"),
       render: (e, ctx) => {
         const { from, to, fromProxy, toProxy } = e.payload;
         const [title, hint] = toProxy
@@ -148,7 +193,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       },
     },
     "monitoring.check_recovered": {
-      ...notice,
+      ...notice((p) => checkKind(p.check), (p) => severityOf(String(p.check))),
       render: (e, ctx) => ({
         title: `🟢 ${siteName(e)}: ${checkLabel(e.payload.check)} is fine again`,
         lines: [`The problem lasted ${lasted(e)}.`],
@@ -168,7 +213,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       }),
     },
     "monitoring.site_unblocked": {
-      ...notice,
+      ...notice("monitoring.blocked", "warning"),
       render: (e, ctx) => ({
         title: `🟢 ${siteName(e)} answers our checks again`,
         lines: [`It blocked us for ${lasted(e)}.`],
@@ -205,7 +250,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
       }),
     },
     "monitoring.monitor_network_recovered": {
-      ...notice,
+      ...notice("monitoring.network", "critical"),
       render: (e, ctx) => ({
         title: "🟢 The monitoring server's network is back",
         lines: [`The problem lasted ${lasted(e)}. Sites are being checked again.`],
