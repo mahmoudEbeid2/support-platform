@@ -1,3 +1,4 @@
+import type { Lifecycle } from "@/core/sites/constants";
 import type { OpenProblem } from "./open-problems";
 import { sentence } from "./problem-text";
 import type { SiteStatus } from "./statuses";
@@ -32,10 +33,11 @@ export function shortReason(look: SiteLook, problems: Pick<OpenProblem, "group" 
  * The badge of a site, from the same open problems as its cards and the health
  * score. Never milder than the worst of them. `state` is what the last check saw.
  */
-export function siteLook(paused: boolean, state: string | null, problems: Pick<OpenProblem, "group" | "tone" | "kind" | "short" | "cause">[]): SiteLook {
+export function siteLook(lifecycle: Lifecycle, state: string | null, problems: Pick<OpenProblem, "group" | "tone" | "kind" | "short" | "cause">[]): SiteLook {
   const look = (status: SiteStatus, o: Partial<SiteLook> = {}): SiteLook => ({ status, label: null, onlySlow: false, reason: null, ...o });
-  if (paused) return look("paused");
   const others = problems.length - 1;
+  // In the lists these are only its dates, domain and certificate: they alert all the same.
+  if (lifecycle === "building" || lifecycle === "coming_soon" || lifecycle === "paused") return look(lifecycle, { reason: problems.length ? problems[0]!.short + (others ? `, and ${more(others)}` : "") : null });
   // While a site that was down only blocks us, the outage stays open.
   const outage = problems.find((p) => p.group === "down");
   if (outage || state === "down") return look("down", { reason: outage ? outage.cause + (others ? `, and ${more(others)}` : "") : null });

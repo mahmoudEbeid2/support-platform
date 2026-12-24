@@ -53,7 +53,6 @@ async function loadTargets(workspaceId: string, siteId: string | undefined, sett
     .where(
       and(
         eq(sites.workspaceId, workspaceId),
-        eq(sites.status, "active"),
         isNull(sites.archivedAt),
         siteId ? eq(sites.id, siteId) : undefined,
       ),

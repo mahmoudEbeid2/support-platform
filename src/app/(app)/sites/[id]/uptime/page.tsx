@@ -64,7 +64,7 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
     <div className="grid grid-cols-1 gap-4">
       <Question question="Is it online?" answer={online.text + (s.online === null ? "" : ` · ${s.online}% online in the last 30 days`)} tone={online.tone} />
       <LoadChart data={load} runs={runs} />
-      <Card title="Checks right now" hint={runs ? "Every 5 minutes. Red is critical, amber is a warning" : "Not running: the site is paused or archived. These are the last results"}>
+      <Card title="Checks right now" hint={runs ? "Every 5 minutes. Red is critical, amber is a warning" : "Not running: the site is archived. These are the last results"}>
         <ul className="divide-y divide-line">
           {CHECKS.map(([key, name]) => {
             const c = data.checks.find((x) => x.key === key)!;

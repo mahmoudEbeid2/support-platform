@@ -3,7 +3,11 @@ import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { pagesPayload, type PageFinding } from "@/core/pages/findings";
+import { LIVE_ONLY } from "@/core/notifications/categories";
+import { lifecycleOf } from "@/core/sites/constants";
 import { sites } from "@/core/sites/schema";
+import { kindDefs } from "@/registry";
+import { checkKind } from "./check-kinds";
 import type { Results } from "./checks";
 import { BLOCKED, CHECKS, CHECK_KEYS, type CheckKey } from "./checks/meta";
 import type { CheckResult, Site } from "./checks/types";
@@ -62,12 +66,13 @@ async function acknowledged(tx: Tx, siteId: string, downSince: Date | null) {
 export async function applyOutcome(site: Site, { results, active, attempts, failedAt, now, blockedAlertMinutes = monitoringDefaults.blockedAlertMinutes }: Outcome) {
   const { workspaceId, id: siteId } = site;
   await db.transaction(async (tx) => {
-    // Paused or archived while the run was going on.
-    const [live] = await tx
-      .select({ id: sites.id })
+    // Archived while the run was going on.
+    const [found] = await tx
+      .select({ stage: sites.stage, status: sites.status, archivedAt: sites.archivedAt })
       .from(sites)
-      .where(and(eq(sites.id, siteId), eq(sites.status, "active"), isNull(sites.archivedAt)));
-    if (!live) return;
+      .where(and(eq(sites.id, siteId), isNull(sites.archivedAt)));
+    if (!found) return;
+    const live = lifecycleOf(found) === "live";
 
     await tx.insert(siteState).values({ siteId, workspaceId }).onConflictDoNothing();
     const [before] = await tx.select().from(siteState).where(eq(siteState.siteId, siteId)).for("update");
@@ -263,11 +268,13 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
     /* ---------- Daily reminder: one per site, with every open incident nobody acknowledged ---------- */
 
     // A blocked site gets one alert, and expiry dates have their own schedule.
-    const open = await tx
+    const all = await tx
       .select()
       .from(incidents)
       .where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt), ne(incidents.kind, BLOCKED), notLike(incidents.kind, "expiry%")))
       .orderBy(incidents.startedAt);
+    // A site that isn't live only alerts about its domain and certificate.
+    const open = live ? all : all.filter((i) => !LIVE_ONLY.includes(kindDefs.get(checkKind(i.kind))!.category));
     if (!open.length) {
       await closeEvents(tx, { ...event, types: ["monitoring.reminder"] });
       return;
@@ -290,8 +297,8 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
         type: "monitoring.reminder",
         dedupeKey: `monitoring.reminder:${siteId}:${now.toISOString()}`,
         payload: {
-          status,
-          downSince: downSince?.toISOString() ?? null,
+          status: live ? status : "unknown",
+          downSince: (live && downSince?.toISOString()) || null,
           ...pagesPayload(waiting.flatMap((i) => i.findings?.pages ?? []), waiting.reduce((n, i) => n + (i.findings?.total ?? 0), 0)),
           incidents: waiting.map((i) => ({ check: i.kind, cause: i.cause, since: i.startedAt.toISOString(), severity: severity(i.kind) })),
         },

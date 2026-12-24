@@ -184,17 +184,18 @@ describe("down and up", () => {
     expect((await rendered(site.domain))[1]!.title).toContain("back after 10 minutes");
   });
 
-  it("skips paused and archived sites", async () => {
+  it("checks a paused site without alerting, and leaves an archived one alone", async () => {
     const paused = await newSite();
     const archived = await newSite();
     await setSiteStatus(owner, paused.id, "paused");
     await setSiteArchived(owner, archived.id, true);
-    expect(await run()).toEqual({ processed: 0, errors: [] });
-    expect(await run(paused.id)).toEqual({ processed: 0, errors: [] });
-    expect(requests).toEqual([]);
-    // Paused after the run had already loaded its list.
-    await applyOutcome(paused, { results: {}, active: new Set(), attempts: 1, now: clock });
-    expect(await stateOf(paused.id)).toBeUndefined();
+    expect(await run()).toEqual({ processed: 1, errors: [] });
+    expect(await stateOf(paused.id)).toMatchObject({ status: "up" });
+    expect(await run(archived.id)).toEqual({ processed: 0, errors: [] });
+    expect(requests.some((r) => r.includes(archived.domain))).toBe(false);
+    // Archived after the run had already loaded its list.
+    await applyOutcome(archived, { results: {}, active: new Set(), attempts: 1, now: clock });
+    expect(await stateOf(archived.id)).toBeUndefined();
   });
 
   it("checks one site for Check now", async () => {

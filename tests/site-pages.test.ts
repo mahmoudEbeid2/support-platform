@@ -74,7 +74,7 @@ it("finds wp-admin and the hosting panel", () => {
 
 describe("the reason under the badge", () => {
   const p = (o: object) => ({ kind: "woo", tone: "bad" as const, group: "other" as const, short: "Products are missing", cause: "Vaccines: 24 → 9 products", about: null, ...o });
-  const reason = (problems: ReturnType<typeof p>[], state = "up", renewAt: string | null = "Exabytes") => shortReason(siteLook(false, state, problems), problems, renewAt);
+  const reason = (problems: ReturnType<typeof p>[], state = "up", renewAt: string | null = "Exabytes") => shortReason(siteLook("live", state, problems), problems, renewAt);
   it("says what happened or what to do", () => {
     expect(reason([])).toBeNull();
     expect(reason([], "unknown")).toBeNull();

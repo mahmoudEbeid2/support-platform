@@ -43,14 +43,14 @@ describe("siteLook", () => {
   const p = (kind: string, tone: "bad" | "warn", short: string, group: "down" | "other" = "other") => ({ kind, tone, short, group, cause: "Server error (HTTP 500)" });
   const [down, hidden, mail, slow] = [p("http", "bad", "Site down", "down"), p("noindex", "bad", "Hidden from Google"), p("dns_mx", "warn", "Email records changed"), p("slow", "warn", "Loads slowly")];
   it("is never milder than the worst open problem", () => {
-    expect(siteLook(false, "up", [])).toMatchObject({ status: "up", reason: null });
-    expect(siteLook(false, "up", [slow])).toMatchObject({ status: "warning", onlySlow: true, reason: null });
-    expect(siteLook(false, "up", [mail, slow])).toMatchObject({ status: "warning", onlySlow: false, reason: "Email records changed, and 1 more problem" });
-    expect(siteLook(false, "up", [mail, hidden])).toMatchObject({ status: "critical", label: "Hidden from Google", reason: "And 1 more problem" });
-    expect(siteLook(false, "blocked", [hidden])).toMatchObject({ status: "critical", label: "Hidden from Google", reason: null });
-    expect(siteLook(false, "down", [mail, down])).toMatchObject({ status: "down", label: null, reason: "Server error (HTTP 500), and 1 more problem" });
-    expect(siteLook(false, "blocked", [down])).toMatchObject({ status: "down" });
-    expect(siteLook(true, "up", [hidden])).toMatchObject({ status: "paused" });
+    expect(siteLook("live", "up", [])).toMatchObject({ status: "up", reason: null });
+    expect(siteLook("live", "up", [slow])).toMatchObject({ status: "warning", onlySlow: true, reason: null });
+    expect(siteLook("live", "up", [mail, slow])).toMatchObject({ status: "warning", onlySlow: false, reason: "Email records changed, and 1 more problem" });
+    expect(siteLook("live", "up", [mail, hidden])).toMatchObject({ status: "critical", label: "Hidden from Google", reason: "And 1 more problem" });
+    expect(siteLook("live", "blocked", [hidden])).toMatchObject({ status: "critical", label: "Hidden from Google", reason: null });
+    expect(siteLook("live", "down", [mail, down])).toMatchObject({ status: "down", label: null, reason: "Server error (HTTP 500), and 1 more problem" });
+    expect(siteLook("live", "blocked", [down])).toMatchObject({ status: "down" });
+    expect(siteLook("paused", "up", [hidden])).toMatchObject({ status: "paused" });
   });
 });
 

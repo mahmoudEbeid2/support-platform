@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import { runJobAction } from "@/core/jobs/actions";
+import { lifecycleOf } from "@/core/sites/constants";
 import { can } from "@/core/permissions/can";
 import { SiteBadge } from "@/modules/monitoring/ui/status";
 import { modules } from "@/registry";
@@ -9,11 +10,11 @@ import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
-import { Badge, textLink } from "@/ui/kit";
+import { textLink } from "@/ui/kit";
+import { LifecycleBadge } from "@/ui/lifecycle";
 import { Tabs } from "@/ui/nav";
 import { platformName } from "@/ui/platform";
 import { SiteIcon } from "@/ui/site-icon";
-import { StatusBadge } from "@/ui/status";
 import { loadSite, loadSummary } from "./load";
 import { SiteMenu } from "./site-menu";
 
@@ -26,13 +27,14 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
   const { user, site } = await loadSite(id);
   const summary = await loadSummary(id);
   const resource = { siteId: id };
-  const run = site.status === "active" && !site.archivedAt && can(user, "core.jobs.run", resource);
+  const run = !site.archivedAt && can(user, "core.jobs.run", resource);
   const tabs = modules
     .flatMap((m) => m.siteTabs)
     .filter((t) => can(user, t.permission, resource))
     .sort((a, b) => a.order - b.order)
     .map((t) => ({ label: t.label, href: `/sites/${id}/${t.key}` }));
-  const badge = site.archivedAt ? <Badge tone="off">Archived</Badge> : summary ? <SiteBadge {...summary} /> : site.status === "paused" ? <StatusBadge status="paused" /> : <Badge>Active</Badge>;
+  // Of a site that isn't live, how it does is on its tabs.
+  const live = lifecycleOf(site) === "live";
   return (
     <>
       <Crumb href={`/sites/${id}`} name={site.name} />
@@ -43,7 +45,8 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="type-title break-words">{site.name}</h1>
-              {badge}
+              {live && summary && <SiteBadge {...summary} />}
+              <LifecycleBadge site={site} />
             </div>
             <div className="flex flex-wrap items-center gap-x-2 text-muted">
               <a href={site.url} target="_blank" rel="noreferrer" className={`${textLink} inline-flex items-center gap-1 wrap-anywhere`}>{site.domain} <ExternalLink size={14} aria-hidden className="shrink-0" /><span className="sr-only"> (opens the site)</span></a>
@@ -58,7 +61,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SiteMenu
-            siteId={id} status={site.status} archived={!!site.archivedAt} canRun={run}
+            siteId={id} status={site.status} stage={site.stage} archived={!!site.archivedAt} canRun={run}
             canWrite={can(user, "core.sites.write", resource)} canArchive={can(user, "core.sites.delete", resource)}
           />
           {run && <ActionButton variant="primary" action={runJobAction.bind(null, "monitoring.uptime", id)} done="Queued. The new result shows here in a moment.">Check now</ActionButton>}

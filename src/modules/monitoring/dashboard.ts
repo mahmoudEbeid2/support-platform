@@ -10,6 +10,7 @@ import { average, DAY, HISTORY_DAYS, HOUR, loadHistory, loaded, loadTime, localD
 import { listRenewals } from "./renewals";
 import { checkResults, domainInfo, snapshots, sslInfo } from "./schema";
 import { listMonitoring } from "./service";
+import { isQuiet } from "./statuses";
 
 /** The open problems are counted this often, for the line. */
 const PROBLEM_STEP = 6 * HOUR;
@@ -52,7 +53,7 @@ export async function getDashboard(user: CurrentUser, now = new Date()) {
       .where(ofSites(snapshots.siteId, ids)),
   ]);
 
-  const active = list.filter((s) => s.status !== "paused");
+  const active = list.filter((s) => !isQuiet(s.status));
   const activeIds = new Set(active.map((s) => s.id));
 
   /* ---------- Problems ---------- */
@@ -99,7 +100,7 @@ export async function getDashboard(user: CurrentUser, now = new Date()) {
 
   return {
     at: now,
-    /** Sites on the dashboard, the paused ones too. */
+    /** Sites on the dashboard, also those that aren't live. */
     total: list.length,
     /** "10:15", in the workspace's time zone. */
     clock,

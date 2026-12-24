@@ -45,7 +45,7 @@ export async function syncAutoTickets(workspaceId: string, now = new Date()) {
       .select({ event: events })
       .from(events)
       .leftJoin(sites, eq(sites.id, events.siteId))
-      .where(and(eq(events.workspaceId, workspaceId), inArray(events.type, types), isNull(events.resolvedAt), isNull(sites.archivedAt)))
+      .where(and(eq(events.workspaceId, workspaceId), inArray(events.type, types), eq(events.quiet, false), isNull(events.resolvedAt), isNull(sites.archivedAt)))
       .orderBy(events.createdAt)
   ).flatMap(({ event }) => {
     const info = infoOf(event, now);

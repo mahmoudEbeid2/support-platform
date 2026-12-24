@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarX, CircleCheck, CircleDashed, CirclePause, CircleX, Gauge, OctagonAlert, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarX, CircleCheck, CircleDashed, CirclePause, CircleX, Gauge, Hammer, Hourglass, OctagonAlert, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 import { Badge, Numbers, tones, type Tone } from "./kit";
@@ -13,6 +13,8 @@ export const STATUSES = {
   down: { label: "Down", icon: CircleX, tone: "bad" },
   expired: { label: "Expired", icon: CalendarX, tone: "bad" },
   paused: { label: "Paused", icon: CirclePause, tone: "off" },
+  building: { label: "Building", icon: Hammer, tone: "off" },
+  coming_soon: { label: "Coming soon", icon: Hourglass, tone: "off" },
   unknown: { label: "Not checked yet", icon: CircleDashed, tone: "off" },
 } as const satisfies Record<string, { label: string; icon: LucideIcon; tone: Tone }>;
 export type Status = keyof typeof STATUSES;

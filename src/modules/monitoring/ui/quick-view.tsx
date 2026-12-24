@@ -14,6 +14,7 @@ import { UptimeBar, UptimeLegend } from "@/ui/uptime";
 import { Company } from "./bought-at";
 import { WhoIsOnIt } from "./problems";
 import { rowId, type Site } from "./sites-table";
+import { isQuiet } from "../statuses";
 import { SiteBadge } from "./status";
 
 const WIDE = "(min-width: 48rem)";
@@ -80,7 +81,7 @@ function Content({ site: s, dates }: { site: Site; dates: string[] }) {
         </div>
       ) : (
         <p className="flex items-center gap-2 text-muted">
-          {s.status === "paused" ? <><CirclePause size={16} aria-hidden /> Paused, so nothing is checked.</> : s.status === "up" ? <><CircleCheck size={16} aria-hidden className="text-ok" /> No open problems.</> : "No open problems."}
+          {isQuiet(s.status) ? <><CirclePause size={16} aria-hidden /> It isn&apos;t live, so its checks don&apos;t alert anyone.</> : s.status === "up" ? <><CircleCheck size={16} aria-hidden className="text-ok" /> No open problems.</> : "No open problems."}
         </p>
       )}
       <Details

@@ -182,4 +182,6 @@ export interface ModuleHooks {
   /** Someone said "I'm on it". */
   eventAcked?(tx: Tx, user: CurrentUser, event: EventFacts): Promise<void>;
   workDone?(tx: Tx, work: WorkDone): Promise<void>;
+  /** The site alerts from now on. `fresh`: it went live, so what was normal while it was built doesn't count any more. */
+  siteLive?(tx: Tx, site: { id: string; workspaceId: string }, o: { fresh: boolean }): Promise<void>;
 }

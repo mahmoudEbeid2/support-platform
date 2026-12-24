@@ -9,7 +9,8 @@ import { authorize, authorizeEverywhere, can, canEverywhere, type CurrentUser } 
 import { siteScope } from "@/core/permissions/scope";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { httpUrl, optionalHttpUrl, optionalText, optionalUuid, uuid } from "@/core/validation";
-import { LINK_TYPES, RESPONSIBILITIES } from "./constants";
+import { runHooks } from "@/core/modules/hooks";
+import { LINK_TYPES, RESPONSIBILITIES, STAGES, type Stage } from "./constants";
 import { discoverSite, type Discovery } from "./discovery";
 import { parseDomain } from "./domain";
 import { iconSrc } from "./icons";
@@ -46,6 +47,7 @@ export async function listSites(user: CurrentUser, f: SiteFilters = {}) {
       domain: sites.domain,
       url: sites.url,
       status: sites.status,
+      stage: sites.stage,
       platform: sites.platform,
       hasWoocommerce: sites.hasWoocommerce,
       archivedAt: sites.archivedAt,
@@ -164,13 +166,14 @@ async function replaceAccess(tx: Tx, workspaceId: string, siteId: string, access
 export async function createSite(
   user: CurrentUser,
   input: SiteInput,
-  extra: { discovery?: Discovery | null; legacy?: Record<string, unknown>; tx?: Tx } = {},
+  extra: { discovery?: Discovery | null; legacy?: Record<string, unknown>; stage?: Stage; tx?: Tx } = {},
 ) {
   // A limited role could not see the site it just created.
   authorizeEverywhere(user, "core.sites.write");
   const { links, access, domain: rawDomain, ...fields } = siteInput.parse(input);
   const names = parseDomain(rawDomain);
   const workspaceId = user.workspace.id;
+  const stage = z.enum(STAGES).parse(extra.stage ?? "live");
   try {
     return await (extra.tx ?? db).transaction(async (tx) => {
       await assertReferences(tx, workspaceId, fields.clientId, access.map((a) => a.userId));
@@ -183,11 +186,12 @@ export async function createSite(
           finalHost: extra.discovery?.finalHost,
           discovery: extra.discovery,
           legacy: extra.legacy,
+          stage,
         })
         .returning();
       await replaceLinks(tx, workspaceId, site!.id, links);
       await replaceAccess(tx, workspaceId, site!.id, access);
-      await logUserAction(tx, user, { action: "site.create", target: { type: "site", id: site!.id, name: names.domain } });
+      await logUserAction(tx, user, { action: "site.create", target: { type: "site", id: site!.id, name: names.domain }, data: stage === "live" ? undefined : { stage } });
       return site!;
     });
   } catch (err) {
@@ -251,11 +255,32 @@ export async function setSiteStatus(user: CurrentUser, siteId: string, status: "
   authorize(user, "core.sites.write", { siteId });
   await db.transaction(async (tx) => {
     const site = await findSite(tx, user, siteId);
+    if (site.status === status) return;
     await tx.update(sites).set({ status }).where(eq(sites.id, siteId));
     await logUserAction(tx, user, {
       action: status === "paused" ? "site.pause" : "site.resume",
       target: { type: "site", id: siteId, name: site.domain },
     });
+    if (status === "active" && site.stage === "live") await runHooks(tx, site.workspaceId, "siteLive", site, { fresh: false });
+  });
+}
+
+/** "Go live" starts the alerts, and what the site looks like from now on is what is normal for it. */
+export async function setSiteStage(user: CurrentUser, siteId: string, input: Stage) {
+  authorize(user, "core.sites.write", { siteId });
+  const stage = z.enum(STAGES).parse(input);
+  await db.transaction(async (tx) => {
+    const site = await findSite(tx, user, siteId);
+    if (site.stage === stage) return;
+    if (site.archivedAt) throw new UserError("Restore the site first.");
+    if (site.status === "paused") throw new UserError("Resume the site first.");
+    await tx.update(sites).set({ stage }).where(eq(sites.id, siteId));
+    await logUserAction(tx, user, {
+      action: stage === "live" ? "site.go_live" : "site.stage",
+      target: { type: "site", id: siteId, name: site.domain },
+      data: diff({ stage: site.stage }, { stage }),
+    });
+    if (stage === "live") await runHooks(tx, site.workspaceId, "siteLive", site, { fresh: true });
   });
 }
 

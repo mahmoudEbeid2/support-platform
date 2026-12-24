@@ -34,7 +34,7 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
       url: sites.url, hasWoocommerce: sites.hasWoocommerce, sitemapUrl: sites.sitemapUrl,
     })
     .from(sites)
-    .where(and(eq(sites.workspaceId, workspaceId), eq(sites.status, "active"), isNull(sites.archivedAt)))
+    .where(and(eq(sites.workspaceId, workspaceId), isNull(sites.archivedAt)))
     .orderBy(sites.domain);
   // Decided over all the sites, also when only one of them runs.
   const owners = new Map<string, string>();
@@ -111,7 +111,7 @@ async function save(site: HourlySite, apply: Apply, now: Date) {
     const [live] = await tx
       .select({ id: sites.id })
       .from(sites)
-      .where(and(eq(sites.id, site.id), eq(sites.status, "active"), isNull(sites.archivedAt)));
+      .where(and(eq(sites.id, site.id), isNull(sites.archivedAt)));
     if (!live) return;
     await tx.insert(siteState).values({ siteId: site.id, workspaceId: site.workspaceId }).onConflictDoNothing();
     await tx.select({ id: siteState.siteId }).from(siteState).where(eq(siteState.siteId, site.id)).for("update");
@@ -120,7 +120,7 @@ async function save(site: HourlySite, apply: Apply, now: Date) {
 }
 
 async function checkManualRenewals(workspaceId: string, siteId: string | undefined, settings: MonitoringSettings, now: Date, errors: JobError[]) {
-  // A paused site still has to be paid for. An archived one doesn't.
+  // A site that isn't live still has to be paid for. An archived one doesn't.
   const list = await db
     .select({ renewal: renewals })
     .from(renewals)

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/core/db/client";
 import type { Fetcher } from "@/core/http/safe-fetch";
 import { sites } from "@/core/sites/schema";
-import { setSiteStatus } from "@/core/sites/service";
+import { setSiteArchived } from "@/core/sites/service";
 import { forgetBootstrap, queryWhois } from "@/modules/monitoring/domain/lookup";
 import { isBadStatus, NotRegisteredError, parseMy, parseRdap, parseTr } from "@/modules/monitoring/domain/parse";
 import { refreshDomains, type RefreshDeps } from "@/modules/monitoring/domain/refresh";
@@ -164,10 +164,10 @@ describe("the daily refresh", () => {
     expect(await info(my.id)).toMatchObject({ source: "whois", expiresAt: new Date("2027-09-20T16:00:00Z") });
   });
 
-  it("asks once for subdomains of one domain, and skips paused sites", async () => {
+  it("asks once for subdomains of one domain, and skips archived sites", async () => {
     const root = `${unique("b")}.com.tr`;
     const list = [await add(root), await add(`shop.${root}`)];
-    await setSiteStatus(ws.owner.ctx, (await add(`${unique("p")}.com.tr`)).id, "paused");
+    await setSiteArchived(ws.owner.ctx, (await add(`${unique("p")}.com.tr`)).id, true);
     await refresh();
     expect(asked).toEqual([`whois.trabis.gov.tr ${root}`]);
     for (const s of list) expect((await info(s.id))?.domain).toBe(root);

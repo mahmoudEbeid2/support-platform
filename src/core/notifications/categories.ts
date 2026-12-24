@@ -17,6 +17,9 @@ export const CATEGORY_LABELS: Record<NewsCategory, { label: string; hint: string
   system: { label: "System", hint: "The monitor itself: jobs, network and sending" },
 };
 
+/** What a site that isn't live doesn't alert about. It still has to be paid for. */
+export const LIVE_ONLY: readonly NewsCategory[] = ["uptime", "speed", "content"];
+
 export const CHANNELS = ["in_app", "email", "telegram"] as const;
 export type Channel = (typeof CHANNELS)[number];
 export const CHANNEL_LABELS: Record<Channel, string> = { in_app: "In the app", email: "Email", telegram: "Telegram" };

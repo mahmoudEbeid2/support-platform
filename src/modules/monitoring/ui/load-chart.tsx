@@ -10,7 +10,7 @@ import { Numbers } from "@/ui/kit";
 
 const RANGES = Object.keys(LOAD_RANGES) as LoadRange[];
 
-export function LoadChart({ data, runs }: { data: Record<LoadRange, LoadTimes>; /** False: the site is paused or archived. */ runs: boolean }) {
+export function LoadChart({ data, runs }: { data: Record<LoadRange, LoadTimes>; /** False: the site is archived. */ runs: boolean }) {
   const [range, setRange] = useState<LoadRange>("day");
   const { bars, average } = data[range];
   const { words, bar, days } = LOAD_RANGES[range];

@@ -1,3 +1,4 @@
+import { checkKind } from "./check-kinds";
 import type { EventRecord, EventTypeDef, ModuleManifest } from "@/core/modules/types";
 import { checkLabel } from "./checks/meta";
 import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings } from "./config";
@@ -66,13 +67,6 @@ const expiry: EventTypeDef["render"] = (e, ctx) => {
   };
 };
 
-/** What the rules call a check. */
-const CHECK_KIND: Record<string, string> = {
-  redirect: "redirect", must_contain: "required_text", slow: "slow", page_size: "page_shrunk",
-  domain_status: "domain_changed", domain_lock: "domain_changed", domain_ns: "dns_changed", dns_a: "dns_changed", dns_mx: "dns_changed", ssl: "ssl_broken",
-  sitemap_broken: "sitemap_broken", sitemap_pages: "pages_missing", woo: "products_dropped", woo_api: "store_api", noindex: "noindex",
-};
-const checkKind = (check: unknown) => `monitoring.${CHECK_KIND[String(check)] ?? "down"}`;
 const isExpired = (p: Record<string, unknown>) => Number(p.daysLeft) <= 0;
 /** A reminder repeats several problems. It counts as the worst one. */
 const reminderKind = (p: Record<string, unknown>) => {

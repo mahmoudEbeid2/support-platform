@@ -8,7 +8,9 @@ import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { getCoreSettings } from "@/core/settings/service";
 import { sites } from "@/core/sites/schema";
 import { workspaces } from "@/core/workspaces/schema";
-import { eventDef } from "@/registry";
+import { isLive } from "@/core/sites/live";
+import { eventDef, kindDefs } from "@/registry";
+import { LIVE_ONLY } from "./categories";
 import { type EmailProvider, type EmailSetup, emailSetup, missingSettings, providerName } from "./email/config";
 import { type Delivery, DeliveryError, type DeliverOptions } from "./email/deliver";
 import { deliverTo } from "./rules/route";
@@ -128,6 +130,7 @@ export async function escalateDue() {
       const def = eventDef(event.module, event.type);
       if (!def?.kind) return;
       const kind = typeof def.kind === "function" ? def.kind(event.payload) : def.kind;
+      if (event.siteId && LIVE_ONLY.includes(kindDefs.get(kind)!.category) && !(await isLive(tx, event.siteId))) return;
       const to = await deliverTo(tx, { workspaceId: event.workspaceId, siteId: event.siteId, kind, severity: event.severity, permission: def.readPermission }, [{ targets: rule.escalateTargets, channels: rule.channels }]);
       await deliver(tx, event, kind, to, { escalated: true });
     });

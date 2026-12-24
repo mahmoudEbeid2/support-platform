@@ -3,6 +3,7 @@ import type { Executor, Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { getSettings } from "@/core/settings/service";
+import { lifecycleOf } from "@/core/sites/constants";
 import { sites } from "@/core/sites/schema";
 import { localDay } from "@/core/validation";
 import { workspaces } from "@/core/workspaces/schema";
@@ -21,7 +22,7 @@ export async function reminderMonths(ex: Executor, workspaceId: string, siteId: 
 /** Opens or closes the warnings of one site. Running it again changes nothing. */
 export async function syncReminders(tx: Tx, workspaceId: string, siteId: string, now = new Date()) {
   const months = await reminderMonths(tx, workspaceId, siteId);
-  const [site] = await tx.select({ createdAt: sites.createdAt, status: sites.status, archivedAt: sites.archivedAt, timezone: workspaces.timezone }).from(sites).innerJoin(workspaces, eq(workspaces.id, sites.workspaceId)).where(eq(sites.id, siteId))
+  const [site] = await tx.select({ createdAt: sites.createdAt, status: sites.status, stage: sites.stage, archivedAt: sites.archivedAt, timezone: workspaces.timezone }).from(sites).innerJoin(workspaces, eq(workspaces.id, sites.workspaceId)).where(eq(sites.id, siteId))
     // Two at the same time would warn twice.
     .for("no key update", { of: sites });
   if (!site) return;
@@ -34,7 +35,7 @@ export async function syncReminders(tx: Tx, workspaceId: string, siteId: string,
     const type = `worklog.${kind}_overdue`;
     if (!limit || monthsBetween(since, today) < limit) {
       await closeEvents(tx, { workspaceId, module: "worklog", types: [type], siteId });
-    } else if (site.status === "active" && !site.archivedAt) {
+    } else if (lifecycleOf(site) === "live") {
       const payload = { kind, months: limit, last: last?.doneAt ?? null };
       const [open] = await tx.select({ payload: events.payload }).from(events).where(and(eq(events.siteId, siteId), eq(events.type, type), isNull(events.resolvedAt)));
       if (open?.payload.months === payload.months && open.payload.last === payload.last) continue;

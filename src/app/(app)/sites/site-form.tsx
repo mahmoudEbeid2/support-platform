@@ -3,7 +3,7 @@
 import { CircleX, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { createSiteAction, updateSiteAction } from "@/core/sites/actions";
-import { LINK_TYPES, RESPONSIBILITIES, type LinkType, type Responsibility } from "@/core/sites/constants";
+import { LIFECYCLE_LABELS, LINK_TYPES, RESPONSIBILITIES, STAGES, type LinkType, type Responsibility } from "@/core/sites/constants";
 import type { Discovery } from "@/core/sites/discovery";
 import { ActionForm } from "@/ui/form";
 import { formatDate } from "@/ui/format";
@@ -95,6 +95,13 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
                 <Select name="clientId" defaultValue={values.clientId ?? ""}>
                   <option value="">No client</option>
                   {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              </Field>
+            )}
+            {!siteId && (
+              <Field label="Stage" hint="Only live sites alert about uptime, speed and content.">
+                <Select name="stage" defaultValue="live">
+                  {[...STAGES].reverse().map((s) => <option key={s} value={s}>{LIFECYCLE_LABELS[s]}</option>)}
                 </Select>
               </Field>
             )}

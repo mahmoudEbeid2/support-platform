@@ -5,9 +5,10 @@ import { events } from "@/core/events/schema";
 import { showPages, type PageFinding, type ShownPage } from "@/core/pages/findings";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
+import { lifecycleOf } from "@/core/sites/constants";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
-import { eventDef, modules } from "@/registry";
+import { eventDef, kindDefs, modules } from "@/registry";
 import { formatDate } from "@/ui/format";
 import { changePath, problemPath } from "./paths";
 import { problemGroup, problemKey, problemText, sentence, type ProblemGroup } from "./problem-text";
@@ -49,6 +50,11 @@ type EventRow = typeof events.$inferSelect;
 const infoOf = (event: EventRow, now: Date, timezone: string) => (event.module === "monitoring" ? null : (eventDef(event.module, event.type)?.problem?.(event, { now, date: (d) => formatDate(d, timezone, false) }) ?? null));
 const keyOf = (event: EventRow, now: Date) => infoOf(event, now, "UTC")?.key ?? problemKey(event);
 
+function categoryOf(event: EventRow) {
+  const kind = eventDef(event.module, event.type)?.kind;
+  return kindDefs.get(typeof kind === "function" ? kind(event.payload) : (kind ?? ""))?.category;
+}
+
 export type ProblemRow = Awaited<ReturnType<typeof listProblems>>[number];
 
 /** Problems that were open at any time in the last week, the newest first. */
@@ -56,7 +62,7 @@ export async function listProblems(user: CurrentUser, now: Date, o: { siteId?: s
   // Of every module: a site without a design update for months is on the list too.
   const types = modules.flatMap((m) => Object.entries(m.events)).filter(([, def]) => def.problem && can(user, def.readPermission)).map(([type]) => type);
   const rows = await db
-    .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain }, paused: sites.status, name: users.name, email: users.email })
+    .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain }, status: sites.status, stage: sites.stage, name: users.name, email: users.email })
     .from(events)
     .leftJoin(sites, eq(sites.id, events.siteId))
     .leftJoin(users, eq(users.id, events.ackedBy))
@@ -73,9 +79,9 @@ export async function listProblems(user: CurrentUser, now: Date, o: { siteId?: s
     )
     .orderBy(desc(events.createdAt));
   return rows
-    .map(({ event, site, paused, name, email }) => ({ event, site, paused: paused === "paused", key: keyOf(event, now), group: problemGroup(event.type), ackedBy: name || email }))
-    // A paused site only keeps its expiry dates: it still has to be paid for.
-    .filter((p) => !p.paused || p.group === "expiry");
+    .map(({ event, site, status, stage, name, email }) => ({ event, site, live: !status || lifecycleOf({ status, stage: stage! }) === "live", key: keyOf(event, now), group: problemGroup(event.type), ackedBy: name || email }))
+    // Of a site that isn't live, the lists only have what alerts too: its dates, domain and certificate. Its own page has everything.
+    .filter((p) => p.live || !!o.siteId || categoryOf(p.event) === "renewals");
 }
 
 /** Of these, the ones that are open now: one per problem, the worst first. Those somebody works on go last. */

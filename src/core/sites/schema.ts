@@ -4,7 +4,7 @@ import { id, timestamps, ts } from "@/core/db/columns";
 import { clients } from "@/core/clients/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
-import { LINK_TYPES, RESPONSIBILITIES } from "./constants";
+import { LINK_TYPES, RESPONSIBILITIES, STAGES } from "./constants";
 import type { Discovery } from "./discovery";
 
 export const sites = pgTable(
@@ -26,6 +26,7 @@ export const sites = pgTable(
     notes: text().notNull().default(""),
     externalId: text(),
     status: text({ enum: ["active", "paused"] }).notNull().default("active"),
+    stage: text({ enum: STAGES }).notNull().default("live"),
     archivedAt: ts(),
     /** Last auto-discovery result, as found (before manual overrides). */
     discovery: jsonb().$type<Discovery>(),

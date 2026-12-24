@@ -177,7 +177,7 @@ export async function saveSiteReminders(user: CurrentUser, siteId: string, input
 
 /** Once a day, and after the default of the workspace changed. */
 export async function syncAllReminders(workspaceId: string) {
-  const live = await db.select({ id: sites.id }).from(sites).where(and(eq(sites.workspaceId, workspaceId), eq(sites.status, "active"), isNull(sites.archivedAt)));
+  const live = await db.select({ id: sites.id }).from(sites).where(and(eq(sites.workspaceId, workspaceId), eq(sites.status, "active"), eq(sites.stage, "live"), isNull(sites.archivedAt)));
   for (const { id } of live) await db.transaction((tx) => syncReminders(tx, workspaceId, id));
   return { processed: live.length, errors: [] };
 }

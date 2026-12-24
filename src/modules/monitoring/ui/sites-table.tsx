@@ -2,6 +2,7 @@
 
 import { Columns3, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
+import { LIFECYCLE_LABELS } from "@/core/sites/constants";
 import type { SitesList } from "@/modules/monitoring/sites-list";
 import { chipStyle } from "@/ui/chip";
 import { cn } from "@/ui/cn";
@@ -13,24 +14,28 @@ import { plain } from "@/ui/plain";
 import { SiteIcon } from "@/ui/site-icon";
 import { DaysLeft } from "@/ui/status";
 import { Tooltip } from "@/ui/tooltip";
+import { isQuiet } from "../statuses";
 import { QuickView } from "./quick-view";
 import { SiteBadge } from "./status";
 
 export type Site = SitesList["sites"][number];
-type Show = "" | "problems" | "expiring" | "paused";
+type Show = "" | "problems" | "expiring" | "not_live";
 
-const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "" };
-const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "columns", "site"] as const;
+const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "", stage: "" };
+const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "stage", "columns", "site"] as const;
 const COLUMNS = [["registrar", "Registrar"], ["hosting", "Host"], ["worked", "Last worked on"]] as const;
 
 const SHOWS: { value: Show; label: string; has: (s: Site) => boolean }[] = [
   { value: "", label: "All", has: () => true },
   { value: "problems", label: "Problems", has: (s) => ["down", "critical", "warning", "blocked"].includes(s.status) },
   { value: "expiring", label: "Expiring ≤30d", has: (s) => s.next !== null && s.next.days <= 30 },
-  { value: "paused", label: "Paused", has: (s) => s.status === "paused" },
+  { value: "not_live", label: "Not live", has: (s) => isQuiet(s.status) },
 ];
-/** Old links have one status: "down", "warning". Those are all problems now. */
-const showOf = (status: string): Show => SHOWS.find((s) => s.value === status)?.value ?? (["down", "critical", "warning", "blocked"].includes(status) ? "problems" : "");
+/** Old links have one status: "down", "warning". Those are all problems now, and "paused" is one way not to be live. */
+const showOf = (status: string): Show => SHOWS.find((s) => s.value === status)?.value ?? (["down", "critical", "warning", "blocked"].includes(status) ? "problems" : status === "paused" ? "not_live" : "");
+
+const STAGE_OPTIONS = (["live", "building", "coming_soon", "paused"] as const).map((value) => ({ value: value as string, label: LIFECYCLE_LABELS[value] }));
+const stageOf = (s: Site) => (isQuiet(s.status) ? s.status : "live");
 
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
 const choices = (pairs: (readonly [string, string])[]) => [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort(byLabel);
@@ -46,6 +51,7 @@ export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: str
     { key: "user", label: "Team", all: "Anyone", options: choices(sites.flatMap((s) => (s.team ?? []).map((t) => [t.id, t.name] as const))) },
     { key: "registrar", label: "Registrar", all: "Any registrar", options: name((s) => s.registrar) },
     { key: "hosting", label: "Host", all: "Any host", options: name((s) => s.hosting) },
+    { key: "stage", label: "Stage", all: "Any stage", options: STAGE_OPTIONS.filter((o) => sites.some((s) => stageOf(s) === o.value)) },
   ] as const;
   // A name that is not on the list any more, from an old link, would hide everything without a way to see why.
   const chosen = menus.filter((m) => m.options.some((o) => o.value === f[m.key]));
@@ -57,7 +63,8 @@ export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: str
       (!on("client") || s.clientId === f.client) &&
       (!on("user") || !!s.team?.some((t) => t.id === f.user)) &&
       (!on("registrar") || s.registrar === f.registrar) &&
-      (!on("hosting") || s.hosting === f.hosting),
+      (!on("hosting") || s.hosting === f.hosting) &&
+      (!on("stage") || stageOf(s) === f.stage),
   );
   const shown = found.filter(SHOWS.find((s) => s.value === show)!.has);
   const offered = COLUMNS.filter(([key]) => key !== "worked" || worked);
@@ -89,7 +96,7 @@ export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: str
                 <SelectMenu label={m.label} value={on(m.key)} onValueChange={(v) => change({ [m.key]: v })} options={[{ value: "", label: m.all }, ...m.options]} className="w-full min-w-0 [&>span:first-child]:truncate" />
               </div>
             ))}
-            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "" })}>Clear the filters</Button>}
+            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "", stage: "" })}>Clear the filters</Button>}
           </div>
         </Popover>
       </FilterChips>

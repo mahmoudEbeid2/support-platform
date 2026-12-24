@@ -20,6 +20,8 @@ export const events = pgTable(
     createdAt: createdAt(),
     ackedAt: ts(),
     ackedBy: uuid().references(() => users.id),
+    /** The site wasn't live: written down for its own pages, and nobody was told. */
+    quiet: boolean().notNull().default(false),
     /** Set by the system when the problem is over. */
     resolvedAt: ts(),
   },

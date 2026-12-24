@@ -21,12 +21,12 @@ export function DangerZone({ siteId, status, archived, canWrite, canArchive }: {
       <h2 className="type-heading mb-4 text-bad-text">Danger zone</h2>
       <ul className="divide-y divide-bad-border">
         {pausable && (status === "active" ? (
-          <Row title="Pause this site" hint="Paused sites aren't checked and don't lower the health score.">
-            <ActionButton action={() => setSiteStatusAction(siteId, "paused")} done="Paused. Its checks stopped." title={ASK.pause.title} confirm={ASK.pause.text}><Pause /> Pause</ActionButton>
+          <Row title="Pause this site" hint="Paused sites don't alert about uptime, speed or content, and don't lower the health score.">
+            <ActionButton action={() => setSiteStatusAction(siteId, "paused")} done="Paused. Nobody is alerted until you resume it." title={ASK.pause.title} confirm={ASK.pause.text}><Pause /> Pause</ActionButton>
           </Row>
         ) : (
-          <Row title="This site is paused" hint="Nothing is checked, and no alerts are sent.">
-            <ActionButton action={() => setSiteStatusAction(siteId, "active")} done="Resumed. The checks start again."><Play /> Resume</ActionButton>
+          <Row title="This site is paused" hint="Its checks go on, but only expiry dates, the domain and the certificate alert.">
+            <ActionButton action={() => setSiteStatusAction(siteId, "active")} done="Resumed. It alerts again."><Play /> Resume</ActionButton>
           </Row>
         ))}
         {canArchive && (archived ? (

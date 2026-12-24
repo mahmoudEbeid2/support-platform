@@ -9,6 +9,7 @@ import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { events } from "@/core/events/schema";
 import { getSettings } from "@/core/settings/service";
+import { lifecycleOf } from "@/core/sites/constants";
 import { parseDomain } from "@/core/sites/domain";
 import { iconSrc } from "@/core/sites/icons";
 import { siteAccess, siteIcons, sites } from "@/core/sites/schema";
@@ -54,7 +55,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   }
   const rows = await db
     .select({
-      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, iconVersion: siteIcons.version, providers: siteProviders, siteStatus: sites.status, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt, platform: sites.platform, hasWoocommerce: sites.hasWoocommerce,
+      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, iconVersion: siteIcons.version, providers: siteProviders, siteStatus: sites.status, stage: sites.stage, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt, platform: sites.platform, hasWoocommerce: sites.hasWoocommerce,
       status: siteState.status, downSince: siteState.downSince, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
       domainInfo: {
         expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
@@ -83,12 +84,12 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     .orderBy(asc(incidents.startedAt));
   const left = (d: Date | null | undefined) => (d ? daysLeft(d, now) : null);
   const list = rows
-    .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, iconVersion, ...site }) => {
+    .map(({ siteStatus, stage, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, iconVersion, ...site }) => {
       const { registrar, hosting, reseller } = effectiveProviders(providers, { registrableDomain, url });
       const pay = can(user, "monitoring.renewals.manage", { siteId: site.id }) ? payOf(providers) : null;
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
       const openProblems = sortProblems(user, alerts.filter((p) => p.event.siteId === site.id), now, () => registrar.name);
-      return { ...site, url, icon: iconSrc(site.id, iconVersion), registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainExpiresAt: effectiveExpiry(domain)?.expiresAt ?? null, sslExpiresAt, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
+      return { ...site, url, icon: iconSrc(site.id, iconVersion), registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainExpiresAt: effectiveExpiry(domain)?.expiresAt ?? null, sslExpiresAt, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(lifecycleOf({ status: siteStatus, stage }), status, openProblems) };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
   const shown = list.filter((s) => (!f.registrar || s.registrar === f.registrar) && (!f.hosting || s.hosting === f.hosting));

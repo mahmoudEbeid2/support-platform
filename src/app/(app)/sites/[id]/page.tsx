@@ -1,3 +1,4 @@
+import { isQuiet } from "@/modules/monitoring/statuses";
 import { ArrowRight, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { ackEventAction } from "@/core/events/actions";
@@ -89,7 +90,8 @@ async function Answers({ user, site, summary: s, providers, requests }: Loaded &
   const join = (...parts: (string | false | null | undefined)[]) => <Numbers>{parts.filter(Boolean).join(" · ")}</Numbers>;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
-      <SiteProblems problems={s.problems} tickets={tickets} paused={s.status === "paused"} ack={ackEventAction} />
+      {isQuiet(s.status) && s.problems.length > 0 && <p className="text-muted">This site isn&apos;t live, so nobody is alerted about its uptime, speed or content.</p>}
+      <SiteProblems problems={s.problems} tickets={tickets} paused={isQuiet(s.status)} ack={ackEventAction} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <QuestionCard
           question="Is it online?" answer={online.text} tone={online.tone} href={tab("uptime")} more="Uptime"

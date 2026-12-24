@@ -31,7 +31,7 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
     .select({ id: sites.id, domain: sites.registrableDomain, siteDomain: sites.domain, url: sites.url, enabled: siteCheckSettings.enabled })
     .from(sites)
     .leftJoin(siteCheckSettings, and(eq(siteCheckSettings.siteId, sites.id), eq(siteCheckSettings.check, "domain")))
-    .where(and(eq(sites.workspaceId, workspaceId), eq(sites.status, "active"), isNull(sites.archivedAt)))
+    .where(and(eq(sites.workspaceId, workspaceId), isNull(sites.archivedAt)))
     .orderBy(sites.registrableDomain, sites.domain);
   const on = all.filter((s) => s.enabled !== false);
   // Decided over all the sites, also when only one of them runs.

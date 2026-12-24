@@ -30,5 +30,5 @@ export async function loadTab(id: string, permission = "monitoring.read") {
   const { user, site } = await loadSite(id);
   const resource = { siteId: site.id };
   if (!can(user, permission, resource)) forbidden();
-  return { user, site, tz: user.workspace.timezone, may: (p: string) => can(user, p, resource), runs: site.status === "active" && !site.archivedAt };
+  return { user, site, tz: user.workspace.timezone, may: (p: string) => can(user, p, resource), runs: !site.archivedAt };
 }

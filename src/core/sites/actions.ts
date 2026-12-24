@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { errorMessage, formFields, formJson, mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
+import type { Stage } from "./constants";
 import type { Discovery } from "./discovery";
 import { refreshIcon } from "./icons";
 import { importSites, previewImport, type ImportRow } from "./import";
@@ -40,7 +41,7 @@ export async function discoverAction(domain: string): Promise<{ error: string } 
 export async function createSiteAction(_: FormState, fd: FormData) {
   return mutate(async () => {
     const discovery = discoverySchema.parse(formJson(fd, "discovery"));
-    const site = await createSite(await requireUser(), readSite(fd), { discovery });
+    const site = await createSite(await requireUser(), readSite(fd), { discovery, stage: String(fd.get("stage") || "live") as Stage });
     // Nobody has to wait for it. If it fails, the hourly job looks again.
     after(() => refreshIcon(site).catch((err) => console.error("site icon", err)));
     await redirectWith(`/sites/${site.id}`, "Site added. Its first check runs in a few minutes.");

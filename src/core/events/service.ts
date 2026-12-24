@@ -3,6 +3,7 @@ import type { Executor } from "@/core/db/client";
 import { addToInbox } from "@/core/inbox/service";
 import type { EventRecord, RenderedEvent, Severity } from "@/core/modules/types";
 import type { EmailProvider } from "@/core/notifications/email/config";
+import { LIVE_ONLY } from "@/core/notifications/categories";
 import { quietUntil } from "@/core/notifications/quiet";
 import { routeNews, type Routed } from "@/core/notifications/rules/route";
 import { eventEscalations } from "@/core/notifications/schema";
@@ -10,6 +11,7 @@ import { appUrl } from "@/core/notifications/send";
 import { alertList } from "@/core/recipients/resolve";
 import { getCoreSettings } from "@/core/settings/service";
 import { showPages, type PageFinding } from "@/core/pages/findings";
+import { isLive } from "@/core/sites/live";
 import { sites } from "@/core/sites/schema";
 import { workspaces } from "@/core/workspaces/schema";
 import { eventDef, kindDefs } from "@/registry";
@@ -46,10 +48,12 @@ export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, held, 
   if (!def) throw new Error(`Unknown event type: ${e.module}/${e.type}`);
   const payload = e.payload ?? {};
   const severity = resolve(def.severity, payload);
+  const kind = def.kind && resolve(def.kind, payload);
   return ex.transaction(async (tx) => {
+    const quiet = !to && !!e.siteId && !!kind && LIVE_ONLY.includes(kindDefs.get(kind)!.category) && !(await isLive(tx, e.siteId));
     const [row] = await tx
       .insert(events)
-      .values({ ...e, severity, payload })
+      .values({ ...e, severity, payload, quiet })
       .onConflictDoNothing({ target: [events.workspaceId, events.dedupeKey] })
       .returning();
     if (!row) return false;
@@ -57,8 +61,7 @@ export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, held, 
       await queue(tx, row, to.filter((r) => !onlyProvider || r.channel === "email"), { onlyProvider, sendAt, held });
       return true;
     }
-    if (!def.kind) return true;
-    const kind = resolve(def.kind, payload);
+    if (!kind || quiet) return true;
     const routed = await routeNews(tx, {
       workspaceId: e.workspaceId, siteId: e.siteId ?? null, kind, severity, weight: def.weight && resolve(def.weight, payload), permission: def.readPermission, except,
       daysLeft: typeof payload.daysLeft === "number" ? payload.daysLeft : undefined,

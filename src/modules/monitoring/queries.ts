@@ -55,6 +55,18 @@ export const recentLoad = (ids: string[], now: Date, minutes = 60, span = DAY) =
     .where(and(loaded(ids), gt(checkResults.at, new Date(now.getTime() - span)), lte(checkResults.at, now)))
     .groupBy(sql`1, 2`);
 
+/** When a site wasn't live, from what people did with it. Those days don't count. */
+function notLive(log: { action: string; data: unknown; at: Date }[]) {
+  let paused = false;
+  let stage: unknown = "live";
+  return log.map(({ action, data, at }) => {
+    const change = (data as { stage?: string | { to?: string } } | null)?.stage;
+    if (action === "site.pause" || action === "site.resume") paused = action === "site.pause";
+    else if (action !== "site.create" || change) stage = typeof change === "string" ? change : change?.to;
+    return { paused: paused || stage !== "live", at: at.getTime() };
+  });
+}
+
 /** The days of each site, and the incidents they come from. False alarms are not in either. */
 export async function loadHistory(user: CurrentUser, list: { id: string; createdAt: Date }[], days: Span[], now: Date) {
   const { timezone, id: workspaceId } = user.workspace;
@@ -73,9 +85,9 @@ export async function loadHistory(user: CurrentUser, list: { id: string; created
       .where(and(eq(jobRuns.workspaceId, workspaceId), eq(jobRuns.job, "monitoring.uptime"), inArray(jobRuns.status, ["success", "partial"]), gte(jobRuns.startedAt, start))),
     ids.length
       ? db
-          .select({ siteId: activityLog.targetId, action: activityLog.action, at: activityLog.createdAt })
+          .select({ siteId: activityLog.targetId, action: activityLog.action, data: activityLog.data, at: activityLog.createdAt })
           .from(activityLog)
-          .where(and(eq(activityLog.workspaceId, workspaceId), eq(activityLog.targetType, "site"), inArray(activityLog.targetId, ids), inArray(activityLog.action, ["site.pause", "site.resume"])))
+          .where(and(eq(activityLog.workspaceId, workspaceId), eq(activityLog.targetType, "site"), inArray(activityLog.targetId, ids), inArray(activityLog.action, ["site.create", "site.stage", "site.go_live", "site.pause", "site.resume"])))
           .orderBy(asc(activityLog.createdAt))
       : [],
   ]);
@@ -95,7 +107,7 @@ export async function loadHistory(user: CurrentUser, list: { id: string; created
             down: own.filter(isDown).map(span),
             // An expiry date is not a problem with how the site works.
             trouble: own.filter((i) => !isDown(i) && !i.kind.startsWith("expiry_")).map(span),
-            paused: pausedSpans(pauses.filter((p) => p.siteId === s.id).map((p) => ({ paused: p.action === "site.pause", at: p.at.getTime() })), t),
+            paused: pausedSpans(notLive(pauses.filter((p) => p.siteId === s.id)), t),
           },
           days,
           (i) => checkedOn.has(`${keys[i]}:`) || checkedOn.has(`${keys[i]}:${s.id}`),

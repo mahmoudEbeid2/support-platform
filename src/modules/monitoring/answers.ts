@@ -20,7 +20,9 @@ const toneOf = (problems: Problem[], kinds: string[]) => (problems.some((p) => k
 export function onlineAnswer({ status, downFor, problems }: { status: SiteStatus; downFor: number | null; problems: Problem[] }): Answer {
   switch (status) {
     case "down": return { text: downFor === null ? "Down" : `Down for ${shortDuration(downFor)}`, tone: "bad" };
-    case "paused": return { text: "Paused, not checked", tone: "off" };
+    case "paused": return { text: "Paused, no alerts", tone: "off" };
+    case "building": return { text: "Not yet, we are building it", tone: "off" };
+    case "coming_soon": return { text: "Not yet, it is coming soon", tone: "off" };
     case "unknown": return { text: "Not checked yet", tone: "off" };
     case "blocked": return { text: "Can't tell, it blocks us", tone: "warn" };
     // A site can be critical for something else and still answer.

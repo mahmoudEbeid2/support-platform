@@ -56,7 +56,7 @@ export async function getSitesList(user: CurrentUser, now = new Date()) {
         /** Null for people who don't see the team. */
         team: internal ? team.filter((a) => a.siteId === s.id).map((a) => ({ id: a.id, name: a.name || a.email })) : null,
         links: internal ? quickLinks({ url: s.url, platform: s.platform, links: links.filter((l) => l.siteId === s.id), payUrl: s.pay?.url ?? null }) : null,
-        canRun: s.status !== "paused" && can(user, "core.jobs.run", { siteId: s.id }),
+        canRun: can(user, "core.jobs.run", { siteId: s.id }),
       };
     }),
   };

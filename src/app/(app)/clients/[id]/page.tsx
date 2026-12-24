@@ -8,9 +8,10 @@ import { can } from "@/core/permissions/can";
 import { listSites } from "@/core/sites/service";
 import { listMonitoring } from "@/modules/monitoring/service";
 import { SiteBadge } from "@/modules/monitoring/ui/status";
+import { LifecycleBadge } from "@/ui/lifecycle";
 import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
-import { Badge, Card, Details, PageHeader } from "@/ui/kit";
+import { Card, Details, PageHeader } from "@/ui/kit";
 import { PlatformIcon } from "@/ui/platform";
 import { ClientForm } from "../client-form";
 
@@ -52,7 +53,7 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
                       <Link href={`/sites/${s.id}`} className="type-label after:absolute after:inset-0">{s.name}</Link>
                       <p className="type-hint flex items-center gap-1.5 text-muted">{s.platform && <PlatformIcon platform={s.platform} hasWoocommerce={s.hasWoocommerce} />}{s.domain}</p>
                     </div>
-                    {c ? <SiteBadge {...c} downFor={c.status === "down" && c.downSince ? now.getTime() - c.downSince.getTime() : null} /> : <Badge>{s.status === "paused" ? "Paused" : "Active"}</Badge>}
+                    {c ? <SiteBadge {...c} downFor={c.status === "down" && c.downSince ? now.getTime() - c.downSince.getTime() : null} /> : <LifecycleBadge site={s} />}
                   </li>
                 );
               })}
