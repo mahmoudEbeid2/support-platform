@@ -18,12 +18,12 @@ import { daysLeft, effectiveExpiry } from "./expiry";
 import { acceptSitemap } from "./hourly/sitemap";
 import { syncProblem, type BaselineKind } from "./problems";
 import { effectiveProviders } from "./providers/service";
+import { SITE_STATUSES, type SiteStatus } from "./statuses";
 import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteProviders, siteState, snapshots, sslInfo } from "./schema";
 
 /* ---------- Dashboard ---------- */
 
-export const SITE_STATUSES = ["down", "warning", "blocked", "unknown", "up", "paused"] as const;
-export type SiteStatus = (typeof SITE_STATUSES)[number];
+export { SITE_STATUSES, type SiteStatus };
 
 /** One word for a site: an open warning on a working site is `warning`. */
 function overall(paused: boolean, status: string | null, openProblems: number): SiteStatus {
@@ -56,12 +56,12 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   }
   const rows = await db
     .select({
-      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, providers: siteProviders, siteStatus: sites.status, client: clients.name,
-      status: siteState.status, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
+      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, providers: siteProviders, siteStatus: sites.status, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt,
+      status: siteState.status, downSince: siteState.downSince, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
       domainInfo: {
         expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
       },
-      sslExpiresAt: sslInfo.validTo,
+      sslExpiresAt: sslInfo.validTo, sslValid: sslInfo.isValid,
       pages: number(sitemapSeen, "count"),
       products: number(wooSeen, "total"),
     })
@@ -86,7 +86,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   const list = rows
     .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, ...site }) => {
       const { registrar, hosting } = effectiveProviders(providers, { registrableDomain, url });
-      const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
+      const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
       return { ...site, registrar: registrar.name, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), status: overall(siteStatus === "paused", status, problems.length), problems };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));

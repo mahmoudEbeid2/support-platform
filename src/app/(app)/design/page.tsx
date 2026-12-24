@@ -8,6 +8,7 @@ import { CountUp, HealthOrb, RelativeTime } from "@/ui/health";
 import { formatDate, formatSeconds } from "@/ui/format";
 import { Badge, Button, Card, Details, Empty, Field, Input, Notice, PageHeader, Select, Skeleton, Table, Textarea, textLink } from "@/ui/kit";
 import { UptimeBar, UptimeLegend, type DayStatus } from "@/ui/uptime";
+import { Sparkline } from "@/ui/sparkline";
 import { DaysLeft, ProblemCard, StatusBadge, STATUSES, type Status } from "@/ui/status";
 import { DialogDemo, MenuDemo, SelectDemo, TabsDemo, ToastDemo, TooltipDemo } from "./demos";
 
@@ -129,17 +130,17 @@ export default async function DesignPage() {
 
       <Group title="Numbers and charts">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard label="Checks run today" icon={Activity} category="uptime" hint="Every 5 minutes, on every site" bars={{ values: wave(24, 1), alt: "Checks per hour, steady through the day" }}><CountUp value={14208} /></KpiCard>
-          <KpiCard label="Slow sites" icon={Gauge} category="speed" hint="Took more than 5 sec, 3 times in a row" bars={{ values: wave(24, 7), alt: "Slow sites per hour, most in the afternoon" }}><CountUp value={3} /></KpiCard>
-          <KpiCard label="Expiring this month" icon={CalendarClock} category="renewals" hint="Domains, SSL certificates and renewals" bars={{ values: wave(24, 12), alt: "Expiry dates per day, spread over the month" }}><CountUp value={6} /></KpiCard>
-          <KpiCard label="Pages watched" icon={FileText} category="content" hint="12 missing since yesterday" bars={{ values: wave(24, 20), alt: "Pages watched per day, slowly growing" }}><CountUp value={8431} /></KpiCard>
+          <KpiCard label="Checks run today" icon={Activity} category="uptime" hint="Every 5 minutes, on every site" bars={{ values: wave(24, 1), alt: "Checks per hour, steady through the day", caption: "Per hour, today" }}><CountUp value={14208} /></KpiCard>
+          <KpiCard label="Slow sites" icon={Gauge} category="speed" hint="Took more than 5 sec, 3 times in a row" bars={{ values: wave(24, 7), alt: "Slow sites per hour, most in the afternoon", caption: "Slow answers per hour, today" }}><CountUp value={3} /></KpiCard>
+          <KpiCard label="Expiring this month" icon={CalendarClock} category="renewals" hint="Domains, SSL certificates and renewals" bars={{ values: wave(24, 12), alt: "Expiry dates per day, spread over the month", caption: "Per day, next 30 days" }}><CountUp value={6} /></KpiCard>
+          <KpiCard label="Pages watched" icon={FileText} category="content" hint="12 missing since yesterday" bars={{ values: wave(24, 20), alt: "Pages on each site, the largest first", caption: "Per site, largest first" }}><CountUp value={8431} /></KpiCard>
         </div>
         <div className="grid items-start gap-4 lg:grid-cols-[18rem_1fr]">
           <Card title="Overall health" hint="Drops when a site is down, a warning is open or something is about to expire">
             <HealthOrb score={94} breakdown={[{ points: 4, reason: "one site down" }, { points: 1, reason: "two warnings" }, { points: 1, reason: "domain expiring in 5 days" }]} />
           </Card>
           <BarChart
-            title="How fast sites loaded today" hint="Average load time of all sites, every 30 minutes" category="speed" format={formatSeconds} highlight={slowest}
+            title="How fast sites loaded today" hint="Average load time of all sites, every 30 minutes" category="speed" empty="Nothing was measured today yet." format={formatSeconds} highlight={slowest}
             alt={`Load time was lowest at night and highest at 14:30, with ${formatSeconds(Math.max(...load))}`}
             bars={load.map((value, i) => ({ label: clock(i), value: i > 44 ? null : value }))}
           />
@@ -162,6 +163,10 @@ export default async function DesignPage() {
           <div className="space-y-4">
             <UptimeBar days={Array.from({ length: 90 }, (_, i) => ({ date: formatDate(ago((89 - i) * 1440), tz, false), status: dayStatus(i) }))} />
             <UptimeLegend />
+            <div className="flex flex-wrap items-center gap-6">
+              <Sparkline values={wave(24, 3)} category="speed" range="Last 24 hours" lowest="0.31 sec" highest="1.20 sec" />
+              <Sparkline values={[null, 4]} category="uptime" range="Last 30 days" lowest="" highest="" />
+            </div>
             <div className="flex flex-wrap gap-6">
               {CATEGORIES.map((c) => <div key={c} className="w-32 space-y-2"><p className="type-hint" style={categoryColor(c)}>{c}</p><Histogram values={wave(24, c.length)} category={c} alt={`Example histogram in the ${c} color`} /></div>)}
             </div>

@@ -29,8 +29,9 @@ export function UptimeBar({ days, className }: { days: Day[]; className?: string
   const words = (d: Day) => `${d.date}: ${DAYS[d.status].label.toLowerCase()}`;
 
   const point = (e: PointerEvent) => {
-    const at = (e.target as HTMLElement).closest<HTMLElement>("[data-day]")?.dataset.day;
-    if (at !== undefined) setActive(Number(at));
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    const at = Math.min(last, Math.max(0, Math.floor(((e.clientX - left) / width) * days.length)));
+    setActive(getComputedStyle(e.currentTarget).direction === "rtl" ? last - at : at);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const now = active ?? last;
@@ -61,9 +62,7 @@ export function UptimeBar({ days, className }: { days: Day[]; className?: string
       className={cn("relative flex h-6 min-w-40 items-end gap-px", className)}
     >
       {days.map((d, i) => (
-        <div key={i} data-day={i} className={cn("flex h-full flex-1 items-end", active !== null && active !== i && "opacity-60")}>
-          <div className={cn("w-full rounded-[1px]", DAYS[d.status].look)} />
-        </div>
+        <div key={i} className={cn("flex-1 rounded-[1px]", DAYS[d.status].look, active !== null && active !== i && "opacity-60")} />
       ))}
       {/* One tooltip that moves, not one for each of the 90 days. */}
       {day && (

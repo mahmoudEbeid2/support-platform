@@ -26,6 +26,10 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       concurrency: fd.get("concurrency"),
       expiryDays: lines(fd.get("expiryDays")),
       controlUrls: lines(fd.get("controlUrls")),
+      scoreDown: fd.get("scoreDown"),
+      scoreWarning: fd.get("scoreWarning"),
+      scoreExpiring: fd.get("scoreExpiring"),
+      scoreExpired: fd.get("scoreExpired"),
     }),
   );
 }

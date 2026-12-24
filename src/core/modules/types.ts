@@ -22,6 +22,12 @@ export interface NavItem {
   permission: Permission;
   order: number;
   section?: "main" | "admin";
+  /** Other words people search for. */
+  keywords?: string;
+  /** Not in the menu, only in the search: "Add site". */
+  searchOnly?: boolean;
+  /** Needs the permission for every site, not only for some. */
+  everywhere?: boolean;
 }
 
 export interface SiteTab {

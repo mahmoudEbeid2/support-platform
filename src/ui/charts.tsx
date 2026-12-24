@@ -23,24 +23,14 @@ export function Histogram({ values, category, alt, className }: { values: number
   );
 }
 
-export function WaveLine({ values, category, alt, className }: { values: number[]; category: Category; alt: string; className?: string }) {
-  const [min, max] = [Math.min(...values), Math.max(...values)];
-  const y = (v: number) => (max === min ? 12 : 22 - share(v - min, max - min) * 20);
-  const step = 100 / Math.max(1, values.length - 1);
-  return (
-    <svg role="img" aria-label={alt} viewBox="0 0 100 24" preserveAspectRatio="none" style={categoryColor(category)} className={cn("h-6 w-20", className)}>
-      <polyline points={values.map((v, i) => `${i * step},${y(v)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export function KpiCard({ label, icon: Icon, category, hint, bars, children }: {
   label: string;
   icon: LucideIcon;
   category: Category;
   /** What the number means, in one line. */
   hint: ReactNode;
-  bars?: { values: number[]; alt: string };
+  /** `caption` says what one bar is: "per hour, today". */
+  bars?: { values: number[]; alt: string; caption: string };
   /** The number. */
   children: ReactNode;
 }) {
@@ -51,7 +41,12 @@ export function KpiCard({ label, icon: Icon, category, hint, bars, children }: {
       </h3>
       <p className="type-number">{children}</p>
       <p className="type-hint text-hint">{hint}</p>
-      {bars && <Histogram values={bars.values} category={category} alt={bars.alt} className="mt-auto pt-1" />}
+      {bars && (
+        <div className="mt-auto space-y-1 pt-1">
+          <Histogram values={bars.values} category={category} alt={bars.alt} />
+          <p aria-hidden className="type-hint text-hint">{bars.caption}</p>
+        </div>
+      )}
     </section>
   );
 }
@@ -64,7 +59,7 @@ export interface Bar {
 }
 
 /** Quiet bars with a few that stand out. The highest one gets its value written on it. */
-export function BarChart({ title, hint, alt, bars, category, format, highlight = [] }: {
+export function BarChart({ title, hint, alt, bars, category, format, empty, highlight = [] }: {
   title: string;
   hint: string;
   /** The same story in words. */
@@ -72,22 +67,29 @@ export function BarChart({ title, hint, alt, bars, category, format, highlight =
   bars: Bar[];
   category: Category;
   format: (value: number) => string;
+  /** Instead of the chart when nothing was measured. */
+  empty: string;
   /** Indexes of the bars that stand out. */
   highlight?: number[];
 }) {
   const max = Math.max(...bars.map((b) => b.value ?? 0), 0);
   const top = max > 0 ? bars.findIndex((b) => b.value === max) : -1;
   const at = ((top + 0.5) / bars.length) * 100;
+  if (top < 0) {
+    return (
+      <Card title={title} hint={hint}>
+        <p className="flex h-40 items-center justify-center text-muted">{empty}</p>
+      </Card>
+    );
+  }
   const axis = [0, Math.floor(bars.length / 2), bars.length - 1];
   return (
     <Card title={title} hint={hint}>
       <figure>
         <div className="relative h-5">
-          {top >= 0 && (
-            <span className="num type-hint absolute whitespace-nowrap text-fg-2" style={{ insetInlineStart: `${at}%`, transform: `translateX(-${at}%)` }}>
-              {format(max)} at {bars[top]!.label}
-            </span>
-          )}
+          <span className="num type-hint absolute whitespace-nowrap text-fg-2" style={{ insetInlineStart: `${at}%`, transform: `translateX(-${at}%)` }}>
+            {format(max)} at {bars[top]!.label}
+          </span>
         </div>
         <div role="img" aria-label={alt} style={categoryColor(category)} className="flex h-32 items-end gap-px sm:gap-0.5">
           {bars.map((b, i) => (
@@ -132,5 +134,21 @@ export function Ring({ value, total, label, hint, category }: {
         <p className="type-hint text-hint">{hint}</p>
       </figcaption>
     </figure>
+  );
+}
+
+/** "Site online 98/100" with a thin bar under it. */
+export function ShareBar({ label, hint, value, total, category }: { label: string; hint: string; value: number; total: number; category: Category | "renewals-light" }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="type-label">{label}</p>
+        <p className="num">{total ? <>{value}<span className="text-muted">/{total}</span></> : <span className="type-hint font-sans text-muted">Not checked yet</span>}</p>
+      </div>
+      <div aria-hidden className="h-1 overflow-hidden rounded-full bg-surface-3">
+        <div className="h-full rounded-full bg-current" style={{ ...categoryColor(category), width: `${share(value, total) * 100}%` }} />
+      </div>
+      <p className="type-hint text-hint">{hint}</p>
+    </div>
   );
 }

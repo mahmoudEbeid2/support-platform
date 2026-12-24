@@ -104,11 +104,15 @@ export const Badge = ({ tone = "neutral", icon: Icon, className, children }: { t
   </span>
 );
 
-export const Table = ({ head, children }: { head: ReactNode[]; children: ReactNode }) => (
+/** A column that hides on small screens has the same class on its cells: `max-lg:hidden`. */
+type Column = { label: ReactNode; className: string };
+const isColumn = (h: ReactNode | Column): h is Column => typeof h === "object" && h !== null && "className" in h;
+
+export const Table = ({ head, children }: { head: (ReactNode | Column)[]; children: ReactNode }) => (
   <div className="overflow-x-auto rounded-card border border-line bg-surface-1">
     <table className="w-full text-start [&_td]:border-t [&_td]:border-line [&_td]:px-4 [&_td]:py-3 [&_td]:align-top [&_tbody_tr:hover]:bg-surface-3">
       <thead>
-        <tr>{head.map((h, i) => <th key={i} scope="col" className="type-label px-4 py-3 text-start whitespace-nowrap text-muted">{h}</th>)}</tr>
+        <tr>{head.map((h, i) => <th key={i} scope="col" className={cn("type-label px-4 py-3 text-start whitespace-nowrap text-muted", isColumn(h) && h.className)}>{isColumn(h) ? h.label : h}</th>)}</tr>
       </thead>
       <tbody>{children}</tbody>
     </table>

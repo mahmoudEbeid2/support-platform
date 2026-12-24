@@ -12,13 +12,19 @@ export const formatDuration = (ms: number | null) =>
 /** Load times, always in seconds: "0.41 sec". */
 export const formatSeconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(2)} sec`);
 
+/** "12 min", "3 h", "5 days". */
+export function shortDuration(ms: number) {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "under 1 min";
+  if (min < 60) return `${min} min`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"}`;
+}
+
 /** "just now", "12 min ago", "3 h ago", "5 days ago". */
 export function relativeTime(date: Date, now: Date) {
-  const min = Math.floor((now.getTime() - date.getTime()) / 60_000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min} min ago`;
-  const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+  const ms = now.getTime() - date.getTime();
+  return ms < 60_000 ? "just now" : `${shortDuration(ms)} ago`;
 }

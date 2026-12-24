@@ -45,7 +45,7 @@ export function HealthOrb({ score, breakdown }: { score: number; breakdown: { po
         breakdown.length ? (
           <>
             <p className="mb-1 font-medium text-fg">What lowered it</p>
-            <ul className="space-y-1">{breakdown.map((b) => <li key={b.reason}><span className="num text-fg">−{b.points}</span> <Numbers>{b.reason}</Numbers></li>)}</ul>
+            <ul className="space-y-1">{breakdown.map((b) => <li key={b.reason} className="flex gap-2"><span className="num w-6 shrink-0 text-end text-fg">−{b.points}</span><span><Numbers>{b.reason}</Numbers></span></li>)}</ul>
           </>
         ) : "Nothing lowers it now."
       }

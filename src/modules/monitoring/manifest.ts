@@ -10,7 +10,7 @@ const time = (v: unknown) => new Date(String(v));
 const lasted = (e: EventRecord) => duration(time(e.payload.until).getTime() - time(e.payload.since).getTime());
 const openSite = (e: EventRecord, { link }: RenderCtx) =>
   e.site ? [{ label: "Open site", href: link(`/sites/${e.site.id}/monitoring`) }] : [];
-const openDashboard = ({ link }: RenderCtx) => [{ label: "Open monitoring", href: link("/monitoring") }];
+const openDashboard = ({ link }: RenderCtx) => [{ label: "Open dashboard", href: link("/dashboard") }];
 
 /** "Intentional change" is on the page, behind a login: link previews open links by themselves. */
 const openChange = (e: EventRecord, ctx: RenderCtx) => [
@@ -67,8 +67,9 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     client: ["monitoring.read"],
   },
   nav: [
-    { label: "Dashboard", href: "/monitoring", icon: "dashboard", permission: "monitoring.read", order: 5 },
-    { label: "Renewals", href: "/renewals", icon: "calendar", permission: "monitoring.read", order: 20 },
+    { label: "Dashboard", href: "/dashboard", icon: "dashboard", permission: "monitoring.read", order: 5, keywords: "monitoring home health uptime problems" },
+    { label: "Renewals", href: "/renewals", icon: "calendar", permission: "monitoring.read", order: 20, keywords: "domains ssl certificates expiry" },
+    { label: "Add renewal", href: "/renewals/new", icon: "plus", permission: "monitoring.renewals.manage", order: 64, searchOnly: true, keywords: "new" },
   ],
   siteTabs: [{ key: "monitoring", label: "Monitoring", permission: "monitoring.read", order: 10 }],
   events: {

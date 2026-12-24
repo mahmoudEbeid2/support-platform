@@ -1,6 +1,6 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, Shield, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -15,9 +15,9 @@ import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
 import { Tooltip } from "./tooltip";
 
-const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, settings: Settings };
-interface Page { label: string; href: string; icon: string }
-interface Nav { main: Page[]; admin: Page[] }
+const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings };
+interface Page { label: string; href: string; icon: string; keywords?: string }
+interface Nav { main: Page[]; admin: Page[]; searchOnly: Page[] }
 interface Person { name: string; email: string; role: string }
 
 const WIDE = "(min-width: 80rem)";
@@ -149,7 +149,7 @@ export function Shell({ title, nav, sites, person, live, rail, signOut, children
             <LiveBadge initial={live} />
             <CommandPalette
               groups={[
-                { label: "Pages", items: pages.map((p) => ({ href: p.href, label: p.label, icon: icons[p.icon] ?? Circle })) },
+                { label: "Pages", items: [...pages, ...nav.searchOnly].map((p) => ({ href: p.href, label: p.label, keywords: p.keywords, icon: icons[p.icon] ?? Circle })) },
                 { label: "Sites", items: sites.map((s) => ({ href: `/sites/${s.id}`, label: s.name, hint: s.domain, icon: Globe })) },
               ]}
             />

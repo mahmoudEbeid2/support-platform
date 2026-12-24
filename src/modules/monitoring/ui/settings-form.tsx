@@ -41,6 +41,15 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
           <Input name="expiryDays" defaultValue={settings.expiryDays.join(", ")} required />
         </Field>
       </div>
+      <fieldset className="space-y-2">
+        <legend className="type-label text-fg-2">Overall health</legend>
+        <p className="type-hint text-hint">The score on the dashboard starts at 100. Each of these takes this many points off.</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {([["scoreDown", "Site down"], ["scoreWarning", "Open warning"], ["scoreExpiring", "Expires within 7 days"], ["scoreExpired", "Expired"]] as const).map(([name, label]) => (
+            <Field key={name} label={label}><Input name={name} type="number" min={0} max={100} step={0.5} defaultValue={settings[name]} required /></Field>
+          ))}
+        </div>
+      </fieldset>
       <Field label="Control URLs" hint="One per line. When many sites fail together and none of these answers, the problem is our own network and no site is marked as down.">
         <Textarea name="controlUrls" rows={3} defaultValue={settings.controlUrls.join("\n")} required />
       </Field>

@@ -7,14 +7,13 @@ import { Dialog as D } from "radix-ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "./cn";
 import { buttonStyle } from "./kit";
+import { plain } from "./plain";
 
 export interface CommandGroup {
   label: string;
-  items: { href: string; label: string; hint?: string; icon?: LucideIcon }[];
+  items: { href: string; label: string; hint?: string; keywords?: string; icon?: LucideIcon }[];
 }
 
-/** So "istanbul" finds "İstanbul". */
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i");
 const matches = (_: string, search: string, words: string[] = []) => (plain(words.join(" ")).includes(plain(search.trim())) ? 1 : 0);
 
 const never = () => () => {};
@@ -50,11 +49,11 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
               <Command.Empty className="px-2 py-6 text-center text-muted">Nothing found.</Command.Empty>
               {groups.filter((g) => g.items.length).map((g) => (
                 <Command.Group key={g.label} heading={g.label} className="[&_[cmdk-group-heading]]:type-hint [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-hint">
-                  {g.items.map(({ href, label, hint, icon: Icon }) => (
+                  {g.items.map(({ href, label, hint, keywords, icon: Icon }) => (
                     <Command.Item
                       key={href}
                       value={href}
-                      keywords={[label, hint ?? ""]}
+                      keywords={[label, hint ?? "", keywords ?? ""]}
                       onSelect={() => {
                         setOpen(false);
                         router.push(href);

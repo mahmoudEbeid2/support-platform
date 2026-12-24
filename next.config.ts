@@ -5,6 +5,10 @@ const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["pg", "pg-boss", "undici"],
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: "5mb" } },
+  async redirects() {
+    // Old links in emails and bookmarks. The filters in the address stay.
+    return [{ source: "/monitoring", destination: "/dashboard", permanent: false }];
+  },
   async headers() {
     return [
       {

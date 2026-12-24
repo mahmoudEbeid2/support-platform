@@ -47,7 +47,7 @@ export async function listOpenEvents(user: CurrentUser, module: string, siteId?:
   });
 }
 
-function mayAck(user: CurrentUser, module: string, event: { type: string; siteId: string | null }) {
+export function mayAck(user: CurrentUser, module: string, event: { type: string; siteId: string | null }) {
   const permission = eventDef(module, event.type)?.ackPermission;
   if (!permission) return false;
   return event.siteId ? can(user, permission, { siteId: event.siteId }) : canEverywhere(user, permission);
