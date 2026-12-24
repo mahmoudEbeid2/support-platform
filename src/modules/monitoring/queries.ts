@@ -43,8 +43,8 @@ export const loaded = (ids: string[]) =>
   and(ofSites(checkResults.siteId, ids), eq(checkResults.check, "http"), eq(checkResults.ok, true), isNotNull(checkResults.ms));
 export const loadTime = { sum: sql<number>`sum(${checkResults.ms})::float8`, n: sql<number>`count(*)::int` };
 
-/** Load times of the last 24 hours, per site and per `minutes`. `ago` counts back from now: 0 is the newest. */
-export const recentLoad = (ids: string[], now: Date, minutes = 60) =>
+/** Load times of the last 24 hours, or of another `span`, per site and per `minutes`. `ago` counts back from now: 0 is the newest. */
+export const recentLoad = (ids: string[], now: Date, minutes = 60, span = DAY) =>
   db
     .select({
       siteId: checkResults.siteId,
@@ -52,7 +52,7 @@ export const recentLoad = (ids: string[], now: Date, minutes = 60) =>
       ...loadTime,
     })
     .from(checkResults)
-    .where(and(loaded(ids), gt(checkResults.at, new Date(now.getTime() - DAY)), lte(checkResults.at, now)))
+    .where(and(loaded(ids), gt(checkResults.at, new Date(now.getTime() - span)), lte(checkResults.at, now)))
     .groupBy(sql`1, 2`);
 
 /** The days of each site, and the incidents they come from. */

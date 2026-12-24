@@ -9,6 +9,7 @@ import type { JobError } from "@/core/jobs/schema";
 import type { JobContext, JobResult } from "@/core/modules/types";
 import { getSettings } from "@/core/settings/service";
 import { sites } from "@/core/sites/schema";
+import { LOAD_DAYS } from "./load-ranges";
 import { probeSite, type Results } from "./checks";
 import { resolveHost } from "./checks/dns";
 import { CHECK_KEYS, CHECKS, type CheckKey } from "./checks/meta";
@@ -210,7 +211,7 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
   return { processed, errors };
 }
 
-const KEEP_DAYS = 14;
+const KEEP_DAYS = LOAD_DAYS;
 
 /** `check_results` only. Incidents and events are the history. */
 export async function cleanupResults({ workspaceId }: JobContext, now = new Date()): Promise<JobResult> {

@@ -13,6 +13,7 @@ import { fail, pass } from "@/modules/monitoring/checks/types";
 import { monitoringDefaults } from "@/modules/monitoring/config";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { healthScore, type HealthProblem, type HealthWeights } from "@/modules/monitoring/health";
+import { getLoadTimes } from "@/modules/monitoring/load-times";
 import { merge, pausedSpans, siteDays, subtract } from "@/modules/monitoring/history";
 import { siteEventText } from "@/modules/monitoring/problem-text";
 import { checkResults, domainInfo, incidents } from "@/modules/monitoring/schema";
@@ -173,8 +174,18 @@ describe("getDashboard", () => {
     expect(one.days.map((d) => d.status)).toEqual(row.days);
     expect(one.days.at(-1)!.date).toBe("24 Dec 2026");
     // 48 half hours up to now, 12:00 in Cairo.
-    expect([one.load[0]!.label, one.load[47]!.label]).toEqual(["12:00", "11:30"]);
-    expect(one.load.flatMap((b, i) => (b.value === null ? [] : [[i, b.value]]))).toEqual([[21, 800], [45, 500]]);
+    const times = await getLoadTimes(owner, mine.id, now);
+    const { bars } = times.day;
+    expect([bars[0]!.label, bars[47]!.label]).toEqual(["12:00", "11:30"]);
+    expect(bars.flatMap((b, i) => (b.value === null ? [] : [[i, b.value]]))).toEqual([[21, 800], [45, 500]]);
+    expect(times.day.average).toBe(600);
+    // The one of 30 hours ago is only in the longer ranges.
+    expect([times.week, times.month].map((r) => [r.bars.length, r.average])).toEqual([[84, 1700], [60, 1700]]);
+    expect(times.week.bars.flatMap((b, i) => (b.value === null ? [] : [i]))).toEqual([68, 77, 83]);
+    expect(times.month.bars.at(-1)!.label).toBe("24 Dec, 00:00");
+    // Down for 2.4 hours, and slow once.
+    expect([one.downMs / 3_600_000, one.incidents]).toEqual([2.4, 2]);
+    await expect(getLoadTimes(clientUser, other.id, now)).rejects.toThrow();
     expect((await getSiteSummary(owner, other.id, now))!.problems).toMatchObject([{ short: "Site down", site: { id: other.id } }]);
     // Archived sites leave the lists, but their page still opens.
     const old = await addSite(owner, `${unique("old")}.com`);

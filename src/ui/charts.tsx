@@ -59,9 +59,9 @@ export interface Bar {
 }
 
 /** Quiet bars with a few that stand out. The highest one gets its value written on it. */
-export function BarChart({ title, hint, alt, bars, category, format, empty, highlight = [], started, ticks }: {
+export function BarChart({ title, hint, alt, bars, category, format, empty, highlight = [], started, ticks, actions }: {
   title: string;
-  hint: string;
+  hint: ReactNode;
   /** The same story in words. */
   alt: string;
   bars: Bar[];
@@ -75,20 +75,22 @@ export function BarChart({ title, hint, alt, bars, category, format, empty, high
   started?: number;
   /** Words under the chart, at the start of a bar. The number of bars is the end of the chart. */
   ticks?: { at: number; label: string }[];
+  /** Next to the title: which time it shows. */
+  actions?: ReactNode;
 }) {
   const max = Math.max(...bars.map((b) => b.value ?? 0), 0);
   const top = max > 0 ? bars.findIndex((b) => b.value === max) : -1;
   const at = ((top + 0.5) / bars.length) * 100;
   if (top < 0) {
     return (
-      <Card title={title} hint={hint}>
+      <Card title={title} hint={hint} actions={actions}>
         <p className="flex h-40 items-center justify-center text-muted">{empty}</p>
       </Card>
     );
   }
   const marks = ticks ?? [0, Math.floor(bars.length / 2), bars.length].map((i) => ({ at: i, label: bars[Math.min(i, bars.length - 1)]!.label }));
   return (
-    <Card title={title} hint={hint}>
+    <Card title={title} hint={hint} actions={actions}>
       <figure>
         <div className="relative h-5">
           <span className="num type-hint absolute whitespace-nowrap text-fg-2" style={{ insetInlineStart: `${at}%`, transform: `translateX(-${at}%)` }}>
