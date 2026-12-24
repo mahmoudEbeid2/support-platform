@@ -1,18 +1,22 @@
 import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
+import { and, eq } from "drizzle-orm";
 import { db, pool } from "@/core/db/client";
 import { createBoss, queueOptions, singletonKey, type JobPayload } from "@/core/jobs/boss";
 import { closeInterruptedRuns, runJob } from "@/core/jobs/runner";
 import { workerHeartbeats } from "@/core/jobs/schema";
 import { dispatchNotifications } from "@/core/notifications/service";
 import { coreWorker } from "@/core/worker";
-import { workspaces } from "@/core/workspaces/schema";
+import { workspaceModules, workspaces } from "@/core/workspaces/schema";
 import { monitoringWorker } from "@/modules/monitoring/worker";
+import { ticketsWorker } from "@/modules/tickets/worker";
+import { worklogWorker } from "@/modules/worklog/worker";
 import { jobDefs } from "@/registry";
 
 const startedAt = new Date();
 const stopping = new AbortController();
-const handlers = Object.assign({}, coreWorker(startedAt).handlers, monitoringWorker.handlers);
+const workers = [coreWorker(startedAt), monitoringWorker, ticketsWorker, worklogWorker];
+const handlers = Object.assign({}, ...workers.map((w) => w.handlers)) as (typeof monitoringWorker)["handlers"];
 const boss = createBoss("worker");
 
 /** Repeats until shutdown. One failure never ends the loop. */
@@ -48,6 +52,12 @@ async function syncSchedules() {
   }
 }
 
+/** One workspace that fails doesn't stop the others. */
+async function forWorkspaces(module: string, run: (workspaceId: string) => Promise<unknown>) {
+  const on = await db.select({ id: workspaceModules.workspaceId }).from(workspaceModules).where(and(eq(workspaceModules.module, module), eq(workspaceModules.enabled, true)));
+  for (const { id } of on) await run(id).catch((err: Error) => console.error(`[${module}]`, err.message));
+}
+
 async function main() {
   await boss.start();
   const interrupted = await closeInterruptedRuns();
@@ -71,6 +81,7 @@ async function main() {
     loop("heartbeat", 60, heartbeat),
     loop("schedules", 300, syncSchedules),
     loop("notifications", 5, () => dispatchNotifications()),
+    ...workers.flatMap((w) => (w.loops ?? []).map((l) => loop(l.name, l.seconds, () => forWorkspaces(w.key, l.run)))),
   ]);
 }
 

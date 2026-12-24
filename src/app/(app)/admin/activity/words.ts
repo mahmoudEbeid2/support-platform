@@ -38,6 +38,16 @@ export const ACTIONS: Record<string, string> = {
   "site.resume": "resumed the site",
   "site.archive": "archived the site",
   "site.restore": "restored the site",
+  "ticket.create": "opened the ticket",
+  "ticket.assign": "assigned the ticket",
+  "ticket.update": "changed the ticket",
+  "ticket.done": "finished the ticket",
+  "ticket.reopen": "reopened the ticket",
+  "ticket.comment_delete": "deleted a reply on the ticket",
+  "worklog.create": "logged work:",
+  "worklog.update": "changed the logged work",
+  "worklog.delete": "deleted the logged work",
+  "worklog.reminders": "changed the work log reminders of",
   "user.seed": "created the first owner",
   "user.invite": "invited",
   "user.invite_accept": "joined",
@@ -58,7 +68,7 @@ export const describeAction = (action: string) => ({ text: ACTIONS[action] ?? ac
 /** For the filter. The value is what the action starts with. */
 export const AREAS = [
   { value: "site.", label: "Sites" }, { value: "monitoring.", label: "Checks" }, { value: "event.", label: "Problems" }, { value: "renewal.", label: "Renewals" },
-  { value: "client.", label: "Clients" }, { value: "user.", label: "Users" }, { value: "role.", label: "Roles" }, { value: "job.", label: "Jobs" },
+  { value: "ticket.", label: "Tickets" }, { value: "worklog.", label: "Work log" }, { value: "client.", label: "Clients" }, { value: "user.", label: "Users" }, { value: "role.", label: "Roles" }, { value: "job.", label: "Jobs" },
   { value: "module.", label: "Modules" }, { value: "settings.", label: "Settings" }, { value: "auth.", label: "Signing in" },
 ];
 

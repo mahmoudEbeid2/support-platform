@@ -7,6 +7,7 @@ import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { eventDef, getModule, modules } from "@/registry";
+import { runHooks } from "@/core/modules/hooks";
 import { events } from "./schema";
 import { renderEvent } from "./service";
 
@@ -99,6 +100,7 @@ export async function ackEvent(user: CurrentUser, eventId: string) {
         target: { type: "event", id: eventId, name: event.type },
         data: event.siteId ? { siteId: event.siteId } : undefined,
       });
+      await runHooks(tx, user.workspace.id, "eventAcked", user, event);
     }
   });
 }

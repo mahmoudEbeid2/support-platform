@@ -9,6 +9,8 @@ import { users, workspaceMembers } from "@/core/users/schema";
 import { eventDef } from "@/registry";
 import { events, notifications } from "./schema";
 
+export type Recipient = Pick<typeof notifications.$inferInsert, "channel" | "recipient">;
+
 export interface NewEvent {
   workspaceId: string;
   module: string;
@@ -19,13 +21,17 @@ export interface NewEvent {
   payload?: Record<string, unknown>;
   /** Only emails, and only with this provider. */
   onlyProvider?: EmailProvider;
+  /** Instead of the people and the group that get the alerts. */
+  to?: Recipient[];
+  /** Not before this. */
+  sendAt?: Date;
 }
 
 /**
  * Writes the event and queues its notifications together. Pass the open
  * transaction that changed the state. Returns false for a duplicate.
  */
-export async function emitEvent(ex: Executor, { onlyProvider, ...e }: NewEvent): Promise<boolean> {
+export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, ...e }: NewEvent): Promise<boolean> {
   const def = eventDef(e.module, e.type);
   if (!def) throw new Error(`Unknown event type: ${e.module}/${e.type}`);
   const payload = e.payload ?? {};
@@ -38,9 +44,9 @@ export async function emitEvent(ex: Executor, { onlyProvider, ...e }: NewEvent):
       .returning({ id: events.id });
     if (!row) return false;
     if (def.notify === false) return true;
-    const recipients = (await alertRecipients(tx, e.workspaceId)).filter((r) => !onlyProvider || r.channel === "email");
+    const recipients = (to ?? (await alertRecipients(tx, e.workspaceId))).filter((r) => (!onlyProvider && def.notify !== "email") || r.channel === "email");
     if (recipients.length) {
-      await tx.insert(notifications).values(recipients.map((r) => ({ ...r, workspaceId: e.workspaceId, eventId: row.id, onlyProvider })));
+      await tx.insert(notifications).values(recipients.map((r) => ({ ...r, workspaceId: e.workspaceId, eventId: row.id, onlyProvider, nextAttemptAt: sendAt })));
     }
     return true;
   });
@@ -66,7 +72,7 @@ export async function closeEvents(
     );
 }
 
-async function alertRecipients(ex: Executor, workspaceId: string) {
+export async function alertRecipients(ex: Executor, workspaceId: string): Promise<Recipient[]> {
   const settings = await getCoreSettings(ex, workspaceId);
   let emails = settings.alertEmails;
   if (emails.length === 0) {

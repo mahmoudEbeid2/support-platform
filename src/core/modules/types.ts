@@ -1,5 +1,7 @@
 import type { ZodType } from "zod";
+import type { Tx } from "@/core/db/client";
 import type { JobError } from "@/core/jobs/schema";
+import type { CurrentUser } from "@/core/permissions/can";
 
 export type Severity = "info" | "warning" | "critical";
 export type SystemRoleKey = "owner" | "admin" | "developer" | "designer" | "client";
@@ -52,6 +54,30 @@ export interface RenderedEvent {
   actions: { label: string; href: string }[];
 }
 
+export type EventFacts = Pick<EventRecord, "id" | "type" | "severity" | "payload" | "createdAt"> & { siteId: string | null };
+
+/** A problem that stays open until it is solved, in plain words. */
+export interface ProblemInfo {
+  /** Two events with the same key are about the same thing. It may come back later. */
+  key: string;
+  /** Together with the key: this one time that it happened. */
+  occurrence: string;
+  title: string;
+  /** Without how long it lasts, for lists. */
+  short: string;
+  text: string;
+  /** For the ticket of the end: "Back online after 12 min". */
+  solved(at: Date): string;
+  /** Set when it can open a ticket by itself. */
+  ticket?: {
+    source: "monitoring" | "renewals";
+    type: "technical" | "domain" | "content";
+    /** Where to see more, inside this app. */
+    href: string;
+    label: string;
+  };
+}
+
 export interface EventTypeDef {
   /** A function when it depends on what happened. */
   severity: Severity | ((payload: Record<string, unknown>) => Severity);
@@ -59,8 +85,10 @@ export interface EventTypeDef {
   ackPermission?: Permission;
   /** For news without an end, such as "X changed": acknowledging it takes it off the open list. */
   closeOnAck?: boolean;
-  /** False keeps the event in the system without sending email/Telegram. */
-  notify?: boolean;
+  /** False keeps the event in the system without sending email/Telegram. "email" leaves out Telegram. */
+  notify?: boolean | "email";
+  /** For events that belong to an open problem. */
+  problem?(event: EventFacts, ctx: { now: Date; date(d: Date): string }): ProblemInfo;
   /** `link` turns an app path into an absolute URL, `date` formats in the workspace timezone. */
   render(event: EventRecord, ctx: { link(path: string): string; date(d: Date): string }): RenderedEvent;
 }
@@ -107,4 +135,30 @@ export interface JobResult {
 export interface ModuleWorker {
   key: string;
   handlers: Record<string, (ctx: JobContext) => Promise<JobResult>>;
+  /** Small things that can't wait for a job. Each one runs for every workspace that has the module on. */
+  loops?: { name: string; seconds: number; run(workspaceId: string): Promise<unknown> }[];
+}
+
+/** Finished work, such as a ticket. */
+export interface WorkDone {
+  workspaceId: string;
+  siteId: string;
+  type: "design" | "technical" | "content" | "other";
+  title: string;
+  ticketId: string;
+  ticketNumber: number;
+  /** Who did it. */
+  authorId: string;
+  at: Date;
+}
+
+/**
+ * How modules hear from each other without importing each other. They run in the
+ * transaction of what happened, and only in workspaces that have the module on.
+ */
+export interface ModuleHooks {
+  key: string;
+  /** Someone said "I'm on it". */
+  eventAcked?(tx: Tx, user: CurrentUser, event: EventFacts): Promise<void>;
+  workDone?(tx: Tx, work: WorkDone): Promise<void>;
 }

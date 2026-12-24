@@ -2,11 +2,11 @@ import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { mayAck } from "@/core/events/inbox";
 import { events } from "@/core/events/schema";
-import type { CurrentUser } from "@/core/permissions/can";
+import { can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
-import { getModule } from "@/registry";
+import { eventDef, modules } from "@/registry";
 import { formatDate } from "@/ui/format";
 import { changePath } from "./paths";
 import { problemGroup, problemKey, problemText, sentence, type ProblemGroup } from "./problem-text";
@@ -42,12 +42,16 @@ export interface OpenProblem {
   ackedBy: string | null;
 }
 
+type EventRow = typeof events.$inferSelect;
+const infoOf = (event: EventRow, now: Date, timezone: string) => (event.module === "monitoring" ? null : (eventDef(event.module, event.type)?.problem?.(event, { now, date: (d) => formatDate(d, timezone, false) }) ?? null));
+const keyOf = (event: EventRow, now: Date) => infoOf(event, now, "UTC")?.key ?? problemKey(event);
+
 export type ProblemRow = Awaited<ReturnType<typeof listProblems>>[number];
 
 /** Problems that were open at any time in the last week, the newest first. */
 export async function listProblems(user: CurrentUser, now: Date, o: { siteId?: string; openOnly?: boolean } = {}) {
-  // A reminder repeats a problem that is on the list already.
-  const types = Object.entries(getModule("monitoring")!.events).filter(([type, def]) => def.ackPermission && type !== "monitoring.reminder").map(([type]) => type);
+  // Of every module: a site without a design update for months is on the list too.
+  const types = modules.flatMap((m) => Object.entries(m.events)).filter(([, def]) => def.problem && can(user, def.readPermission)).map(([type]) => type);
   const rows = await db
     .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain }, paused: sites.status, name: users.name, email: users.email })
     .from(events)
@@ -56,7 +60,6 @@ export async function listProblems(user: CurrentUser, now: Date, o: { siteId?: s
     .where(
       and(
         eq(events.workspaceId, user.workspace.id),
-        eq(events.module, "monitoring"),
         inArray(events.type, types),
         o.siteId ? eq(events.siteId, o.siteId) : undefined,
         isNull(sites.archivedAt),
@@ -67,7 +70,7 @@ export async function listProblems(user: CurrentUser, now: Date, o: { siteId?: s
     )
     .orderBy(desc(events.createdAt));
   return rows
-    .map(({ event, site, paused, name, email }) => ({ event, site, paused: paused === "paused", key: problemKey(event), group: problemGroup(event.type), ackedBy: name || email }))
+    .map(({ event, site, paused, name, email }) => ({ event, site, paused: paused === "paused", key: keyOf(event, now), group: problemGroup(event.type), ackedBy: name || email }))
     // A paused site only keeps its expiry dates: it still has to be paid for.
     .filter((p) => !p.paused || p.group === "expiry");
 }
@@ -78,7 +81,8 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
   const newest = [...new Map(open.map((r) => [r.key, r])).values()].sort((a, b) => a.event.createdAt.getTime() - b.event.createdAt.getTime());
   return newest
     .map(({ event, group, site, ackedBy }): OpenProblem => {
-      const allowed = mayAck(user, "monitoring", event);
+      const allowed = mayAck(user, event.module, event);
+      const other = infoOf(event, now, user.workspace.timezone);
       const since = event.payload.since ? new Date(String(event.payload.since)) : event.createdAt;
       return {
         id: event.id, group, site, since, sinceText: formatDate(since, user.workspace.timezone),
@@ -86,7 +90,7 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
         kind: String(event.payload.check ?? event.type.replace("monitoring.", "")),
         tone: toneOf(eventSeverity(event, now)),
         cause: sentence(event.payload.cause).replace(/\.$/, ""),
-        ...problemText(event, { now, date: (d) => formatDate(d, user.workspace.timezone, false), registrar: registrarOf(String(event.payload.name)) }),
+        ...(other ? { title: other.title, short: other.short, text: other.text } : problemText(event, { now, date: (d) => formatDate(d, user.workspace.timezone, false), registrar: registrarOf(String(event.payload.name)) })),
         change: allowed && site && event.payload.accept ? changePath(site.id, String(event.payload.accept)) : null,
         canAck: allowed && !event.ackedAt,
         acked: !!event.ackedAt,

@@ -3,6 +3,7 @@ import { checkLabel } from "./checks/meta";
 import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings } from "./config";
 import { duration } from "./duration";
 import { changePath } from "./paths";
+import { problemInfo } from "./problem-info";
 import type { RenewAt } from "./providers/service";
 import { eventSeverity } from "./severity";
 
@@ -67,7 +68,7 @@ const expiry: EventTypeDef["render"] = (e, ctx) => {
 
 const alert = (type: string) => ({
   severity: (payload: Record<string, unknown>) => eventSeverity({ type, payload }),
-  readPermission: "monitoring.read", ackPermission: "monitoring.ack",
+  readPermission: "monitoring.read", ackPermission: "monitoring.ack", problem: problemInfo,
 } as const);
 const notice = { severity: "info", readPermission: "monitoring.read" } as const;
 
@@ -95,8 +96,8 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     { key: "uptime", label: "Uptime", permission: "monitoring.read", order: 10 },
     { key: "renewals", label: "Renewals", permission: "monitoring.read", order: 20 },
     { key: "content", label: "Content", permission: "monitoring.read", order: 30 },
-    { key: "history", label: "History", permission: "monitoring.read", order: 40 },
-    { key: "settings", label: "Settings", permission: "monitoring.settings", order: 50 },
+    { key: "history", label: "History", permission: "monitoring.read", order: 60 },
+    { key: "settings", label: "Settings", permission: "monitoring.settings", order: 70 },
   ],
   events: {
     "monitoring.site_down": {
@@ -176,6 +177,8 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     },
     "monitoring.reminder": {
       ...alert("monitoring.reminder"),
+      // It repeats problems that have their own events.
+      problem: undefined,
       render: (e, ctx) => {
         const open = (e.payload.incidents ?? []) as { check: string; cause: string; since: string }[];
         const status = e.payload.status === "down" ? "is still down" : "still has open problems";

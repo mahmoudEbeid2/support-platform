@@ -18,8 +18,8 @@ describe("navFor", () => {
       return [...main, ...admin].map((i) => i.href);
     };
     expect(await hrefs("client")).toEqual(["/dashboard", "/sites", "/renewals"]);
-    expect(await hrefs("designer")).toEqual(["/dashboard", "/sites", "/renewals", "/clients"]);
-    expect(await hrefs("developer")).toEqual(["/dashboard", "/sites", "/renewals", "/clients", "/admin/jobs"]);
-    expect(await hrefs("owner")).toHaveLength(9);
+    expect(await hrefs("designer")).toEqual(["/dashboard", "/sites", "/tickets", "/renewals", "/clients"]);
+    expect(await hrefs("developer")).toEqual(["/dashboard", "/sites", "/tickets", "/renewals", "/clients", "/admin/jobs"]);
+    expect(await hrefs("owner")).toHaveLength(10);
   });
 });

@@ -50,6 +50,13 @@
       "when": 1798135608964,
       "tag": "0006_email_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798142917128,
+      "tag": "0007_tickets_and_work_log",
+      "breakpoints": true
     }
   ]
 }
