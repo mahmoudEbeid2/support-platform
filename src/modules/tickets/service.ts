@@ -67,13 +67,12 @@ export async function getTicket(user: CurrentUser, number: number) {
   const t = await findTicket(db, user, number);
   // Internal replies are for the same people as the internal notes of a site.
   const internal = t.siteId ? can(user, "core.sites.internal", { siteId: t.siteId }) : true;
-  const [comments, files, changes, people, [site], [previous], unread] = await Promise.all([
+  const [comments, files, changes, people, [site], unread] = await Promise.all([
     db.select().from(ticketComments).where(and(eq(ticketComments.ticketId, t.id), internal ? undefined : eq(ticketComments.internal, false))).orderBy(asc(ticketComments.createdAt)),
     db.select().from(ticketAttachments).where(eq(ticketAttachments.ticketId, t.id)).orderBy(asc(ticketAttachments.createdAt)),
     db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, t.id)).orderBy(asc(ticketEvents.createdAt)),
     ticketPeople(db, t.workspaceId, t.siteId),
     t.siteId ? db.select({ id: sites.id, name: sites.name, domain: sites.domain, icon: siteIcons.version }).from(sites).leftJoin(siteIcons, eq(siteIcons.siteId, sites.id)).where(eq(sites.id, t.siteId)) : [],
-    t.previousTicketId ? db.select({ number: tickets.number }).from(tickets).where(eq(tickets.id, t.previousTicketId)) : [],
     unreadAbout(user, t.id),
   ]);
   const ids = [t.assigneeId, t.requesterId, t.waitingOnUserId, ...comments.flatMap((c) => [c.authorId, c.deletedBy]), ...changes.flatMap((c) => [c.actorId, c.waitingOnUserId, c.kind === "assignee" ? c.value : null])].filter((id) => id !== null);
@@ -88,7 +87,6 @@ export async function getTicket(user: CurrentUser, number: number) {
     id: t.id, number: t.number, type: t.type, title: t.title, description: t.description, status: t.status, priority: t.priority, source: t.source,
     dueAt: t.dueAt, clientVisible: t.clientVisible, createdAt: t.createdAt, doneAt: t.doneAt,
     site: site ? { ...site, icon: iconSrc(site.id, site.icon) } : null,
-    previous: previous?.number ?? null,
     assignee: personOf(t.assigneeId),
     requester: personOf(t.requesterId),
     waitingOn: personOf(t.waitingOnUserId),

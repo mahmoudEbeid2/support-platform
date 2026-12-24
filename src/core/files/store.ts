@@ -8,12 +8,14 @@ import type { ReadableStream } from "node:stream/web";
 import { UserError } from "@/core/errors";
 import { fileKind, type FileKind } from "./kind";
 
+// `turbopackIgnore`: otherwise the build copies the whole project next to the server, for files that only exist later.
+
 /** The Docker volume `uploads` in production. */
-const root = () => process.env.UPLOADS_DIR || join(process.cwd(), "uploads");
+const root = () => process.env.UPLOADS_DIR || join(/* turbopackIgnore: true */ process.cwd(), "uploads");
 const KEY = /^[\da-f-]{36}\/\d{4}-\d{2}\/[\da-f-]{36}$/;
 const pathOf = (key: string) => {
   if (!KEY.test(key)) throw new Error("Not a storage key");
-  return join(root(), key);
+  return join(/* turbopackIgnore: true */ root(), key);
 };
 
 export const cleanFileName = (name: string) => {
@@ -54,8 +56,8 @@ export async function saveFile(o: { workspaceId: string; name: string; body: Rea
 /** Null when it isn't there. `end` is the last byte, not the one after it. */
 export async function readFileStream(key: string, range?: { start: number; end: number }) {
   const path = pathOf(key);
-  if (!(await stat(path).catch(() => null))) return null;
-  return Readable.toWeb(createReadStream(path, range)) as unknown as BodyInit;
+  if (!(await stat(/* turbopackIgnore: true */ path).catch(() => null))) return null;
+  return Readable.toWeb(createReadStream(/* turbopackIgnore: true */ path, range)) as unknown as BodyInit;
 }
 
 export const removeFile = (key: string) => rm(pathOf(key), { force: true });

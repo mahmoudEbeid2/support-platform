@@ -64,7 +64,7 @@ it("one ticket for each problem, closed when it is over, and a new one when it c
   const [, second] = await s.list();
   expect(second).toMatchObject({ number: 2, status: "new", previousTicketId: first!.id });
   expect(second!.description).toContain("This happened before, see #1.");
-  expect((await getTicket(s.owner, 2)).previous).toBe(1);
+  expect((await getTicket(s.owner, 2)).description).toContain("see #1");
 });
 
 it("a problem someone worked on goes to the work log", async () => {

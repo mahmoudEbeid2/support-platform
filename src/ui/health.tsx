@@ -72,6 +72,13 @@ const subscribe = (tick: () => void) => {
 };
 const minute = () => Math.floor(Date.now() / 30_000) * 30_000;
 
+/** Only the words, for a row that is a link itself. */
+export function Ago({ date, exact }: { date: Date | string; exact: string }) {
+  const now = useSyncExternalStore(subscribe, minute, () => null);
+  const at = new Date(date);
+  return <time dateTime={at.toISOString()} className="whitespace-nowrap"><Numbers>{now === null ? exact : relativeTime(at, new Date(Math.max(now, at.getTime())))}</Numbers></time>;
+}
+
 /** "12 min ago", with the exact date in the tooltip. Pass the date already written in the workspace's time zone. */
 export function RelativeTime({ date, exact }: { date: Date | string; exact: string }) {
   // The server can't know when the page will be read, so it writes the exact date.
