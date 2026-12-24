@@ -1,21 +1,23 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import type { Inbox } from "@/core/inbox/service";
 import type { LiveStatus } from "@/core/jobs/service";
 import { cn } from "./cn";
 import { CommandPalette } from "./command";
 import { Breadcrumb, CrumbProvider } from "./crumbs";
 import { Sheet } from "./dialog";
 import { Avatar, Button } from "./kit";
+import { Count, InboxBell, InboxProvider, useInbox } from "./inbox";
 import { LiveBadge } from "./live";
 import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
 import { Tooltip } from "./tooltip";
 
-const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings };
+const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket };
 interface Page { label: string; href: string; icon: string; keywords?: string }
 interface Nav { main: Page[]; admin: Page[]; searchOnly: Page[] }
 interface Person { name: string; email: string; role: string }
@@ -31,6 +33,7 @@ const onWide = (change: () => void) => {
 function NavLinks({ nav, full, tooltips, onNavigate }: { nav: Nav; full?: boolean; tooltips?: boolean; onNavigate?: () => void }) {
   const path = usePathname();
   const label = full ? "" : "hidden rail-open:inline";
+  const unread = useInbox()?.tickets ?? 0;
   return (
     <nav aria-label="Main" className="space-y-4">
       {[{ title: null, items: nav.main }, { title: "Admin", items: nav.admin }].filter((g) => g.items.length).map((g) => (
@@ -44,16 +47,18 @@ function NavLinks({ nav, full, tooltips, onNavigate }: { nav: Nav; full?: boolea
           {g.items.map((item) => {
             const Icon = icons[item.icon] ?? Circle;
             const active = path === item.href || path.startsWith(`${item.href}/`);
+            const count = item.href === "/tickets" ? unread : 0;
             return (
-              <Tooltip key={item.href} side="right" content={tooltips && item.label}>
+              <Tooltip key={item.href} side="right" content={tooltips && (count ? `${item.label}, ${count} unread` : item.label)}>
                 <Link
                   href={item.href}
-                  aria-label={item.label}
+                  aria-label={count ? `${item.label}, ${count} unread` : item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
-                  className={cn("type-label flex h-9 items-center gap-2.5 rounded-control px-2.5 text-muted hover:bg-surface-3 hover:text-fg", active && "bg-surface-3 text-fg")}
+                  className={cn("type-label relative flex h-9 items-center gap-2.5 rounded-control px-2.5 text-muted hover:bg-surface-3 hover:text-fg", active && "bg-surface-3 text-fg")}
                 >
                   <Icon size={16} aria-hidden className="shrink-0" /> <span className={cn("truncate", label)}>{item.label}</span>
+                  {count > 0 && <><Count n={count} className={cn("ms-auto", !full && "hidden rail-open:flex")} />{!full && <span aria-hidden className="absolute end-1.5 top-1.5 size-2 rounded-full bg-brand rail-open:hidden" />}</>}
                 </Link>
               </Tooltip>
             );
@@ -94,13 +99,15 @@ const Brand = ({ title, full }: { title: string; full?: boolean }) => (
 );
 
 /** The frame around every page: the rail (a sheet on a phone), the top bar and the content. */
-export function Shell({ title, nav, sites, person, live, rail, signOut, children }: {
+export function Shell({ title, nav, sites, person, live, rail, inbox, signOut, children }: {
   title: string;
   nav: Nav;
   sites: { id: string; name: string; domain: string }[];
   person: Person;
   live: LiveStatus | null;
   rail: RailState;
+  /** Null for people who never get news. */
+  inbox: Inbox | null;
   signOut: () => Promise<void>;
   children: ReactNode;
 }) {
@@ -117,7 +124,7 @@ export function Shell({ title, nav, sites, person, live, rail, signOut, children
   };
 
   return (
-    <CrumbProvider>
+    <InboxProvider initial={inbox}><CrumbProvider>
       <div data-rail={state} className="md:flex">
         <a href="#content" className="sr-only z-50 rounded-control bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Skip to content</a>
         <aside className="sticky top-0 hidden h-dvh w-[46px] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-e border-line bg-surface-1 px-1 pb-3 rail-open:w-52 rail-open:px-2 md:flex">
@@ -147,6 +154,7 @@ export function Shell({ title, nav, sites, person, live, rail, signOut, children
             </Sheet>
             <Breadcrumb pages={pages} />
             <LiveBadge initial={live} />
+            <InboxBell />
             <CommandPalette
               groups={[
                 { label: "Pages", items: [...pages, ...nav.searchOnly].map((p) => ({ href: p.href, label: p.label, keywords: p.keywords, icon: icons[p.icon] ?? Circle })) },
@@ -159,6 +167,6 @@ export function Shell({ title, nav, sites, person, live, rail, signOut, children
           </main>
         </div>
       </div>
-    </CrumbProvider>
+    </CrumbProvider></InboxProvider>
   );
 }

@@ -56,11 +56,11 @@ export const CheckMenu = ({ trigger, items }: { trigger: ReactNode; items: { lab
 );
 
 /** A small box with controls in it, next to the button that opens it. */
-export const Popover = ({ trigger, label, children }: { trigger: ReactNode; label: string; children: ReactNode }) => (
-  <P.Root>
+export const Popover = ({ trigger, label, align = "start", className, children, ...state }: { trigger: ReactNode; label: string; align?: "start" | "end"; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) => (
+  <P.Root {...state}>
     <P.Trigger asChild>{trigger}</P.Trigger>
     <P.Portal>
-      <P.Content aria-label={label} align="start" sideOffset={6} collisionPadding={8} className={cn(panel, "w-72 max-w-[calc(100vw-1rem)] p-4")}>{children}</P.Content>
+      <P.Content aria-label={label} align={align} sideOffset={6} collisionPadding={8} className={cn(panel, "w-72 max-w-[calc(100vw-1rem)] p-4", className)}>{children}</P.Content>
     </P.Portal>
   </P.Root>
 );
