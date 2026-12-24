@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { saveSiteChecksAction } from "@/modules/monitoring/actions";
-import { SETTINGS_META, type SettingKey } from "@/modules/monitoring/checks/meta";
+import { CHECK_KEYS, HOURLY_KEYS, SETTINGS_META, type SettingKey } from "@/modules/monitoring/checks/meta";
 import type { getSiteMonitoring } from "@/modules/monitoring/service";
-import { ActionForm } from "@/ui/form";
+import { SettingsForm } from "@/ui/form";
 import { Card, Field, Input, Textarea } from "@/ui/kit";
 
 type Data = Pick<Awaited<ReturnType<typeof getSiteMonitoring>>, "switches" | "config" | "defaults">;
@@ -55,24 +55,28 @@ export function SiteChecksForm({ siteId, data: { switches, config, defaults } }:
       </Field>
     ),
   };
-  return (
-    <Card title="Check settings">
-      <ActionForm action={saveSiteChecksAction.bind(null, siteId)} submit="Save check settings">
-        <ul className="divide-y divide-line">
-          {switches.map(({ key, enabled }) => (
-            <li key={key} className="grid gap-3 py-4 first:pt-0 sm:grid-cols-2">
-              <label className="flex items-start gap-2.5">
-                <input type="checkbox" name={`enabled.${key}`} defaultChecked={enabled} className="mt-1 accent-accent" />
-                <span>
-                  <span className="font-medium">{SETTINGS_META[key].label}</span>
-                  <span className="block text-xs text-muted">{SETTINGS_META[key].hint}</span>
-                </span>
-              </label>
-              {overrides[key]}
-            </li>
-          ))}
-        </ul>
-      </ActionForm>
+  const group = (title: string, hint: string, keys: readonly string[]) => (
+    <Card title={title} hint={hint}>
+      <ul className="divide-y divide-line">
+        {switches.filter((s) => keys.includes(s.key)).map(({ key, enabled }) => (
+          <li key={key} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-2">
+            <label className="flex items-start gap-3">
+              <input type="checkbox" name={`enabled.${key}`} defaultChecked={enabled} className="mt-1" />
+              <span>
+                <span className="type-label block">{SETTINGS_META[key].label}</span>
+                <span className="type-hint block text-hint">{SETTINGS_META[key].hint}</span>
+              </span>
+            </label>
+            {overrides[key]}
+          </li>
+        ))}
+      </ul>
     </Card>
+  );
+  return (
+    <SettingsForm action={saveSiteChecksAction.bind(null, siteId)} submit="Save check settings">
+      {group("Every 5 minutes", "Is the site up, fast and as usual?", CHECK_KEYS)}
+      {group("Every hour", "Domain, certificate, pages and products. Leave a number empty to use the one from the settings.", HOURLY_KEYS)}
+    </SettingsForm>
   );
 }

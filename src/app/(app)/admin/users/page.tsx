@@ -65,7 +65,7 @@ export default async function UsersPage() {
                 <td>{i.expiresAt < now ? <Badge tone="warn">expired</Badge> : formatDate(i.expiresAt, user.workspace.timezone)}</td>
                 <td>
                   <div className="flex flex-wrap gap-2">
-                    <ActionButton action={resendInviteAction.bind(null, i.id)} showOk>Resend</ActionButton>
+                    <ActionButton action={resendInviteAction.bind(null, i.id)}>Resend</ActionButton>
                     <ActionButton action={revokeInviteAction.bind(null, i.id)} confirm={`Withdraw the invitation for ${i.email}? The link stops working.`}>Withdraw</ActionButton>
                   </div>
                 </td>

@@ -1,9 +1,10 @@
+import { Pencil } from "lucide-react";
 import { saveManualProviderAction } from "@/modules/monitoring/actions";
 import { knownNames, type ProviderKind } from "@/modules/monitoring/providers/providers";
 import type { getSiteProviders } from "@/modules/monitoring/providers/service";
-import { ActionForm } from "@/ui/form";
+import { FormDialog } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Badge, buttonStyle, Card, Field, Input, Notice, textLink } from "@/ui/kit";
+import { Badge, Card, Field, Input, Notice, textLink } from "@/ui/kit";
 
 const LABELS: Record<ProviderKind, string> = { registrar: "Registrar", hosting: "Hosting", dns: "DNS", email: "Email" };
 
@@ -14,42 +15,37 @@ export function SiteProviders({ siteId, data, timezone, canManage }: {
   canManage: boolean;
 }) {
   return (
-    <section id="providers" className="scroll-mt-6">
-      <Card title="Providers">
+    <section id="providers" className="scroll-mt-20">
+      <Card title="Providers" hint={data.checkedAt ? `Found automatically, once a day. Last search: ${formatDate(data.checkedAt, timezone)}` : "Found automatically, once a day. Not searched yet"}>
         <ul className="divide-y divide-line">
           {data.items.map((p) => (
-            <li key={p.kind} className="py-3 first:pt-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="w-24 text-muted">{LABELS[p.kind]}</span>
-                {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={textLink}>{p.name}</a> : <span className="font-medium">{p.name ?? "Unknown"}</span>}
-                {p.kind === "hosting" && data.proxy && p.source === "auto" && <span className="text-muted">(real host hidden)</span>}
-                {p.source && <Badge>{p.source}</Badge>}
+            <li key={p.kind} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0 space-y-1">
+                <p className="type-hint text-muted">{LABELS[p.kind]}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={textLink}>{p.name}</a> : <span className={p.name ? "type-label" : "text-muted"}>{p.name ?? "Not known"}</span>}
+                  {p.source === "manual" && <Badge>By hand</Badge>}
+                  {p.kind === "hosting" && data.proxy && p.source === "auto" && <span className="type-hint text-muted">The real host is hidden</span>}
+                </div>
+                {p.source === "manual" && p.detected && p.detected !== p.name && <p className="type-hint text-muted">Found: {p.detected}</p>}
+                {p.raw && p.raw !== p.name && <p className="type-hint break-words text-hint">{p.raw}</p>}
+                {p.notes && <p className="break-words text-fg-2">Account: {p.notes}</p>}
               </div>
-              {p.source === "manual" && p.detected && p.detected !== p.name && <p className="mt-1 text-xs text-muted">Detected: {p.detected}</p>}
-              {p.raw && <p className="mt-1 text-xs break-words text-muted">{p.raw}</p>}
-              {p.notes && <p className="mt-1 break-words">Account: {p.notes}</p>}
               {canManage && (
-                <details className="mt-2">
-                  <summary className={`${buttonStyle({ variant: "secondary" })} cursor-pointer list-none`} aria-label={`Edit ${LABELS[p.kind]}`}>Edit</summary>
-                  <ActionForm action={saveManualProviderAction.bind(null, siteId, p.kind)} submit="Save" className="mt-3 max-w-md space-y-4">
-                    <Field label={`${LABELS[p.kind]} by hand`} hint="Wins over the detected one. Empty it to go back.">
-                      <Input name="name" defaultValue={p.manual ?? ""} maxLength={120} list={`known-${p.kind}`} autoComplete="off" />
-                    </Field>
-                    <datalist id={`known-${p.kind}`}>{knownNames(p.kind).map((n) => <option key={n} value={n} />)}</datalist>
-                    <Field label="Account" hint="The email or login name used there. Never write a password here.">
-                      <Input name="notes" defaultValue={p.notes ?? ""} maxLength={200} autoComplete="off" />
-                    </Field>
-                  </ActionForm>
-                </details>
+                <FormDialog label="Edit" icon={<Pencil />} variant="ghost" title={LABELS[p.kind]} description="What you write here wins over what we find." action={saveManualProviderAction.bind(null, siteId, p.kind)} submit="Save" done="Saved.">
+                  <Field label="Name" hint="Empty it to go back to the one we find.">
+                    <Input name="name" defaultValue={p.manual ?? ""} maxLength={120} list={`known-${p.kind}`} autoComplete="off" />
+                  </Field>
+                  <datalist id={`known-${p.kind}`}>{knownNames(p.kind).map((n) => <option key={n} value={n} />)}</datalist>
+                  <Field label="Account" hint="The email or login name used there. Never write a password here.">
+                    <Input name="notes" defaultValue={p.notes ?? ""} maxLength={200} autoComplete="off" />
+                  </Field>
+                </FormDialog>
               )}
             </li>
           ))}
         </ul>
-        {data.error && <Notice tone="warn">The last hosting lookup failed: {data.error}</Notice>}
-        <p className="mt-3 text-xs text-muted">
-          {data.checkedAt ? `Last search: ${formatDate(data.checkedAt, timezone)}. ` : "Not searched yet. "}
-          It runs once a day, and with &quot;Refresh domain data&quot;.
-        </p>
+        {data.error && <div className="mt-4"><Notice tone="warn" title="The last hosting lookup failed">{data.error}</Notice></div>}
       </Card>
     </section>
   );

@@ -53,7 +53,7 @@ export default async function SettingsPage() {
           </ul>
         </Card>
         {monitoring && <MonitoringSettingsCard settings={monitoring} />}
-        <Card title="Latest notifications" className="lg:col-span-2" actions={<ActionButton action={testAlertAction} showOk>Send test alert</ActionButton>}>
+        <Card title="Latest notifications" className="lg:col-span-2" actions={<ActionButton action={testAlertAction}>Send test alert</ActionButton>}>
           {sent.length ? (
             <Table head={["When", "Event", "Channel", "Recipient", "Result"]}>
               {sent.map((n) => (

@@ -135,7 +135,7 @@ export async function getSiteMonitoring(user: CurrentUser, siteId: string) {
         result: (own?.lastResult ?? null) as CheckResult | null,
       };
     }),
-    incidents: history.map((i) => ({ id: i.id, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt, resolvedAt: i.resolvedAt })),
+    incidents: history.map((i) => ({ id: i.id, kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt, resolvedAt: i.resolvedAt })),
     /** For the settings form: every check, the hourly ones too. */
     switches: SETTING_KEYS.map((key) => ({ key, enabled: settings.find((s) => s.check === key)?.enabled ?? true })),
     config: Object.fromEntries(SETTING_KEYS.map((key) => [key, siteConfig(settings, key)])) as SiteConfigs,

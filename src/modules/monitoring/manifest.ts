@@ -2,6 +2,7 @@ import type { EventRecord, EventTypeDef, ModuleManifest } from "@/core/modules/t
 import { checkLabel } from "./checks/meta";
 import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings } from "./config";
 import { duration } from "./duration";
+import { changePath } from "./paths";
 
 type RenderCtx = Parameters<EventTypeDef["render"]>[1];
 
@@ -9,13 +10,13 @@ const siteName = (e: EventRecord) => e.site?.domain ?? "A site";
 const time = (v: unknown) => new Date(String(v));
 const lasted = (e: EventRecord) => duration(time(e.payload.until).getTime() - time(e.payload.since).getTime());
 const openSite = (e: EventRecord, { link }: RenderCtx) =>
-  e.site ? [{ label: "Open site", href: link(`/sites/${e.site.id}/monitoring`) }] : [];
+  e.site ? [{ label: "Open site", href: link(`/sites/${e.site.id}`) }] : [];
 const openDashboard = ({ link }: RenderCtx) => [{ label: "Open dashboard", href: link("/dashboard") }];
 
 /** "Intentional change" is on the page, behind a login: link previews open links by themselves. */
 const openChange = (e: EventRecord, ctx: RenderCtx) => [
   ...openSite(e, ctx),
-  ...(e.site && e.payload.accept ? [{ label: "Intentional change?", href: ctx.link(`/sites/${e.site.id}/monitoring#${e.payload.accept}`) }] : []),
+  ...(e.site && e.payload.accept ? [{ label: "Intentional change?", href: ctx.link(changePath(e.site.id, String(e.payload.accept))) }] : []),
 ];
 const problem = (icon: string): EventTypeDef["render"] => (e, ctx) => ({
   title: `${icon} ${siteName(e)}: ${checkLabel(e.payload.check)} problem`,
@@ -71,7 +72,12 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     { label: "Renewals", href: "/renewals", icon: "calendar", permission: "monitoring.read", order: 20, keywords: "domains ssl certificates expiry" },
     { label: "Add renewal", href: "/renewals/new", icon: "plus", permission: "monitoring.renewals.manage", order: 64, searchOnly: true, keywords: "new" },
   ],
-  siteTabs: [{ key: "monitoring", label: "Monitoring", permission: "monitoring.read", order: 10 }],
+  siteTabs: [
+    { key: "uptime", label: "Uptime", permission: "monitoring.read", order: 10 },
+    { key: "renewals", label: "Renewals", permission: "monitoring.read", order: 20 },
+    { key: "content", label: "Content", permission: "monitoring.read", order: 30 },
+    { key: "settings", label: "Settings", permission: "monitoring.settings", order: 40 },
+  ],
   events: {
     "monitoring.site_down": {
       ...alert,

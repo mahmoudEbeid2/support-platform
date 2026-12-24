@@ -8,6 +8,7 @@ import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { getModule } from "@/registry";
 import { formatDate } from "@/ui/format";
+import { changePath } from "./paths";
 import { problemGroup, problemKey, problemText, type ProblemGroup } from "./problem-text";
 import { DAY } from "./queries";
 
@@ -80,6 +81,3 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
     })
     .sort((a, b) => Number(a.acked) - Number(b.acked) || Number(b.group === "down") - Number(a.group === "down") || Number(b.tone === "bad") - Number(a.tone === "bad"));
 }
-
-/** The card with "Intentional change" for a baseline. */
-export const changePath = (siteId: string, kind: string) => `/sites/${siteId}/${kind === "dns" ? "renewals" : "content"}#${kind}`;

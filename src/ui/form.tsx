@@ -2,23 +2,27 @@
 
 import { startTransition, useActionState, useRef, useState, useTransition, type ReactNode } from "react";
 import type { FormState } from "@/core/actions";
-import { ConfirmDialog } from "./dialog";
+import { ConfirmDialog, Dialog } from "./dialog";
 import { Button, Notice, type ButtonVariant } from "./kit";
+import { toast } from "./toast";
 
 /** A form on a server action. Keeps what was typed when the action returns an error. */
-export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className = "space-y-4", clearOnSuccess, footer }: {
+export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className = "space-y-4", clearOnSuccess, onDone, footer }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   submit: string;
   pendingLabel?: string;
   children?: ReactNode;
   className?: string;
   clearOnSuccess?: boolean;
+  /** Instead of the message in the form. */
+  onDone?: (message: string) => void;
   footer?: ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [state, dispatch, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const next = await action(prev, fd);
     if (clearOnSuccess && next?.ok) form.current?.reset();
+    if (next?.ok) onDone?.(next.ok);
     return next;
   }, null);
   return (
@@ -36,7 +40,7 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
     >
       {children}
       {state?.error && <Notice tone="error">{state.error}</Notice>}
-      {state?.ok && !pending && <Notice tone="ok">{state.ok}</Notice>}
+      {state?.ok && !pending && !onDone && <Notice tone="ok">{state.ok}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>{pending ? pendingLabel : submit}</Button>
         {footer}
@@ -45,29 +49,65 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
   );
 }
 
-/** A single-click action. A dangerous one always asks first. */
-export function ActionButton({ action, children, confirm, variant = "secondary", showOk }: {
-  action: () => Promise<FormState>;
+/** A form that stays on the page: it says "Saved" in a toast. */
+export const SettingsForm = (p: Omit<Parameters<typeof ActionForm>[0], "onDone">) => <ActionForm {...p} onDone={(message) => toast.success(message)} />;
+
+/** A button that opens a short form. It closes when the action worked. */
+export function FormDialog({ label, icon, variant = "secondary", title, description, action, submit, done, children }: {
+  /** The word on the button that opens it. */
+  label: string;
+  icon?: ReactNode;
+  variant?: ButtonVariant;
+  title: string;
+  description?: string;
+  action: (state: FormState, fd: FormData) => Promise<FormState>;
+  submit: string;
+  /** For the toast. Without it, the answer of the action. */
+  done?: string;
   children: ReactNode;
-  showOk?: boolean;
-} & ({ variant?: Exclude<ButtonVariant, "danger">; confirm?: string } | { variant: "danger"; confirm: string })) {
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen} title={title} description={description} trigger={<Button variant={variant}>{icon} {label}</Button>}>
+      <ActionForm
+        action={action}
+        submit={submit}
+        onDone={(message) => {
+          setOpen(false);
+          toast.success(done ?? message);
+        }}
+      >
+        {children}
+      </ActionForm>
+    </Dialog>
+  );
+}
+
+/** Runs an action and tells how it went in a toast. */
+export function useAction() {
   const [pending, start] = useTransition();
-  const [state, setState] = useState<FormState>(null);
-  const run = () =>
+  const run = (action: () => Promise<FormState>, done?: string) =>
     start(async () => {
       const result = await action();
-      startTransition(() => setState(result));
+      if (result?.error) toast.error(result.error);
+      else if (result?.ok) toast.success(done ?? result.ok);
     });
-  const button = <Button variant={variant} disabled={pending} onClick={confirm ? undefined : run}>{pending ? "Working…" : children}</Button>;
-  return (
-    <div className="inline-flex flex-col items-start gap-1">
-      {confirm ? (
-        <ConfirmDialog trigger={button} title={typeof children === "string" ? children : "Are you sure?"} confirm={children} variant={variant === "danger" ? "danger" : "primary"} onConfirm={run}>
-          {confirm}
-        </ConfirmDialog>
-      ) : button}
-      {state?.error && <span role="alert" className="type-hint max-w-64 whitespace-normal text-bad-text">{state.error}</span>}
-      {showOk && state?.ok && !pending && <span role="status" className="type-hint text-ok-text">{state.ok}</span>}
-    </div>
-  );
+  return [pending, run] as const;
+}
+
+/** A single-click action. A dangerous one always asks first. */
+export function ActionButton({ action, children, confirm, variant = "secondary", done }: {
+  action: () => Promise<FormState>;
+  children: ReactNode;
+  /** For the toast. Without it, the answer of the action. */
+  done?: string;
+} & ({ variant?: Exclude<ButtonVariant, "danger">; confirm?: string } | { variant: "danger"; confirm: string })) {
+  const [pending, run] = useAction();
+  const start = () => run(action, done);
+  const button = <Button variant={variant} disabled={pending} onClick={confirm ? undefined : start}>{pending ? "Working…" : children}</Button>;
+  return confirm ? (
+    <ConfirmDialog trigger={button} title={typeof children === "string" ? children : "Are you sure?"} confirm={children} variant={variant === "danger" ? "danger" : "primary"} onConfirm={start}>
+      {confirm}
+    </ConfirmDialog>
+  ) : button;
 }

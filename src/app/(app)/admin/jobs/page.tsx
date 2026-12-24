@@ -28,7 +28,7 @@ export default async function JobsPage() {
             <td>{j.lastRun?.errors.length ?? 0}</td>
             <td>
               <div className="flex flex-wrap gap-2">
-                {canEverywhere(user, "core.jobs.run") && <ActionButton action={runJobAction.bind(null, j.key, undefined)} showOk>Run now</ActionButton>}
+                {canEverywhere(user, "core.jobs.run") && <ActionButton action={runJobAction.bind(null, j.key, undefined)}>Run now</ActionButton>}
                 {can(user, "core.jobs.manage") && <ActionButton action={setJobPausedAction.bind(null, j.key, !j.paused)}>{j.paused ? "Resume" : "Pause"}</ActionButton>}
               </div>
             </td>

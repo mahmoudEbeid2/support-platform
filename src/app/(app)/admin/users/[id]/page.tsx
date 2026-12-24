@@ -38,7 +38,7 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
         title={<>{member.name || member.email} <Badge tone={member.status === "active" ? "ok" : "neutral"}>{member.status}</Badge></>}
         sub={member.name ? member.email : undefined}
       >
-        {member.status === "active" && <ActionButton action={sendResetAction.bind(null, id)} showOk>Send password reset</ActionButton>}
+        {member.status === "active" && <ActionButton action={sendResetAction.bind(null, id)}>Send password reset</ActionButton>}
         {!self && (member.status === "active" ? (
           <ActionButton variant="danger" action={setMemberStatusAction.bind(null, id, "disabled")} confirm={`Disable ${member.email}? They are signed out everywhere at once. You can enable them again.`}>Disable</ActionButton>
         ) : (

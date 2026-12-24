@@ -171,7 +171,7 @@ describe("DNS records", () => {
     const [a, mx] = await w.rendered();
     expect(a!.lines[0]).toBe("Check: A record — changed: 1.1.1.1 → 2.2.2.2");
     expect(mx!.lines[0]).toBe("Check: MX record — changed: 10 mail.example.com → none");
-    expect(a!.actions[1]).toEqual({ label: "Intentional change?", href: `https://support.test/sites/${site.id}/monitoring#dns` });
+    expect(a!.actions[1]).toEqual({ label: "Intentional change?", href: `https://support.test/sites/${site.id}/renewals#dns` });
 
     await expect(acceptChange((await w.ws.add("client")).ctx, site.id, "dns")).rejects.toThrow("permission");
     await acceptChange(w.owner, site.id, "dns");

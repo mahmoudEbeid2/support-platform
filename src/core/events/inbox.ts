@@ -6,7 +6,7 @@ import { can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
-import { eventDef, getModule } from "@/registry";
+import { eventDef, getModule, modules } from "@/registry";
 import { events } from "./schema";
 import { renderEvent } from "./service";
 
@@ -43,6 +43,32 @@ export async function listOpenEvents(user: CurrentUser, module: string, siteId?:
       ackedAt: event.ackedAt,
       // Clients don't need to know who on the team did it.
       ackedBy: allowed ? ackedByName || ackedByEmail : null,
+    };
+  });
+}
+
+const ICON = /^\p{Extended_Pictographic}\uFE0F?\s*/u;
+
+/** What happened to a site, the newest first, over all the modules. */
+export async function listSiteEvents(user: CurrentUser, site: { id: string; domain: string }, o: { except?: string[]; limit?: number } = {}) {
+  const readable = modules.flatMap((m) => Object.entries(m.events).filter(([type, def]) => !o.except?.includes(type) && can(user, def.readPermission, { siteId: site.id })).map(([type]) => type));
+  if (!readable.length) return [];
+  const rows = await db
+    .select({ event: events, site: { id: sites.id, name: sites.name, domain: sites.domain } })
+    .from(events)
+    .innerJoin(sites, eq(sites.id, events.siteId))
+    .where(and(eq(events.workspaceId, user.workspace.id), eq(events.siteId, site.id), siteScope(user), inArray(events.type, readable)))
+    .orderBy(desc(events.createdAt))
+    .limit(o.limit ?? 15);
+  return rows.map(({ event, site: s }) => {
+    const { title, lines } = renderEvent(event.module, { ...event, site: s }, user.workspace.timezone);
+    // The icon is for email and Telegram, and the page says already which site it is.
+    const text = title.replace(ICON, "").replace(`${s.domain}: `, "");
+    return {
+      id: event.id, at: event.createdAt, type: event.type, payload: event.payload,
+      tone: event.severity === "critical" ? "bad" as const : event.severity === "warning" ? "warn" as const : /^[🟢✅]/u.test(title) ? "ok" as const : "off" as const,
+      title: text.charAt(0).toUpperCase() + text.slice(1),
+      lines,
     };
   });
 }

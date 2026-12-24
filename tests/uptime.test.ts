@@ -129,7 +129,7 @@ describe("down and up", () => {
     expect(down).toEqual({
       title: `🔴 ${site.domain} is down`,
       lines: ["Check: HTTP — timeout after 15s (3 attempts)", "Since: 23 Dec 20:45"],
-      actions: [{ label: "Open site", href: `https://support.test/sites/${site.id}/monitoring` }],
+      actions: [{ label: "Open site", href: `https://support.test/sites/${site.id}` }],
     });
     expect(up!.title).toBe(`🟢 ${site.domain} is back after 17 minutes`);
     // The alert closes by itself.

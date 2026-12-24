@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { activityLog } from "@/core/activity/schema";
 import { saveClient } from "@/core/clients/service";
 import { db } from "@/core/db/client";
-import { ackEvent } from "@/core/events/inbox";
+import { ackEvent, listSiteEvents } from "@/core/events/inbox";
 import { emitEvent } from "@/core/events/service";
 import { jobRuns } from "@/core/jobs/schema";
 import { navFor } from "@/core/permissions/nav";
@@ -14,8 +14,9 @@ import { monitoringDefaults } from "@/modules/monitoring/config";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { healthScore, type HealthProblem, type HealthWeights } from "@/modules/monitoring/health";
 import { merge, pausedSpans, siteDays, subtract } from "@/modules/monitoring/history";
-import { siteReason } from "@/modules/monitoring/problem-text";
+import { siteEventText, siteReason } from "@/modules/monitoring/problem-text";
 import { checkResults, domainInfo, incidents } from "@/modules/monitoring/schema";
+import { getSiteSummary } from "@/modules/monitoring/site-summary";
 import { getSitesList } from "@/modules/monitoring/sites-list";
 import { applyOutcome } from "@/modules/monitoring/state";
 import config from "../next.config";
@@ -57,6 +58,16 @@ describe("siteReason", () => {
     expect(siteReason([{ kind: "slow", cause: "" }, { kind: "http", cause: "server error (HTTP 500)" }])).toBe("Server error (HTTP 500), and 1 more");
     expect(siteReason([{ kind: "expiry_renewal:123", cause: "" }])).toBe("Renewal overdue");
   });
+});
+
+it("tells the history of a site in plain words", () => {
+  const span = { since: "2026-12-24T08:00:00Z", until: "2026-12-24T08:25:00Z" };
+  const text = (type: string, payload: Record<string, unknown>) => siteEventText({ type: `monitoring.${type}`, payload });
+  expect(text("site_down", { cause: "server error (HTTP 500)" })).toEqual({ title: "Site went down", text: "Server error (HTTP 500)." });
+  expect(text("site_up", span)).toEqual({ title: "Site is back online", text: "It was down for 25 min." });
+  expect(text("check_recovered", { check: "dns_mx", ...span })).toEqual({ title: "Solved: email records changed", text: "It lasted 25 min." });
+  expect(text("check_recovered", { check: "ssl", ...span })!.title).toBe("Solved: SSL certificate is not valid");
+  expect(text("hosting_changed", {})).toBeNull();
 });
 
 describe("history", () => {
@@ -162,6 +173,30 @@ describe("getDashboard", () => {
     const { sites: list } = await getSitesList(owner, now);
     expect(list[0]).toMatchObject({ id: other.id, status: "down", reason: "Server error (HTTP 503)" });
     expect(list[1]).toMatchObject({ id: mine.id, reason: null });
+  });
+
+  it("gives the page of one site the same numbers as the table", async () => {
+    const row = (await getSitesList(owner, now)).sites.find((s) => s.id === mine.id)!;
+    const one = (await getSiteSummary(owner, mine.id, now))!;
+    expect(one).toMatchObject({ status: row.status, loadMs: row.loadMs, domainDays: row.domainDays, problems: [] });
+    expect(one.days.map((d) => d.status)).toEqual(row.days);
+    expect(one.days.at(-1)!.date).toBe("24 Dec 2026");
+    // 48 half hours up to now, 12:00 in Cairo.
+    expect([one.load[0]!.label, one.load[47]!.label]).toEqual(["12:00", "11:30"]);
+    expect(one.load.flatMap((b, i) => (b.value === null ? [] : [[i, b.value]]))).toEqual([[21, 800], [45, 500]]);
+    expect((await getSiteSummary(owner, other.id, now))!.problems).toMatchObject([{ short: "Site down", site: { id: other.id } }]);
+    // Archived sites leave the lists, but their page still opens.
+    const old = await addSite(owner, `${unique("old")}.com`);
+    await db.update(sites).set({ archivedAt: now }).where(eq(sites.id, old.id));
+    expect(await getSiteSummary(owner, old.id, now)).toMatchObject({ problems: [], loadMs: null });
+    await expect(getSiteSummary(clientUser, other.id, now)).rejects.toThrow();
+  });
+
+  it("lists what happened to a site, for people who may see it", async () => {
+    const list = await listSiteEvents(owner, other);
+    expect(list).toMatchObject([{ tone: "bad", title: `${other.domain[0]!.toUpperCase()}${other.domain.slice(1)} is down` }]);
+    expect(await listSiteEvents(owner, other, { except: ["monitoring.site_down"] })).toEqual([]);
+    expect(await listSiteEvents(clientUser, other)).toEqual([]);
   });
 
   it("shows a client only their own sites, and nothing about the system or the team", async () => {

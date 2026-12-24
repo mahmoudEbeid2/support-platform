@@ -115,7 +115,7 @@ export default async function DashboardPage() {
               </div>
             </Card>
           </div>
-          <Problems problems={problems.open} opensSites={opensSites} ack={ackEventAction} />
+          <Problems title="Problems that need you" empty="Nothing needs you right now." problems={problems.open} opensSites={opensSites} ack={ackEventAction} />
         </div>
       </div>
     </div>

@@ -66,6 +66,21 @@ export function problemKey({ type, payload, siteId }: Event) {
 export const problemGroup = (type: string): ProblemGroup =>
   type === "monitoring.site_down" ? "down" : type.startsWith("monitoring.expiry_") ? "expiry" : "other";
 
+/** For the history of a site: shorter than the alert. Null for events that are clear already. */
+export function siteEventText({ type, payload: p }: Pick<Event, "type" | "payload">) {
+  const lasted = () => shortDuration(Date.parse(String(p.until)) - Date.parse(String(p.since)));
+  switch (type) {
+    case "monitoring.site_down": return { title: "Site went down", text: sentence(p.cause) };
+    case "monitoring.site_up": return { title: "Site is back online", text: `It was down for ${lasted()}.` };
+    case "monitoring.site_blocked": return { title: "Site started to block our checks", text: sentence(p.cause) };
+    case "monitoring.site_unblocked": return { title: "Site answers our checks again", text: `It blocked us for ${lasted()}.` };
+    case "monitoring.check_failing":
+    case "monitoring.check_critical": return { title: short(String(p.check)), text: sentence(p.cause) };
+    case "monitoring.check_recovered": return { title: `Solved: ${short(String(p.check)).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, text: `It lasted ${lasted()}.` };
+    default: return null;
+  }
+}
+
 /** A problem in plain words: what happened, and what was done or what to do. */
 export function problemText({ type, payload: p, createdAt }: Event, o: { now: Date; date: (d: Date) => string; registrar?: string | null }) {
   const since = p.since ? new Date(String(p.since)) : createdAt;
