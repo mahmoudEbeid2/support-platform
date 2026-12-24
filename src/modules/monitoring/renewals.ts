@@ -145,6 +145,16 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
     .sort((a, b) => (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity) || a.name.localeCompare(b.name));
 }
 
+/** Dates of the manual renewals that belong to a site, for "what expires next". */
+export async function listSiteDates(user: CurrentUser, siteId?: string) {
+  authorize(user, "monitoring.read");
+  return db
+    .select({ siteId: sites.id, kind: renewals.kind, name: renewals.name, expiresAt: renewals.renewsAt })
+    .from(renewals)
+    .innerJoin(sites, eq(sites.id, renewals.siteId))
+    .where(and(eq(renewals.workspaceId, user.workspace.id), isNull(renewals.archivedAt), siteScope(user), siteId ? eq(sites.id, siteId) : isNull(sites.archivedAt)));
+}
+
 /* ---------- Manual renewals ---------- */
 
 const MANAGE = "monitoring.renewals.manage";

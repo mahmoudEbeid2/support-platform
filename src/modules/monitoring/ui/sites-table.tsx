@@ -1,99 +1,172 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Columns3, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import type { SitesList } from "@/modules/monitoring/sites-list";
-import { SITE_STATUSES } from "@/modules/monitoring/statuses";
 import { cn } from "@/ui/cn";
-import { FilterBar, ListCount, useFilters } from "@/ui/filters";
+import { chipStyle, FilterChips, ListCount, useFilters } from "@/ui/filters";
 import { formatSeconds } from "@/ui/format";
-import { Button, Empty, Numbers, Table } from "@/ui/kit";
+import { Avatar, Button, Empty, Input, Numbers, Table } from "@/ui/kit";
+import { CheckMenu, Popover, SelectMenu } from "@/ui/menu";
 import { plain } from "@/ui/plain";
-import { PlatformIcon } from "@/ui/platform";
+import { SiteIcon } from "@/ui/site-icon";
 import { DaysLeft } from "@/ui/status";
-import { UptimeBar, UptimeLegend } from "@/ui/uptime";
-import { SiteBadge, STATUS_LABELS } from "./status";
+import { Tooltip } from "@/ui/tooltip";
+import { QuickView } from "./quick-view";
+import { SiteBadge } from "./status";
 
-type Site = SitesList["sites"][number];
-interface Option { value: string; label: string }
+export type Site = SitesList["sites"][number];
+type Show = "" | "problems" | "expiring" | "paused";
 
 const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "" };
-const FILTERS = ["q", "status", "client", "user", "registrar", "hosting", "columns"] as const;
+const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "columns", "site"] as const;
+const COLUMNS = [["registrar", "Registrar"], ["hosting", "Host"]] as const;
 
-export function SitesTable({ sites, dates, clients, people }: { sites: Site[]; dates: string[]; clients: Option[]; people: Option[] }) {
-  const { values: f, change } = useFilters(FILTERS);
-  // Old links can say "active", which was every site that isn't paused.
-  const status = SITE_STATUSES.find((s) => s === f.status) ?? "";
-  const names = (pick: (s: Site) => string | null) => [...new Set(sites.flatMap((s) => pick(s) ?? []))].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n }));
+const SHOWS: { value: Show; label: string; has: (s: Site) => boolean }[] = [
+  { value: "", label: "All", has: () => true },
+  { value: "problems", label: "Problems", has: (s) => ["down", "critical", "warning", "blocked"].includes(s.status) },
+  { value: "expiring", label: "Expiring ≤30d", has: (s) => s.next !== null && s.next.days <= 30 },
+  { value: "paused", label: "Paused", has: (s) => s.status === "paused" },
+];
+/** Old links have one status: "down", "warning". Those are all problems now. */
+const showOf = (status: string): Show => SHOWS.find((s) => s.value === status)?.value ?? (["down", "critical", "warning", "blocked"].includes(status) ? "problems" : "");
+
+const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+const choices = (pairs: (readonly [string, string])[]) => [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort(byLabel);
+
+export const rowId = (siteId: string) => `site-${siteId}`;
+
+export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] }) {
+  const { values: f, change } = useFilters(KEYS);
+  const show = showOf(f.status);
+  const name = (pick: (s: Site) => string | null) => choices(sites.flatMap((s) => { const n = pick(s); return n ? [[n, n] as const] : []; }));
+  const menus = [
+    { key: "client", label: "Client", all: "All clients", options: choices(sites.flatMap((s) => (s.clientId && s.client ? [[s.clientId, s.client] as const] : []))) },
+    { key: "user", label: "Team", all: "Anyone", options: choices(sites.flatMap((s) => (s.team ?? []).map((t) => [t.id, t.name] as const))) },
+    { key: "registrar", label: "Registrar", all: "Any registrar", options: name((s) => s.registrar) },
+    { key: "hosting", label: "Host", all: "Any host", options: name((s) => s.hosting) },
+  ] as const;
+  // A name that is not on the list any more, from an old link, would hide everything without a way to see why.
+  const chosen = menus.filter((m) => m.options.some((o) => o.value === f[m.key]));
+  const on = (key: (typeof menus)[number]["key"]) => (chosen.some((m) => m.key === key) ? f[key] : "");
   const words = plain(f.q.trim());
-  const shown = sites.filter(
+  const found = sites.filter(
     (s) =>
-      (!words || plain(`${s.name} ${s.domain} ${s.client ?? ""}`).includes(words)) &&
-      (!status || s.status === status) &&
-      (!f.client || s.clientId === f.client) &&
-      (!f.user || !people.length || s.userIds.includes(f.user)) &&
-      (!f.registrar || s.registrar === f.registrar) &&
-      (!f.hosting || s.hosting === f.hosting),
+      (!words || plain(`${s.name} ${s.domain} ${s.client ?? ""} ${s.registrar ?? ""}`).includes(words)) &&
+      (!on("client") || s.clientId === f.client) &&
+      (!on("user") || !!s.team?.some((t) => t.id === f.user)) &&
+      (!on("registrar") || s.registrar === f.registrar) &&
+      (!on("hosting") || s.hosting === f.hosting),
   );
-  const filtered = !!(f.q || status || f.client || f.user || f.registrar || f.hosting);
-  const showRegistrar = f.columns === "registrar";
-  // It makes room for the registrar, so nothing is cut off on a laptop.
-  const loadTime = showRegistrar ? "max-2xl:hidden" : "max-md:hidden";
+  const shown = found.filter(SHOWS.find((s) => s.value === show)!.has);
+  const columns = COLUMNS.filter(([key]) => f.columns.split(",").includes(key));
+  const seesTeam = sites.some((s) => s.team !== null);
+  const open = sites.find((s) => s.id === f.site) ?? null;
+  const move = (by: 1 | -1) => {
+    const at = shown.findIndex((s) => s.id === open?.id);
+    const next = at < 0 ? shown[0] : shown[at + by];
+    if (!next) return;
+    change({ site: next.id });
+    document.getElementById(rowId(next.id))?.scrollIntoView({ block: "nearest" });
+  };
 
   return (
     <div className="space-y-4">
-      <FilterBar
-        values={{ ...f, status }}
-        change={change}
-        search="Site, domain or client"
-        onClear={filtered ? () => change(NONE) : undefined}
-        menus={[
-          { key: "status", label: "Status", all: "Any status", options: SITE_STATUSES.filter((s) => status === s || sites.some((x) => x.status === s)).map((s) => ({ value: s, label: STATUS_LABELS[s] })) },
-          { key: "client", label: "Client", all: "All clients", options: clients },
-          { key: "user", label: "Assigned to", all: "Anyone", options: people },
-          { key: "registrar", label: "Registrar", all: "Any registrar", options: names((s) => s.registrar) },
-          { key: "hosting", label: "Hosting", all: "Any host", options: names((s) => s.hosting) },
-        ]}
+      <FilterChips
+        label="Which sites" value={show} onChange={(status) => change({ status })}
+        options={SHOWS.map((s) => ({ value: s.value, label: s.label, count: found.filter(s.has).length }))}
       >
-        <label className="type-label flex h-9 items-center gap-2 text-muted">
-          <input type="checkbox" checked={showRegistrar} onChange={(e) => change({ columns: e.target.checked ? "registrar" : "" })} /> Registrar column
-        </label>
-      </FilterBar>
-      <ListCount shown={shown.length} total={sites.length} one="site" note=", problems first" />
-      {shown.length ? (
-        <>
-          <Table
-            head={[
-              "Site", { label: "Client", className: "max-xl:hidden" }, ...(showRegistrar ? ["Registrar"] : []), "Status", { label: "Last 90 days", className: "max-lg:hidden" },
-              { label: "Average load time", className: loadTime }, "Domain", "SSL",
-            ]}
-          >
-            {shown.map((s) => (
-              // Whole pixels for each of the 90 days (1 or 2, and 1 between them), or the bars look uneven.
-              // The link covers the row, so a click anywhere opens the site.
-              <tr key={s.id} className="relative">
-                <td className="min-w-40">
-                  <Link href={`/sites/${s.id}`} className="type-label after:absolute after:inset-0">{s.name}</Link>
-                  <div className="type-hint flex items-center gap-1.5 text-muted">{s.platform && <PlatformIcon platform={s.platform} hasWoocommerce={s.hasWoocommerce} />}{s.domain}</div>
-                </td>
-                <td className="text-fg-2 max-xl:hidden">{s.client ?? "–"}</td>
-                {showRegistrar && <td className="max-w-44 break-words">{s.registrar ?? "–"}</td>}
-                <td>
-                  <SiteBadge {...s} />
-                  {s.reason && <p className="type-hint mt-1 max-w-44 break-words text-muted"><Numbers>{s.reason}</Numbers></p>}
-                </td>
-                <td className="max-lg:hidden"><UptimeBar days={s.days.map((d, i) => ({ date: dates[i]!, status: d }))} className={cn("z-10 w-[179px]", !showRegistrar && "xl:w-[269px]")} /></td>
-                <td className={cn("num whitespace-nowrap", loadTime)}>{formatSeconds(s.loadMs)}</td>
-                <td><DaysLeft days={s.domainDays} /></td>
-                <td><DaysLeft days={s.sslDays} /></td>
-              </tr>
+        <Popover
+          label="Filters"
+          trigger={<button type="button" className={chipStyle(chosen.length > 0)}><SlidersHorizontal size={14} aria-hidden /> Filters{chosen.length > 0 && <span className="num text-hint">{chosen.length}</span>}</button>}
+        >
+          <div className="space-y-3">
+            {menus.map((m) => m.options.length > 0 && (
+              <div key={m.key} className="space-y-1">
+                <p aria-hidden className="type-label text-fg-2">{m.label}</p>
+                <SelectMenu label={m.label} value={on(m.key)} onValueChange={(v) => change({ [m.key]: v })} options={[{ value: "", label: m.all }, ...m.options]} className="w-full min-w-0 [&>span:first-child]:truncate" />
+              </div>
             ))}
-          </Table>
-          <UptimeLegend className="max-lg:hidden" />
-        </>
+            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "" })}>Clear the filters</Button>}
+          </div>
+        </Popover>
+      </FilterChips>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search size={16} aria-hidden className="pointer-events-none absolute start-3 top-2.5 text-hint" />
+          <Input type="search" aria-label="Search" placeholder="Site, domain, client or registrar" value={f.q} onChange={(e) => change({ q: e.target.value })} className="ps-9" />
+        </div>
+        <ListCount shown={shown.length} total={sites.length} one="site" note=", problems first" />
+        <div className="ms-auto max-lg:hidden">
+          <CheckMenu
+            trigger={<Button variant="ghost"><Columns3 /> Columns</Button>}
+            items={COLUMNS.map(([key, label]) => ({
+              label, checked: columns.some(([k]) => k === key),
+              onChange: (checked) => change({ columns: COLUMNS.map(([k]) => k).filter((k) => (k === key ? checked : columns.some(([c]) => c === k))).join(",") }),
+            }))}
+          />
+        </div>
+      </div>
+      {shown.length ? (
+        <Table
+          head={[
+            "Site", "What's going on", { label: "Load", className: "max-md:hidden" }, { label: "Next to expire", className: "max-sm:hidden" },
+            ...columns.map(([, label]) => ({ label, className: "max-lg:hidden" })), ...(seesTeam ? [{ label: "Team", className: "max-md:hidden" }] : []),
+          ]}
+        >
+          {shown.map((s) => (
+            // The link covers the row. A plain click opens the quick view, any other way to open a link opens the page.
+            <tr key={s.id} className={cn("relative", open?.id === s.id && "bg-surface-3")}>
+              <td className="min-w-48">
+                <div className="flex items-start gap-3 max-sm:gap-2">
+                  <SiteIcon name={s.name} url={s.url} />
+                  <div className="min-w-0">
+                    <Link
+                      id={rowId(s.id)} href={`/sites/${s.id}`} prefetch={false} aria-current={open?.id === s.id || undefined}
+                      onClick={(e) => {
+                        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                        e.preventDefault();
+                        change({ site: s.id });
+                      }}
+                      className="type-label wrap-anywhere after:absolute after:inset-0"
+                    >
+                      {s.name}
+                    </Link>
+                    <div className="type-hint wrap-anywhere text-muted">{s.domain}{s.client && <><span className="max-sm:hidden"> · </span><span className="max-sm:block">{s.client}</span></>}</div>
+                  </div>
+                </div>
+              </td>
+              <td className="max-sm:max-w-44">
+                <SiteBadge {...s} />
+                {(s.reason || s.status === "up") && <p className="type-hint mt-1 line-clamp-2 max-w-72 break-words text-muted"><Numbers>{s.reason ?? "All good"}</Numbers></p>}
+              </td>
+              <td className="num whitespace-nowrap max-md:hidden">{formatSeconds(s.loadMs)}</td>
+              <td className="max-sm:hidden">{s.next ? <DaysLeft days={s.next.days} name={s.next.label} /> : <span className="text-muted">–</span>}</td>
+              {columns.map(([key]) => <td key={key} className="max-w-44 min-w-28 break-words text-fg-2 max-lg:hidden">{s[key] ?? "–"}</td>)}
+              {seesTeam && <td className="max-md:hidden"><Team people={s.team ?? []} /></td>}
+            </tr>
+          ))}
+        </Table>
       ) : (
         <Empty icon={Search} action={<Button variant="secondary" onClick={() => change(NONE)}>Clear the filters</Button>}>No site matches these filters.</Empty>
       )}
+      <QuickView site={open} dates={dates} onClose={() => change({ site: "" })} onMove={move} />
     </div>
+  );
+}
+
+const FACES = 3;
+
+/** Initials, with the names in the tooltip. */
+function Team({ people }: { people: { id: string; name: string }[] }) {
+  if (!people.length) return <span className="text-muted">–</span>;
+  const names = people.map((p) => p.name).join(", ");
+  return (
+    <Tooltip content={names}>
+      <span tabIndex={0} role="img" aria-label={names} className="relative z-10 inline-flex items-center rounded-full">
+        {people.slice(0, FACES).map((p, i) => <span key={p.id} className={cn(i > 0 && "-ms-2")}><Avatar name={p.name} /></span>)}
+        {people.length > FACES && <span className="num type-hint ms-1 text-muted">+{people.length - FACES}</span>}
+      </span>
+    </Tooltip>
   );
 }

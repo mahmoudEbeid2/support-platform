@@ -1,14 +1,14 @@
 import { Archive, Globe, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
-import { listClients } from "@/core/clients/service";
 import { can, canEverywhere } from "@/core/permissions/can";
-import { assignableUsers, listSites } from "@/core/sites/service";
+import { listSites } from "@/core/sites/service";
 import { getSitesList } from "@/modules/monitoring/sites-list";
 import { SitesTable } from "@/modules/monitoring/ui/sites-table";
-import { Empty, LinkButton, PageHeader } from "@/ui/kit";
+import { Empty, LinkButton, Numbers, PageHeader } from "@/ui/kit";
 import { LiveRefresh } from "@/ui/live-refresh";
 import { PlainSites } from "./plain-sites";
+import { SitesMenu } from "./sites-menu";
 
 export const metadata: Metadata = { title: "Sites" };
 
@@ -25,26 +25,24 @@ export default async function SitesPage({ searchParams }: PageProps<"/sites">) {
   }
   const canAdd = canEverywhere(user, "core.sites.write");
   const monitored = can(user, "monitoring.read");
-  const [data, basic, clients, people] = await Promise.all([
+  const [data, basic] = await Promise.all([
     monitored ? getSitesList(user) : null,
     monitored ? [] : listSites(user),
-    can(user, "core.clients.read") ? listClients(user) : [],
-    canAdd ? assignableUsers(user) : [],
   ]);
+  const list = data?.sites ?? basic;
+  const clients = new Set(list.flatMap((s) => s.client ?? [])).size;
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
     <>
-      <PageHeader title="Sites" sub={data && <LiveRefresh at={data.at.toISOString()} />}>
-        <LinkButton href="/sites?status=archived" variant="ghost"><Archive /> Archived</LinkButton>
-        {canAdd && <LinkButton href="/sites/import" variant="secondary">Import</LinkButton>}
+      <PageHeader
+        title="Sites"
+        sub={<div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span><Numbers>{count(list.length, "site") + (clients ? ` · ${count(clients, "client")}` : "")}</Numbers></span>{data && <LiveRefresh at={data.at.toISOString()} />}</div>}
+      >
+        <SitesMenu canImport={canAdd} />
         {canAdd && <LinkButton href="/sites/new"><Plus /> Add site</LinkButton>}
       </PageHeader>
       {data?.sites.length ? (
-        <SitesTable
-          sites={data.sites}
-          dates={data.dates}
-          clients={clients.map((c) => ({ value: c.id, label: c.name }))}
-          people={people.map((p) => ({ value: p.id, label: p.name || p.email }))}
-        />
+        <SitesTable sites={data.sites} dates={data.dates} />
       ) : basic.length ? <PlainSites sites={basic} archived={false} /> : (
         <Empty icon={Globe} action={canAdd && <LinkButton href="/sites/new" variant="secondary"><Plus /> Add site</LinkButton>}>
           {canAdd ? "No sites yet. Add the first one by its domain." : "No site is assigned to you yet."}

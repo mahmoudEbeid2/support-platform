@@ -12,6 +12,11 @@ import { ProblemCard } from "@/ui/status";
 
 const FIRST = 4;
 
+/** Who takes care of a problem, or the button to say that it is you. */
+export const WhoIsOnIt = ({ problem: p, ack }: { problem: Pick<OpenProblem, "id" | "acked" | "ackedBy" | "canAck">; ack: (id: string) => Promise<FormState> }) =>
+  p.canAck ? <ActionButton action={() => ack(p.id)} done="Noted. We stop reminding about it.">I&apos;m on it</ActionButton> : p.acked && <Badge>{p.ackedBy ? `${p.ackedBy} is on it` : "Someone is on it"}</Badge>;
+
+
 /** Worst first. Those somebody works on already go last. */
 export function Problems({ problems, opensSites = false, onSite = false, title, empty, ack }: {
   problems: OpenProblem[];
@@ -41,7 +46,7 @@ export function Problems({ problems, opensSites = false, onSite = false, title, 
               tone={p.tone}
               title={p.title}
               site={!onSite && p.site && (opensSites ? <Link href={`/sites/${p.site.id}`} className="underline-offset-4 hover:underline">{p.site.name}</Link> : p.site.name)}
-              action={p.canAck ? <ActionButton action={() => ack(p.id)} done="Noted. We stop reminding about it.">I&apos;m on it</ActionButton> : p.acked && <Badge>{p.ackedBy ? `${p.ackedBy} is on it` : "Someone is on it"}</Badge>}
+              action={<WhoIsOnIt problem={p} ack={ack} />}
             >
               {p.text}
               {p.change && opensSites && <> <Link href={p.change} className={textLink}>See what changed</Link></>}

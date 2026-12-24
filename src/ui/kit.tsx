@@ -146,7 +146,7 @@ export const PageMessage = ({ icon: Icon, tone, title, action, children }: { ico
   </section>
 );
 
-const initials = (name: string) => name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+export const initials = (name: string) => name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 export const Avatar = ({ name }: { name: string }) => (
   <span aria-hidden className="type-hint flex size-7 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-2 font-medium text-fg-2">{initials(name)}</span>
 );

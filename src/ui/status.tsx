@@ -34,19 +34,25 @@ export function StatusBadge({ status, label, detail }: { status: Status; label?:
 
 const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 
-/** Expired or at most 7 days: bad. At most 30: warn. */
-export function DaysLeft({ days }: { days: number | null }) {
+/** Expired or at most 7 days: bad. At most 30: warn. With `name` it is short: "Domain 5 d". */
+export function DaysLeft({ days, name }: { days: number | null; name?: string }) {
   if (days === null) return <span className="text-muted">–</span>;
   const [tone, icon]: [Tone, LucideIcon] = days <= 0 ? ["bad", CalendarX] : days <= 7 ? ["bad", CalendarClock] : days <= 30 ? ["warn", CalendarClock] : ["ok", CircleCheck];
   return (
     <Badge tone={tone} icon={icon}>
-      <span><Numbers>{days > 0 ? plural(days) : days === 0 ? "Expired today" : `Expired ${plural(-days)} ago`}</Numbers></span>
+      {name
+        ? <><span className="max-w-32 truncate">{name}</span><span><Numbers>{days > 0 ? `${days} d` : days === 0 ? "expired today" : `expired ${-days} d ago`}</Numbers></span></>
+        : <span><Numbers>{days > 0 ? plural(days) : days === 0 ? "Expired today" : `Expired ${plural(-days)} ago`}</Numbers></span>}
     </Badge>
   );
 }
 
 /** Something that needs a person. Say what happened and what was done, in one plain sentence. */
-export const ProblemCard = ({ tone, title, site, action, children }: { tone: "bad" | "warn"; title: string; site?: ReactNode; action?: ReactNode; children: ReactNode }) => {
+export const ProblemCard = ({ tone, title, site, action, footer, children }: {
+  tone: "bad" | "warn"; title: string; site?: ReactNode; action?: ReactNode; children: ReactNode;
+  /** Under the text: who is on it, and the buttons. */
+  footer?: ReactNode;
+}) => {
   const Icon = tone === "bad" ? CircleX : TriangleAlert;
   return (
     <article className={cn("flex items-start gap-3 rounded-card border p-4", tones[tone])}>
@@ -55,6 +61,7 @@ export const ProblemCard = ({ tone, title, site, action, children }: { tone: "ba
         <h3 className="type-label"><Numbers>{title}</Numbers></h3>
         {site && <p className="type-label break-words text-fg">{site}</p>}
         <p className="break-words text-fg-2">{children}</p>
+        {footer && <div className="flex flex-wrap items-center gap-2 pt-2">{footer}</div>}
       </div>
       {action}
     </article>

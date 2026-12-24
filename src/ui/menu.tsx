@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
-import { DropdownMenu as M, Select as S } from "radix-ui";
+import { DropdownMenu as M, Popover as P, Select as S } from "radix-ui";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 import { controlStyle } from "./kit";
@@ -36,6 +36,33 @@ export const DropdownMenu = ({ trigger, header, groups, align = "end", side = "b
       </M.Content>
     </M.Portal>
   </M.Root>
+);
+
+/** Things to turn on and off: the columns of a table. Stays open, so more than one can be changed. */
+export const CheckMenu = ({ trigger, items }: { trigger: ReactNode; items: { label: string; checked: boolean; onChange: (checked: boolean) => void }[] }) => (
+  <M.Root>
+    <M.Trigger asChild>{trigger}</M.Trigger>
+    <M.Portal>
+      <M.Content align="end" sideOffset={6} collisionPadding={8} className={cn(panel, "max-w-64")}>
+        {items.map(({ label, checked, onChange }) => (
+          <M.CheckboxItem key={label} checked={checked} onCheckedChange={onChange} onSelect={(e) => e.preventDefault()} className={cn(option, "justify-between text-fg-2 data-highlighted:text-fg data-[state=checked]:text-fg")}>
+            {label}
+            <span className="flex size-3.5 items-center"><M.ItemIndicator><Check size={14} aria-hidden className="text-brand" /></M.ItemIndicator></span>
+          </M.CheckboxItem>
+        ))}
+      </M.Content>
+    </M.Portal>
+  </M.Root>
+);
+
+/** A small box with controls in it, next to the button that opens it. */
+export const Popover = ({ trigger, label, children }: { trigger: ReactNode; label: string; children: ReactNode }) => (
+  <P.Root>
+    <P.Trigger asChild>{trigger}</P.Trigger>
+    <P.Portal>
+      <P.Content aria-label={label} align="start" sideOffset={6} collisionPadding={8} className={cn(panel, "w-72 max-w-[calc(100vw-1rem)] p-4")}>{children}</P.Content>
+    </P.Portal>
+  </P.Root>
 );
 
 /** Radix keeps "" for "nothing chosen", and our filters use it for "all". */

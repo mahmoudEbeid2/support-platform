@@ -85,7 +85,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
       const pay = can(user, "monitoring.renewals.manage", { siteId: site.id }) ? payOf(providers) : null;
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ kind: i.kind, check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
       const openProblems = sortProblems(user, alerts.filter((p) => p.event.siteId === site.id), now, () => registrar.name);
-      return { ...site, registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
+      return { ...site, url, registrar: registrar.name, registrarUrl: registrar.url, reseller, pay: pay && { at: pay.at, url: pay.url }, hosting: hosting.name, domainExpiresAt: effectiveExpiry(domain)?.expiresAt ?? null, sslExpiresAt, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), problems, openProblems, ...siteLook(siteStatus === "paused", status, openProblems) };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
   const shown = list.filter((s) => (!f.registrar || s.registrar === f.registrar) && (!f.hosting || s.hosting === f.hosting));

@@ -1,4 +1,5 @@
 import type { OpenProblem } from "./open-problems";
+import { sentence } from "./problem-text";
 import type { SiteStatus } from "./statuses";
 
 export interface SiteLook {
@@ -12,6 +13,20 @@ export interface SiteLook {
 }
 
 const more = (n: number) => `${n} more problem${n === 1 ? "" : "s"}`;
+
+/** The one the badge of the site is about. */
+export const mainProblem = <P extends Pick<OpenProblem, "group" | "tone">>(problems: P[]): P | null =>
+  problems.find((p) => p.group === "down") ?? problems.find((p) => p.tone === "bad") ?? problems[0] ?? null;
+
+/** Under the badge in the table: the reason, or what to do. The badge itself says the rest. */
+export function shortReason(look: SiteLook, problems: Pick<OpenProblem, "group" | "tone" | "kind" | "short" | "cause" | "about">[], renewAt: string | null) {
+  const main = mainProblem(problems);
+  if (!main || (look.status !== "critical" && !look.onlySlow)) return look.reason;
+  // "The site is hidden from Google: robots.txt closes the whole site"
+  const why = main.about === "domain" && renewAt ? `Renew at ${renewAt}` : main.kind === "noindex" ? sentence(main.cause.split(": ").slice(1).join(": ")).replace(/\.$/, "") : main.cause;
+  if (!why) return look.reason;
+  return problems.length > 1 ? `${why}, and ${more(problems.length - 1)}` : why;
+}
 
 /**
  * The badge of a site, from the same open problems as its cards and the health

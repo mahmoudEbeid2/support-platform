@@ -26,6 +26,11 @@ export interface OpenProblem {
   /** Without the duration: "Hidden from Google". */
   short: string;
   text: string;
+  /** Of an expiry date: "domain", "ssl" or "renewal". */
+  about: string | null;
+  since: Date;
+  /** `since`, written in the workspace's time zone. */
+  sinceText: string;
   /** What a check found: "Server error (HTTP 503)". */
   cause: string;
   site: { id: string; name: string; domain: string } | null;
@@ -74,8 +79,10 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
   return newest
     .map(({ event, group, site, ackedBy }): OpenProblem => {
       const allowed = mayAck(user, "monitoring", event);
+      const since = event.payload.since ? new Date(String(event.payload.since)) : event.createdAt;
       return {
-        id: event.id, group, site,
+        id: event.id, group, site, since, sinceText: formatDate(since, user.workspace.timezone),
+        about: group === "expiry" ? String(event.payload.kind) : null,
         kind: String(event.payload.check ?? event.type.replace("monitoring.", "")),
         tone: toneOf(eventSeverity(event, now)),
         cause: sentence(event.payload.cause).replace(/\.$/, ""),

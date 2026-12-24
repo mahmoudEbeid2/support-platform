@@ -35,22 +35,31 @@ export const Dialog = ({ trigger, title, description, children, className, ...st
   </D.Root>
 );
 
-/** A panel from the side: the menu on a phone. */
-export const Sheet = ({ trigger, title, side = "start", children, ...state }: Controlled & { trigger?: ReactNode; title: string; side?: "start" | "end"; children: ReactNode }) => (
-  <D.Root {...state}>
+/** A panel from the side: the menu on a phone. With `modal={false}` the page next to it still works, and only Esc or the X close it. */
+export const Sheet = ({ trigger, title, side = "start", modal = true, className, returnFocus, children, ...state }: Controlled & {
+  trigger?: ReactNode; title: ReactNode; side?: "start" | "end"; modal?: boolean; className?: string; children: ReactNode;
+  /** Without a trigger: what gets the focus after it closes. */
+  returnFocus?: () => HTMLElement | null;
+}) => (
+  <D.Root modal={modal} {...state}>
     {trigger && <D.Trigger asChild>{trigger}</D.Trigger>}
     <D.Portal>
       <D.Overlay className={overlay} />
       <D.Content
         aria-describedby={undefined}
+        onInteractOutside={modal ? undefined : (e) => e.preventDefault()}
+        onCloseAutoFocus={returnFocus && ((e) => {
+          e.preventDefault();
+          returnFocus()?.focus();
+        })}
         // Radix skips links and would start on whatever button comes after the menu.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           (e.currentTarget as HTMLElement).focus();
         }}
-        className={cn("fixed inset-y-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-line-strong bg-surface-1 p-4 outline-none", side === "start" ? "start-0 border-e" : "end-0 border-s")}
+        className={cn("fixed inset-y-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-line-strong bg-surface-1 p-4 outline-none", side === "start" ? "start-0 border-e" : "end-0 border-s", className)}
       >
-        <D.Title className="type-heading mb-4 pe-10">{title}</D.Title>
+        <D.Title asChild={typeof title !== "string"} className="type-heading mb-4 pe-10">{typeof title === "string" ? title : <div>{title}</div>}</D.Title>
         {children}
         <Close />
       </D.Content>
