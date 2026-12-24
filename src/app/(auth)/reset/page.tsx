@@ -11,11 +11,11 @@ export default async function ResetPage({ searchParams }: PageProps<"/reset">) {
   const token = String((await searchParams).token ?? "");
   return (
     <>
-      <h1 className="text-xl font-semibold">Choose a password</h1>
+      <h1 className="type-title">Choose a password</h1>
       {(await isTokenValid(token, "reset")) ? (
         <ActionForm action={resetPasswordAction.bind(null, token)} submit="Save password">
           <Field label="New password" hint="At least 10 characters. You'll be signed out everywhere else.">
-            <Input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required />
+            <Input name="password" type="password" autoComplete="new-password" autoFocus minLength={10} maxLength={200} required />
           </Field>
         </ActionForm>
       ) : (

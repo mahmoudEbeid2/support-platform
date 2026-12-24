@@ -14,15 +14,15 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getUser()) redirect(safeNext(next));
   return (
     <>
-      <h1 className="text-xl font-semibold">Sign in</h1>
+      <h1 className="type-title">Sign in</h1>
       {reset && <Notice tone="ok">Your password was changed. Sign in with the new one.</Notice>}
       <ActionForm action={passwordLoginAction} submit="Sign in" pendingLabel="Signing in…" footer={<Link href="/forgot" className={textLink}>Forgot password?</Link>}>
         <input type="hidden" name="next" value={safeNext(next)} />
-        <Field label="Email"><Input name="email" type="email" autoComplete="username" required /></Field>
+        <Field label="Email"><Input name="email" type="email" autoComplete="username" autoFocus required /></Field>
         <Field label="Password"><Input name="password" type="password" autoComplete="current-password" required /></Field>
       </ActionForm>
       <div className="border-t border-line pt-6">
-        <ActionForm action={requestMagicAction} submit="Email me a link" pendingLabel="Sending…">
+        <ActionForm variant="secondary" action={requestMagicAction} submit="Email me a link" pendingLabel="Sending…">
           <Field label="Or sign in without a password" hint="We email you a link that works once.">
             <Input name="email" type="email" autoComplete="username" placeholder="you@company.com" required />
           </Field>

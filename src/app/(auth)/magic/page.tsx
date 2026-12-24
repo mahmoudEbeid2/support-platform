@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { magicLoginAction } from "@/core/auth/actions";
-import { ActionButton } from "@/ui/form";
+import { ActionForm } from "@/ui/form";
+import { textLink } from "@/ui/kit";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -9,9 +11,9 @@ export default async function MagicPage({ searchParams }: PageProps<"/magic">) {
   const { token } = await searchParams;
   return (
     <>
-      <h1 className="text-xl font-semibold">Sign in</h1>
+      <h1 className="type-title">Sign in</h1>
       <p className="text-muted">Press the button to finish signing in on this device.</p>
-      <ActionButton variant="primary" action={magicLoginAction.bind(null, String(token ?? ""))}>Sign in</ActionButton>
+      <ActionForm action={magicLoginAction.bind(null, String(token ?? ""))} submit="Sign in" pendingLabel="Signing in…" footer={<Link href="/login" className={textLink}>Other ways to sign in</Link>} />
     </>
   );
 }

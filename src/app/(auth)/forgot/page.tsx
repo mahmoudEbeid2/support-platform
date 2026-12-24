@@ -9,10 +9,10 @@ export const metadata: Metadata = { title: "Forgot password" };
 export default function ForgotPage() {
   return (
     <>
-      <h1 className="text-xl font-semibold">Forgot password</h1>
+      <h1 className="type-title">Forgot password</h1>
       <ActionForm action={requestResetAction} submit="Send link" pendingLabel="Sending…" footer={<Link href="/login" className={textLink}>Back to sign in</Link>}>
         <Field label="Email" hint="We email you a link to choose a new password.">
-          <Input name="email" type="email" autoComplete="username" required />
+          <Input name="email" type="email" autoComplete="username" autoFocus required />
         </Field>
       </ActionForm>
     </>
