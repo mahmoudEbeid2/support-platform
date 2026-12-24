@@ -1,3 +1,4 @@
+import { wpObject } from "@/core/pages/findings";
 import { mustContainCheck, pageSizeCheck, redirectCheck, slowCheck } from "./content";
 import { dnsCheck } from "./dns";
 import { blockedReason, httpCheck } from "./http";
@@ -37,7 +38,12 @@ export async function probeSite(site: Site, { active, previous, ...base }: Probe
   const results: Results = {};
   const run = async (key: CheckKey) => {
     if (!active.has(key)) return undefined;
-    return (results[key] = await checks[key].run(site, { ...base, page, previous: previous[key] }));
+    const result = await checks[key].run(site, { ...base, page, previous: previous[key] });
+    if (result.finding) {
+      const { body } = await page();
+      result.finding = { ...result.finding, url: site.url, object: wpObject(body, site.url) ?? undefined };
+    }
+    return (results[key] = result);
   };
 
   if ((await run("dns"))?.status === "fail") return results;

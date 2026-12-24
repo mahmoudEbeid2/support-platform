@@ -9,6 +9,8 @@ export interface Email {
   subject: string;
   lines: string[];
   actions?: { label: string; href: string }[];
+  /** Links to the pages it is about. */
+  pages?: RenderedEvent["pages"];
   /** The same key is never sent twice by Resend. For SMTP, `dispatchNotifications` takes care of it. */
   idempotencyKey?: string;
 }
@@ -19,14 +21,27 @@ export const testOutbox: Email[] = [];
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const emailHtml = (m: Email) => `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#18181b;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">
+const linkHtml = (href: string, label: string) => `<a href="${esc(href)}">${esc(label)}</a>`;
+type Pages = NonNullable<RenderedEvent["pages"]>;
+/** Each page with its links, then "and 9 more". The same for email and Telegram. */
+const pageRows = ({ shown, more }: Pages) => [
+  ...shown.map((p) => `• ${esc(p.name)}${p.note ? `: ${esc(p.note)}` : ""}\n${[linkHtml(p.open, "Open page"), ...(p.edit ? [linkHtml(p.edit, "Edit in WordPress")] : [])].join(" · ")}`),
+  ...(more ? [linkHtml(more.href, `and ${more.count} more`)] : []),
+];
+const pageTexts = ({ shown, more }: Pages) => [
+  ...shown.map((p) => `- ${p.name}${p.note ? `: ${p.note}` : ""}\n  Open page: ${p.open}${p.edit ? `\n  Edit in WordPress: ${p.edit}` : ""}`),
+  ...(more ? [`and ${more.count} more: ${more.href}`] : []),
+];
+
+export const emailHtml = (m: Email) => `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#18181b;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">
 <h2 style="font-size:18px;margin:0 0 16px">${esc(m.subject)}</h2>
 ${m.lines.map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join("\n")}
+${(m.pages ? pageRows(m.pages) : []).map((r) => `<p style="margin:0 0 8px;overflow-wrap:anywhere">${r.replace("\n", "<br>")}</p>`).join("\n")}
 ${(m.actions ?? []).map((a) => `<p style="margin:20px 0"><a href="${esc(a.href)}" style="background:#18181b;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${esc(a.label)}</a></p>`).join("\n")}
 </body></html>`;
 
-const emailText = (m: Email) =>
-  [m.subject, "", ...m.lines, "", ...(m.actions ?? []).map((a) => `${a.label}: ${a.href}`)].join("\n");
+export const emailText = (m: Email) =>
+  [m.subject, "", ...m.lines, "", ...(m.pages ? [...pageTexts(m.pages), ""] : []), ...(m.actions ?? []).map((a) => `${a.label}: ${a.href}`)].join("\n");
 
 /** With the primary provider, or the fallback when that one fails. Throws a `DeliveryError` when nobody could send it. */
 export async function sendEmail(m: Email, options: DeliverOptions = {}): Promise<Delivery> {
@@ -69,12 +84,21 @@ export async function callTelegram<T = unknown>(method: string, body: Record<str
   return answer.result as T;
 }
 
+/** Whole rows only: half a tag makes Telegram refuse the message. */
+export function telegramText(m: RenderedEvent) {
+  let text = `<b>${esc(m.title.slice(0, 500))}</b>`;
+  for (const row of [...m.lines.map((l) => esc(l.slice(0, 1000))), ...(m.pages ? pageRows(m.pages) : [])]) {
+    if (text.length + row.length < 4000) text += `\n${row}`;
+  }
+  return text;
+}
+
 export async function sendTelegram(chatId: string, m: RenderedEvent) {
   // Telegram rejects buttons that point to non-public URLs such as localhost.
   const buttons = m.actions.filter((a) => a.href.startsWith("https://"));
   await callTelegram("sendMessage", {
     chat_id: chatId,
-    text: [`<b>${esc(m.title)}</b>`, ...m.lines.map(esc)].join("\n").slice(0, 4000),
+    text: telegramText(m),
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
     reply_markup: buttons.length ? { inline_keyboard: [buttons.map((b) => ({ text: b.label, url: b.href }))] } : undefined,

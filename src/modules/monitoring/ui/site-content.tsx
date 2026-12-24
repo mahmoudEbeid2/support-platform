@@ -51,7 +51,7 @@ export function SiteContent({ siteId, data, problems, at, timezone, canAccept }:
                 <Table head={["Page", "Answer", { label: "Still in the sitemap", className: "max-sm:hidden" }]}>
                   {seen.missing.map((m) => (
                     <tr key={m.url}>
-                      <td className="num break-all">{m.url}</td>
+                      <td className="num break-all"><a href={m.url} target="_blank" rel="noreferrer" className={textLink}>{m.url}</a></td>
                       <td>{m.status ? <Badge tone="bad" icon={CircleX}><span className="num">{m.status}</span></Badge> : <span className="text-muted">Not asked</span>}</td>
                       <td className="text-fg-2 max-sm:hidden">{m.listed ? "Yes" : "No"}</td>
                     </tr>

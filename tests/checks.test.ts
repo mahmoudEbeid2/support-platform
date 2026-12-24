@@ -112,6 +112,11 @@ describe("wp_error", () => {
     // No second alert for the missing text.
     expect(r.results.must_contain).toBeUndefined();
   });
+  it("says where: the text on the page, and the page in WordPress", async () => {
+    const html = HOME.replace(/<body[^>]*>/, '<body class="home page-id-7">').replace("<h1>", "<b>Warning</b>: Undefined variable $x in /var/www/a.php on line 12<h1>");
+    const { finding } = (await probe(response(html))).results.wp_error!;
+    expect(finding).toMatchObject({ url: "https://shop.com/", object: { type: "post", id: 7 }, text: expect.stringMatching(/^Warning: Undefined.*line 12$/) });
+  });
   it("is also found behind HTTP 500", async () => {
     expect(statuses(await probe(response(wpDie("There has been a critical error."), { status: 500 })))).toEqual({ dns: "ok", http: "fail", wp_error: "fail" });
   });

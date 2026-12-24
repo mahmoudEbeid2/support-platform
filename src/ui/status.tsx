@@ -60,7 +60,7 @@ export const ProblemCard = ({ tone, title, site, action, footer, children }: {
       <div className="min-w-0 flex-1 space-y-1">
         <h3 className="type-label"><Numbers>{title}</Numbers></h3>
         {site && <p className="type-label break-words text-fg">{site}</p>}
-        <p className="break-words text-fg-2">{children}</p>
+        <div className="break-words text-fg-2">{children}</div>
         {footer && <div className="flex flex-wrap items-center gap-2 pt-2">{footer}</div>}
       </div>
       {action}

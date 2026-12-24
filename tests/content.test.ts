@@ -6,12 +6,14 @@ import { saveClient } from "@/core/clients/service";
 import { db } from "@/core/db/client";
 import { listOpenEvents } from "@/core/events/inbox";
 import { unzip } from "@/core/http/safe-fetch";
+import type { PageFinding } from "@/core/pages/findings";
 import { sites } from "@/core/sites/schema";
 import { SETTING_KEYS } from "@/modules/monitoring/checks/meta";
 import { getSiteContent } from "@/modules/monitoring/content";
 import { headerHides, metaHides, robotsBlocksAll } from "@/modules/monitoring/hourly/noindex";
 import { nextSample, pageKey, readSitemap, type SitemapData } from "@/modules/monitoring/hourly/sitemap";
 import { findDrops } from "@/modules/monitoring/hourly/woo";
+import { getProblem } from "@/modules/monitoring/problem-page";
 import { baselines, incidents } from "@/modules/monitoring/schema";
 import { acceptChange, listMonitoring, saveSiteChecks, type SiteChecksInput } from "@/modules/monitoring/service";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
@@ -119,8 +121,9 @@ describe("disappeared pages", () => {
     expect(await w.alerts()).toEqual(["check_failing:sitemap_pages"]);
     const [first] = await w.rendered();
     expect(first!.lines).toEqual([
-      "Check: Pages — 1 page disappeared from the sitemap and is not found", `${origin}/p19 (HTTP 404)`, expect.stringMatching(/^Since/),
+      "Check: Pages — 1 page disappeared from the sitemap and is not found", expect.stringMatching(/^Since/),
     ]);
+    expect(first!.pages).toEqual({ shown: [{ name: "/p19", url: `${origin}/p19`, open: `${origin}/p19`, edit: undefined, note: "found HTTP 404" }] });
     expect(first!.actions[1]!.href).toMatch(/#sitemap$/);
 
     w.pages["/p18"] = 410;
@@ -129,7 +132,9 @@ describe("disappeared pages", () => {
     await w.run();
     const all = await w.rendered();
     expect(all).toHaveLength(2);
-    expect(all[1]!.lines.slice(0, 2)).toEqual(["Check: Pages — 2 pages disappeared from the sitemap and are not found", `${origin}/p18 (HTTP 410)`]);
+    expect(all[1]!.lines[0]).toBe("Check: Pages — 2 pages disappeared from the sitemap and are not found");
+    // The new one first.
+    expect(all[1]!.pages!.shown.map((p) => `${p.name} ${p.note}`)).toEqual(["/p18 found HTTP 410", "/p19 found HTTP 404"]);
 
     // In the sitemap again, but the page still fails: nothing new.
     publish(names(19));
@@ -167,7 +172,7 @@ describe("disappeared pages", () => {
     expect(await w.alerts()).toEqual([]);
     w.pages["/p18"] = 404;
     await w.run();
-    expect((await w.events())[0]!.payload.lines).toEqual([`${origin}/p18 (HTTP 404)`]);
+    expect((await w.events())[0]!.payload.pages).toEqual([{ url: `${origin}/p18`, found: "HTTP 404" }]);
   });
 
   it("sends one urgent alert when many pages disappear, and checks at most 50", async () => {
@@ -182,7 +187,13 @@ describe("disappeared pages", () => {
     const all = await w.events();
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ severity: "critical", payload: { cause: "many pages disappeared: 300 of 400 left the sitemap (50 checked, not found)" } });
-    expect(all[0]!.payload.lines).toHaveLength(21);
+    expect(all[0]!.payload).toMatchObject({ pagesTotal: 300, pages: Array(5).fill({ found: "HTTP 404" }) });
+    const [message] = await w.rendered();
+    expect(message!.pages!.more).toEqual({ count: 295, href: expect.stringContaining(`/sites/${site.id}/problems/`) });
+    const [row] = await db.select().from(incidents).where(eq(incidents.siteId, site.id));
+    expect(row!.findings).toMatchObject({ total: 300 });
+    const page = await getProblem(w.owner, site.id, row!.id);
+    expect([page.pages.length, page.total, page.title]).toEqual([300, 300, "Pages are missing"]);
     expect((await getSiteContent(w.owner, site.id)).sitemap.seen).toMatchObject({ count: 100, missingCount: 300 });
   });
 
@@ -235,7 +246,8 @@ describe("disappeared pages", () => {
     expect(log.find((l) => l.action === "monitoring.accept_change")).toMatchObject({ data: { kind: "sitemap" } });
   });
 
-  const lines = async () => (await w.events()).map((e) => e.payload.lines);
+  /** The pages of each alert. */
+  const reported = async () => (await w.events()).map((e) => ((e.payload.pages ?? []) as PageFinding[]).map((x) => `${x.url} (${x.found})`));
 
   it("finds a listed page that fails, sends one alert, and closes it when it works", async () => {
     w.pages["/p7"] = 404;
@@ -243,7 +255,7 @@ describe("disappeared pages", () => {
     await w.run();
     await w.run();
     expect(await w.alerts()).toEqual(["check_failing:sitemap_pages"]);
-    expect((await w.events())[0]!.payload).toMatchObject({ cause: "1 page in the sitemap is not found", lines: [`${origin}/p7 (HTTP 404)`] });
+    expect((await w.events())[0]!.payload).toMatchObject({ cause: "1 page in the sitemap is not found", pages: [{ url: `${origin}/p7`, found: "HTTP 404" }] });
     expect((await getSiteContent(w.owner, site.id)).sitemap.seen?.missing).toEqual([{ url: `${origin}/p7`, status: 404, listed: true }]);
     // It leaves the sitemap too. That was already reported.
     publish(names(20).filter((p) => p !== "p7"));
@@ -292,7 +304,7 @@ describe("disappeared pages", () => {
     publish(names(19));
     await w.run();
     expect((await w.events())[0]!.payload.cause).toBe("2 pages are not found: 1 disappeared from the sitemap, 1 still in it");
-    expect(await lines()).toEqual([[`${origin}/p19 (HTTP 404)`, `${origin}/p3 (HTTP 410)`]]);
+    expect(await reported()).toEqual([[`${origin}/p19 (HTTP 404)`, `${origin}/p3 (HTTP 410)`]]);
   });
 
   it("gives no verdict on listed pages that answer 403 or 500", async () => {
@@ -314,7 +326,7 @@ describe("disappeared pages", () => {
     await w.run();
     w.pages["/p7"] = 404;
     await w.run();
-    expect(await lines()).toEqual([[`${origin}/p7 (HTTP 404)`], [`${origin}/p7 (HTTP 404)`]]);
+    expect(await reported()).toEqual([[`${origin}/p7 (HTTP 404)`], [`${origin}/p7 (HTTP 404)`]]);
   });
 
   it("goes on after the cursor, also when that page is gone", () => {
@@ -333,8 +345,8 @@ describe("disappeared pages", () => {
     await running;
     // Whoever came first, the accepted pages are not reported again.
     await w.run();
-    const reported = (await w.events()).slice(1).flatMap((e) => (e.payload.lines as string[] | undefined) ?? []);
-    expect(reported.filter((l) => /\/p1\d /.test(l))).toEqual([]);
+    const reported = (await w.events()).slice(1).flatMap((e) => ((e.payload.pages ?? []) as { url: string }[]).map((p) => p.url));
+    expect(reported.filter((l) => /\/p1\d$/.test(l))).toEqual([]);
   });
 });
 

@@ -9,7 +9,7 @@ export const redirectCheck: Check = {
   async run(site, ctx) {
     const target = new URL((await ctx.page()).url).hostname;
     const allowed = [site.domain, new URL(site.url).hostname, ...ctx.config.allowedHosts].map(bare);
-    return allowed.includes(bare(target)) ? pass(target) : fail(`Redirects to ${target}`, `the site redirects to ${target}`);
+    return allowed.includes(bare(target)) ? pass(target) : fail(`Redirects to ${target}`, `the site redirects to ${target}`, { finding: { found: `a redirect to ${target}`, expected: site.domain } });
   },
 };
 
@@ -20,7 +20,7 @@ export const mustContainCheck: Check = {
     const wanted = squash(ctx.config.text);
     // The raw HTML first, then the text as a visitor reads it (entities, tags inside a sentence).
     if (squash(body).includes(wanted) || squash(load(body)("body").text()).includes(wanted)) return pass();
-    return fail("Required text is missing", `the text "${wanted}" is not on the homepage`);
+    return fail("Required text is missing", `the text "${wanted}" is not on the homepage`, { finding: { expected: `the text "${wanted}"` } });
   },
 };
 
@@ -30,7 +30,7 @@ export const slowCheck: Check = {
     const { ms } = await ctx.page();
     const limit = ctx.config.slowSeconds;
     const took = `${(ms / 1000).toFixed(1)}s`;
-    return ms > limit * 1000 ? fail(`Slow: ${took}`, `the homepage took ${took} (limit ${limit}s)`, { ms }) : pass(took, { ms });
+    return ms > limit * 1000 ? fail(`Slow: ${took}`, `the homepage took ${took} (limit ${limit}s)`, { ms, finding: { found: `a load time of ${took}`, expected: `under ${limit}s` } }) : pass(took, { ms });
   },
 };
 
@@ -49,6 +49,7 @@ export const pageSizeCheck: Check = {
       // The average stays as it was: a broken page must not become the normal one.
       return fail(`Page is ${Math.round(drop)}% smaller`, `the homepage is ${kb(size)}, usually ${kb(average)} (${Math.round(drop)}% smaller)`, {
         metrics: { average, samples, size },
+        finding: { found: `a page of ${kb(size)}`, expected: `about ${kb(average)}` },
       });
     }
     const n = Math.min(samples + 1, WINDOW);

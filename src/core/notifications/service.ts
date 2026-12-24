@@ -25,7 +25,7 @@ export interface Senders {
 }
 
 export const realSenders: Senders = {
-  email: (to, m, id, options) => sendEmail({ to, subject: m.title, lines: m.lines, actions: m.actions, idempotencyKey: id }, options),
+  email: (to, m, id, options) => sendEmail({ to, subject: m.title, lines: m.lines, actions: m.actions, pages: m.pages, idempotencyKey: id }, options),
   telegram: sendTelegram,
 };
 

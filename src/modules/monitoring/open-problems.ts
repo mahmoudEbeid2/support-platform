@@ -2,13 +2,14 @@ import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { mayAck } from "@/core/events/inbox";
 import { events } from "@/core/events/schema";
+import { showPages, type PageFinding, type ShownPage } from "@/core/pages/findings";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { eventDef, modules } from "@/registry";
 import { formatDate } from "@/ui/format";
-import { changePath } from "./paths";
+import { changePath, problemPath } from "./paths";
 import { problemGroup, problemKey, problemText, sentence, type ProblemGroup } from "./problem-text";
 import { DAY } from "./queries";
 import { eventSeverity, toneOf } from "./severity";
@@ -36,6 +37,8 @@ export interface OpenProblem {
   site: { id: string; name: string; domain: string } | null;
   /** Where the change can be accepted as intentional, inside the site's page. */
   change: string | null;
+  /** What was found on which pages. */
+  pages: { shown: ShownPage[]; total: number; href: string } | null;
   canAck: boolean;
   acked: boolean;
   /** Only for people who may acknowledge. */
@@ -84,6 +87,7 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
       const allowed = mayAck(user, event.module, event);
       const other = infoOf(event, now, user.workspace.timezone);
       const since = event.payload.since ? new Date(String(event.payload.since)) : event.createdAt;
+      const shown = showPages((event.payload.pages ?? []) as PageFinding[]);
       return {
         id: event.id, group, site, since, sinceText: formatDate(since, user.workspace.timezone),
         about: group === "expiry" ? String(event.payload.kind) : null,
@@ -92,6 +96,7 @@ export function openProblems(user: CurrentUser, rows: ProblemRow[], now: Date, r
         cause: sentence(event.payload.cause).replace(/\.$/, ""),
         ...(other ? { title: other.title, short: other.short, text: other.text } : problemText(event, { now, date: (d) => formatDate(d, user.workspace.timezone, false), registrar: registrarOf(String(event.payload.name)) })),
         change: allowed && site && event.payload.accept ? changePath(site.id, String(event.payload.accept)) : null,
+        pages: site && event.payload.incident && shown.length ? { shown, total: Number(event.payload.pagesTotal), href: problemPath(site.id, String(event.payload.incident)) } : null,
         canAck: allowed && !event.ackedAt,
         acked: !!event.ackedAt,
         ackedBy: allowed && event.ackedAt ? ackedBy : null,

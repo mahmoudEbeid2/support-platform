@@ -2,15 +2,18 @@ import { and, eq, inArray, isNotNull, isNull, ne, notLike } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { closeEvents, emitEvent } from "@/core/events/service";
+import { pagesPayload, type PageFinding } from "@/core/pages/findings";
 import { sites } from "@/core/sites/schema";
 import type { Results } from "./checks";
 import { BLOCKED, CHECKS, CHECK_KEYS, type CheckKey } from "./checks/meta";
-import type { Site } from "./checks/types";
+import type { CheckResult, Site } from "./checks/types";
 import { monitoringDefaults } from "./config";
 import { checkResults, checkState, incidents, siteState } from "./schema";
 import { alertType, eventSeverity, severityOf, worst } from "./severity";
 
 const DAY = 86_400_000;
+const pagesOf = (r: CheckResult | undefined): PageFinding[] => (r?.finding?.url ? [{ ...r.finding, url: r.finding.url }] : []);
+const findingsOf = (r: CheckResult) => (r.finding ? { total: 1, pages: pagesOf(r) } : null);
 const PROBLEM_TYPES = (["critical", "warning"] as const).map(alertType);
 /** The first one that failed is the cause in the alert. */
 const DOWN_CHECKS: CheckKey[] = ["dns", "wp_error", "http"];
@@ -72,10 +75,10 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
     const event = { workspaceId, siteId, module: "monitoring" };
     const since = failedAt ?? now;
 
-    const openIncident = async (check: CheckKey, cause: string) => {
+    const openIncident = async (check: CheckKey, result: CheckResult) => {
       const [row] = await tx
         .insert(incidents)
-        .values({ workspaceId, siteId, kind: check, cause, startedAt: since })
+        .values({ workspaceId, siteId, kind: check, cause: result.details, findings: findingsOf(result), startedAt: since })
         .onConflictDoNothing()
         .returning();
       return row;
@@ -134,19 +137,19 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
       if (status === "failing") {
         failing.add(check);
         if (!wasFailing) {
-          const incident = await openIncident(check, result.details);
+          const incident = await openIncident(check, result);
           if (incident && !CHECKS[check].down) {
             await emitEvent(tx, {
               ...event,
               type: alertType(severityOf(check)),
               dedupeKey: `monitoring.check_failing:${incident.id}`,
-              payload: { check, cause: result.details, since: incident.startedAt.toISOString() },
+              payload: { check, cause: result.details, incident: incident.id, ...pagesPayload(pagesOf(result)), since: incident.startedAt.toISOString() },
             });
           }
         } else if (result.status === "fail") {
           await tx
             .update(incidents)
-            .set({ cause: result.details })
+            .set({ cause: result.details, findings: findingsOf(result) })
             .where(and(eq(incidents.siteId, siteId), eq(incidents.kind, check), isNull(incidents.resolvedAt)));
         }
       } else if (wasFailing) {
@@ -183,11 +186,13 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
     let isBack = false;
     if (status === "down" && !downSince) {
       downSince = since;
+      const pages = pagesOf(results[cause!]);
+      const [incident] = pages.length ? await tx.select({ id: incidents.id }).from(incidents).where(and(eq(incidents.siteId, siteId), eq(incidents.kind, cause!), isNull(incidents.resolvedAt))) : [];
       await emitEvent(tx, {
         ...event,
         type: "monitoring.site_down",
         dedupeKey: `monitoring.site_down:${siteId}:${now.toISOString()}`,
-        payload: { check: cause, cause: results[cause!]?.details ?? "", attempts, since: since.toISOString() },
+        payload: { check: cause, cause: results[cause!]?.details ?? "", ...(incident && { incident: incident.id, ...pagesPayload(pages) }), attempts, since: since.toISOString() },
       });
     } else if (downSince && (status === "up" || status === "unknown")) {
       await closeEvents(tx, { ...event, types: ["monitoring.site_down"] });
@@ -287,6 +292,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
         payload: {
           status,
           downSince: downSince?.toISOString() ?? null,
+          ...pagesPayload(waiting.flatMap((i) => i.findings?.pages ?? []), waiting.reduce((n, i) => n + (i.findings?.total ?? 0), 0)),
           incidents: waiting.map((i) => ({ check: i.kind, cause: i.cause, since: i.startedAt.toISOString(), severity: severity(i.kind) })),
         },
       });

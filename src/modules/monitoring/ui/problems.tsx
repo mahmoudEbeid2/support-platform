@@ -9,6 +9,7 @@ import { cn } from "@/ui/cn";
 import { ActionButton } from "@/ui/form";
 import { RelativeTime } from "@/ui/health";
 import { Badge, Button, Card, tones, textLink } from "@/ui/kit";
+import { PageFindings } from "@/ui/page-findings";
 import { ProblemCard } from "@/ui/status";
 
 const FIRST = 4;
@@ -42,6 +43,12 @@ export function SiteProblems({ problems, tickets = {}, paused, ack }: { problems
           }
         >
           {p.text}{p.change && <> <Link href={p.change} className={textLink}>See what changed</Link></>}
+          {p.pages && (
+            <div className="mt-3 border-t border-line-strong pt-3">
+              <PageFindings pages={p.pages.shown} />
+              {p.pages.total > p.pages.shown.length && <Link href={p.pages.href} className={`${textLink} mt-2 inline-block`}>and <span className="num">{p.pages.total - p.pages.shown.length}</span> more</Link>}
+            </div>
+          )}
         </ProblemCard>
       ))}
     </section>
@@ -80,6 +87,7 @@ export function Problems({ problems, tickets = {}, opensSites = false, title, em
             >
               {p.text}
               {p.change && opensSites && <> <Link href={p.change} className={textLink}>See what changed</Link></>}
+              {p.pages && !p.change && <> <Link href={p.pages.href} className={textLink}>See the page{p.pages.total > 1 && "s"}</Link></>}
               {tickets[p.id] && <> <TicketLink number={tickets[p.id]} /></>}
             </ProblemCard>
           ))}

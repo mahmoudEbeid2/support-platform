@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
+import type { PageFinding } from "@/core/pages/findings";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
@@ -69,6 +70,8 @@ export const incidents = pgTable(
     siteId: siteId(),
     kind: text().notNull(),
     cause: text().notNull().default(""),
+    /** The pages it is about, as many as we keep. Null: it is about the whole site. */
+    findings: jsonb().$type<{ total: number; pages: PageFinding[] }>(),
     startedAt: createdAt(),
     resolvedAt: ts(),
     lastRemindedAt: ts(),

@@ -36,7 +36,7 @@ const SHORT: Record<string, string> = {
   expiry_domain: "Domain expired",
   expiry_renewal: "Renewal overdue",
 };
-const short = (kind: string) => SHORT[kind.split(":")[0]!] ?? `${checkLabel(kind)} problem`;
+export const shortTitle = (kind: string) => SHORT[kind.split(":")[0]!] ?? `${checkLabel(kind)} problem`;
 const NAMES: Record<string, string> = { domain: "Domain", ssl: "SSL certificate", renewal: "Renewal" };
 
 export const sentence = (text: unknown) => {
@@ -64,7 +64,7 @@ export function siteEventText({ type, payload: p }: Pick<Event, "type" | "payloa
     case "monitoring.site_blocked": return { title: "Site started to block our checks", text: sentence(p.cause) };
     case "monitoring.site_unblocked": return { title: "Site answers our checks again", text: `It blocked us for ${lasted()}.` };
     case "monitoring.check_failing":
-    case "monitoring.check_critical": return { title: short(String(p.check)), text: sentence(p.cause) };
+    case "monitoring.check_critical": return { title: shortTitle(String(p.check)), text: sentence(p.cause) };
     case "monitoring.expiry_soon":
     case "monitoring.expiry_urgent": {
       const days = Number(p.daysLeft);
@@ -75,7 +75,7 @@ export function siteEventText({ type, payload: p }: Pick<Event, "type" | "payloa
       const what = String(p.kind);
       return { title: what === "renewal" ? `${p.name} was renewed` : `${NAMES[what] ?? "Renewal"} was renewed`, text: `Good until ${formatDate(String(p.expiresAt), "UTC", false)}.` };
     }
-    case "monitoring.check_recovered": return { title: `Solved: ${short(String(p.check)).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, text: `It lasted ${lasted()}.` };
+    case "monitoring.check_recovered": return { title: `Solved: ${shortTitle(String(p.check)).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, text: `It lasted ${lasted()}.` };
     default: return null;
   }
 }
@@ -109,6 +109,6 @@ export function problemText({ type, payload: p, createdAt }: Event, o: { now: Da
     case "monitoring.monitor_network_issue":
       return { title: lasts("Our monitoring server has a network problem"), short: "Monitoring network problem", text: `${p.failed} of ${p.checked} sites failed while our own network didn't work, so none was marked as down because of it. Checks can't be trusted until this is solved.` };
     default:
-      return { title: lasts(TITLES[String(p.check)] ?? `${checkLabel(p.check)} problem`), short: short(String(p.check)), text: sentence(p.cause) };
+      return { title: lasts(TITLES[String(p.check)] ?? `${checkLabel(p.check)} problem`), short: shortTitle(String(p.check)), text: sentence(p.cause) };
   }
 }

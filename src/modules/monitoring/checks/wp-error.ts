@@ -15,11 +15,12 @@ function findPhpError(text: string) {
   }
   return null;
 }
+const short = (text: string) => (text.length > 120 ? `${text.slice(0, 119).trimEnd()}…` : text);
 /** WordPress error pages hold almost nothing else. */
 const SHORT_PAGE = 1500;
 
 /** Null when the page looks fine. */
-export function findWpError(html: string): { error: string; details: string } | null {
+export function findWpError(html: string): { error: string; details: string; text: string } | null {
   // Parsing is slow, and most pages have none of these.
   if (!/wp-die-message|error-page|critical error|database connection|Briefly unavailable|on line/i.test(html)) return null;
   const $ = load(html);
@@ -32,18 +33,19 @@ export function findWpError(html: string): { error: string; details: string } | 
   const message = page.length ? page.first().text().replace(/\s+/g, " ").trim() : "";
   for (const [phrase, error] of PHRASES) {
     // In a long page the phrase may be part of an article.
-    if (phrase.test(page.length ? message : "") || (text.length < SHORT_PAGE && phrase.test(text))) return { error, details: error };
+    const seen = (page.length ? message : "").match(phrase) ?? (text.length < SHORT_PAGE ? text.match(phrase) : null);
+    if (seen) return { error, details: error, text: seen[0] };
   }
-  if (page.length) return { error: "WordPress error page", details: `WordPress shows an error page: "${message.slice(0, 200)}"` };
+  if (page.length) return { error: "WordPress error page", details: `WordPress shows an error page: "${message.slice(0, 200)}"`, text: message };
 
   const php = findPhpError(text);
-  return php && { error: `PHP ${php.kind}`, details: `PHP error on the page: "${php.text.slice(0, 300)}"` };
+  return php && { error: `PHP ${php.kind}`, details: `PHP error on the page: "${php.text.slice(0, 300)}"`, text: php.text };
 }
 
 export const wpErrorCheck: Check = {
   key: "wp_error",
   async run(_site, ctx) {
     const found = findWpError((await ctx.page()).body);
-    return found ? fail(found.error, found.details) : pass();
+    return found ? fail(found.error, found.details, { finding: { found: `"${short(found.text)}"`, text: found.text } }) : pass();
   },
 };

@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import pLimit from "p-limit";
 import { db } from "@/core/db/client";
 import { describeError, type Fetcher } from "@/core/http/safe-fetch";
+import { MAX_FINDINGS, type PageFinding } from "@/core/pages/findings";
 import { decodeEntities, findSitemap } from "@/core/sites/discovery";
 import { sites } from "@/core/sites/schema";
 import { isStale, readBaseline, readSnapshot, saveBaseline, saveSnapshot, syncProblem } from "../problems";
@@ -269,12 +270,14 @@ export const sitemapCheck: HourlyCheck = {
       await syncProblem(tx, site, "sitemap_broken", null, now);
 
       const { missing, fresh, many, accepted } = r;
-      const list = (fresh.length ? fresh : missing).filter((m) => m.status !== null).slice(0, 20);
-      const more = (fresh.length || missing.length) - list.length;
+      // New ones first, and those we asked for before the rest.
+      const isNew = new Set(fresh.map((m) => m.url));
+      const findings = [...missing].sort((a, b) => Number(isNew.has(b.url)) - Number(isNew.has(a.url)) || Number(b.status !== null) - Number(a.status !== null))
+        .slice(0, MAX_FINDINGS).map((m): PageFinding => ({ url: m.url, ...(m.status && { found: `HTTP ${m.status}` }) }));
       await syncProblem(tx, site, "sitemap_pages", missing.length ? {
         many,
         cause: describe(missing, many, r.normal.length),
-        lines: [...list.map((m) => `${m.url} (HTTP ${m.status})`), ...(more > 0 ? [`…and ${more} more`] : [])],
+        pages: findings, pagesTotal: missing.length,
         accept: "sitemap",
         news: r.news,
       } : null, now);

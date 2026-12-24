@@ -1,5 +1,6 @@
 import { load } from "cheerio";
 import type { FetchResult } from "@/core/http/safe-fetch";
+import { wpObject, type PageFinding } from "@/core/pages/findings";
 import { saveSnapshot, syncProblem } from "../problems";
 import type { HourlyCheck } from "./types";
 
@@ -61,9 +62,20 @@ export const noindexCheck: HourlyCheck = {
       return null;
     });
     const hidden: string[] = [];
-    if (metaHides(page.body)) hidden.push("a noindex meta tag on the homepage");
-    if (headerHides(page.headers.get("x-robots-tag"))) hidden.push("an X-Robots-Tag: noindex header on the homepage");
-    if (robots?.status === 200 && robotsBlocksAll(robots.body)) hidden.push("Disallow: / in robots.txt");
+    const pages: PageFinding[] = [];
+    const homepage = (found: string) => pages.push({ url: site.url, object: wpObject(page.body, site.url) ?? undefined, found });
+    if (metaHides(page.body)) {
+      hidden.push("a noindex meta tag on the homepage");
+      homepage('<meta name="robots" content="noindex">');
+    }
+    if (headerHides(page.headers.get("x-robots-tag"))) {
+      hidden.push("an X-Robots-Tag: noindex header on the homepage");
+      homepage("the header X-Robots-Tag: noindex");
+    }
+    if (robots?.status === 200 && robotsBlocksAll(robots.body)) {
+      hidden.push("Disallow: / in robots.txt");
+      pages.push({ url: `${new URL(site.url).origin}/robots.txt`, found: "Disallow: /", text: "Disallow: /" });
+    }
     // Without an answer we can't say that robots.txt is fine again.
     const unsure = !hidden.length && (!robots || robots.status === 429 || robots.status === 403 || robots.status >= 500);
     return async (tx, now) => {
@@ -71,6 +83,7 @@ export const noindexCheck: HourlyCheck = {
       await syncProblem(tx, site, "noindex", hidden.length ? {
         cause: `the site is hidden from Google: ${hidden.join(", and ")}`,
         lines: ["It drops out of the search results while this stays. In WordPress, look at Settings → Reading → Search engine visibility."],
+        pages,
       } : null, now);
       await saveSnapshot(tx, site, "noindex", now, { summary: { hidden } satisfies NoindexSummary });
     };

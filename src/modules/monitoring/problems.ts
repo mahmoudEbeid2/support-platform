@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Executor, Tx } from "@/core/db/client";
 import { closeEvents, emitEvent } from "@/core/events/service";
+import { MAX_FINDINGS, pagesPayload, type PageFinding } from "@/core/pages/findings";
 import { baselines, incidents, snapshots } from "./schema";
 import { alertType, severityOf } from "./severity";
 
@@ -14,6 +15,10 @@ export interface Problem {
   many?: boolean;
   /** More lines for the alert. */
   lines?: string[];
+  /** The pages it is about, the new ones first. */
+  pages?: PageFinding[];
+  /** When there are more than those in `pages`. */
+  pagesTotal?: number;
   /** Can be accepted with "Intentional change". */
   accept?: BaselineKind;
   /** Alert although this incident is open already, because something new was found. */
@@ -40,18 +45,20 @@ export async function syncProblem(tx: Tx, site: SiteRef, kind: string, problem: 
     });
     return;
   }
+  const { cause, pages = [], pagesTotal = pages.length } = problem;
+  const findings = pages.length ? { total: pagesTotal, pages: pages.slice(0, MAX_FINDINGS) } : null;
   const [opened] = await tx
     .insert(incidents)
-    .values({ workspaceId: site.workspaceId, siteId: site.id, kind, cause: problem.cause, startedAt: now })
+    .values({ workspaceId: site.workspaceId, siteId: site.id, kind, cause, findings, startedAt: now })
     .onConflictDoNothing()
     .returning();
-  const [incident] = opened ? [opened] : await tx.update(incidents).set({ cause: problem.cause }).where(isOpen).returning();
+  const [incident] = opened ? [opened] : await tx.update(incidents).set({ cause, findings }).where(isOpen).returning();
   if (!opened && !problem.news) return;
   await emitEvent(tx, {
     ...base,
     type: alertType(severityOf(problem.many ? `${kind}_many` : kind)),
     dedupeKey: `monitoring.problem:${incident!.id}${opened ? "" : `:${now.toISOString()}`}`,
-    payload: { check: kind, cause: problem.cause, lines: problem.lines, accept: problem.accept, since: incident!.startedAt.toISOString() },
+    payload: { check: kind, cause, incident: incident!.id, ...pagesPayload(pages, pagesTotal), lines: problem.lines, accept: problem.accept, since: incident!.startedAt.toISOString() },
   });
 }
 

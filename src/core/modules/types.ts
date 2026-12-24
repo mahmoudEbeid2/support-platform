@@ -1,3 +1,4 @@
+import type { ShownPage } from "@/core/pages/findings";
 import type { ZodType } from "zod";
 import type { Tx } from "@/core/db/client";
 import type { JobError } from "@/core/jobs/schema";
@@ -53,6 +54,8 @@ export interface RenderedEvent {
   title: string;
   lines: string[];
   actions: { label: string; href: string }[];
+  /** The pages it is about, and where the rest of them is. */
+  pages?: { shown: ShownPage[]; more?: { count: number; href: string } };
 }
 
 export type EventFacts = Pick<EventRecord, "id" | "type" | "severity" | "payload" | "createdAt"> & { siteId: string | null };

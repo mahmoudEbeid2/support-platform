@@ -1,11 +1,13 @@
 import type { EventFacts, ProblemInfo } from "@/core/modules/types";
 import { formatDate, shortDuration } from "@/ui/format";
+import { problemPath } from "./paths";
 import { problemGroup, problemKey, problemText } from "./problem-text";
 
 /** The part of the site's page that says more about it. */
 export function placeOf({ type, payload: p, siteId }: Pick<EventFacts, "type" | "payload" | "siteId">): { href: string; label: string } {
   if (!siteId) return problemGroup(type) === "expiry" ? { href: "/renewals", label: "Renewals" } : { href: "/dashboard", label: "Dashboard" };
   const tab = (key: string, label: string) => ({ href: `/sites/${siteId}/${key}`, label });
+  if (p.incident && p.pagesTotal) return { href: problemPath(siteId, String(p.incident)), label: "What we found" };
   const kind = String(p.check ?? "");
   if (/^(sitemap|woo|noindex)/.test(kind)) return tab("content", "Content");
   if (/^dns_/.test(kind) || type === "monitoring.email_provider_changed") return tab("renewals#dns", "Renewals");

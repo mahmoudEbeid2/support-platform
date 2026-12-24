@@ -1,4 +1,5 @@
 import type { FetchResult, Fetcher } from "@/core/http/safe-fetch";
+import type { PageFinding } from "@/core/pages/findings";
 import type { sites } from "@/core/sites/schema";
 import type { CheckConfig } from "../config";
 import type { CheckKey } from "./meta";
@@ -15,6 +16,8 @@ export interface CheckResult {
   error?: string;
   /** What exactly went wrong, for people. */
   details: string;
+  /** What to look for on the page. `probeSite` adds which page it is. */
+  finding?: Omit<PageFinding, "url" | "object"> & Partial<Pick<PageFinding, "url" | "object">>;
   /** Kept in `check_state` and handed to the next run as `ctx.previous`. */
   metrics?: Record<string, number>;
 }

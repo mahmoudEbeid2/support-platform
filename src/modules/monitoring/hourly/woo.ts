@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { db } from "@/core/db/client";
 import { describeError, type Fetcher } from "@/core/http/safe-fetch";
+import { wpRoot, type PageFinding } from "@/core/pages/findings";
 import { decodeEntities } from "@/core/sites/discovery";
 import { isStale, readBaseline, readSnapshot, saveBaseline, saveSnapshot, syncProblem } from "../problems";
 import type { HourlyCheck } from "./types";
@@ -13,6 +14,8 @@ export interface Category {
   id: number;
   name: string;
   count: number;
+  /** Its page in the shop. */
+  url?: string;
 }
 /** Baseline and snapshot. */
 export interface WooData {
@@ -31,7 +34,7 @@ export interface WooSummary {
 /** The Store API gave no usable answer. */
 export class StoreApiError extends Error {}
 
-const categoryList = z.array(z.object({ id: z.number(), name: z.string(), count: z.number() }));
+const categoryList = z.array(z.object({ id: z.number(), name: z.string(), count: z.number(), permalink: z.string().regex(/^https?:\/\//).optional().catch(undefined) }));
 
 /** Public data only, no key needed. Categories without products are not in the answer. */
 export async function readStore(origin: string, get: Fetcher, signal: AbortSignal): Promise<Omit<WooData, "domain">> {
@@ -53,7 +56,7 @@ export async function readStore(origin: string, get: Fetcher, signal: AbortSigna
     const parsed = categoryList.safeParse(json);
     if (!parsed.success) throw new StoreApiError("the answer is not a list of categories");
     const before = categories.size;
-    for (const c of parsed.data) categories.set(c.id, { id: c.id, name: decodeEntities(c.name), count: c.count });
+    for (const c of parsed.data) categories.set(c.id, { id: c.id, name: decodeEntities(c.name), count: c.count, ...(c.permalink && { url: c.permalink }) });
     // Older versions ignore `per_page` and send everything each time.
     if (parsed.data.length < PER_PAGE || categories.size === before) break;
   }
@@ -69,13 +72,16 @@ export interface Drop {
   from: number;
   /** Null when the category is gone. */
   to: number | null;
+  url?: string;
 }
 /** A big enough loss, or a category with nothing left. */
 export function findDrops(normal: Category[], now: Category[], percent: number, minDrop: number): Drop[] {
   return normal.flatMap((c) => {
-    const to = now.find((x) => x.id === c.id)?.count ?? null;
+    const current = now.find((x) => x.id === c.id);
+    const to = current?.count ?? null;
+    const url = current?.url ?? c.url;
     const lost = c.count - (to ?? 0);
-    return c.count > 0 && (!to || (lost >= minDrop && (lost / c.count) * 100 > percent)) ? [{ id: c.id, name: c.name, from: c.count, to }] : [];
+    return c.count > 0 && (!to || (lost >= minDrop && (lost / c.count) * 100 > percent)) ? [{ id: c.id, name: c.name, from: c.count, to, ...(url && { url }) }] : [];
   });
 }
 
@@ -83,8 +89,10 @@ export const wooCheck: HourlyCheck = {
   key: "woo",
   kinds: ["woo", "woo_api"],
   async collect(site, { get, home, signal, config, confirmDelayMs }) {
-    if (!(await home())) return null;
-    const origin = new URL(site.url).origin;
+    const page = await home();
+    if (!page) return null;
+    const { origin } = new URL(site.url);
+    const root = wpRoot(page.body, site.url);
     const stored = await readBaseline<WooData>(db, site.id, "woo");
     const base = stored?.data.domain === site.domain ? stored : null;
     const last = await readSnapshot<WooData, WooSummary>(db, site.id, "woo");
@@ -130,6 +138,7 @@ export const wooCheck: HourlyCheck = {
           ...(drops.length > 20 ? [`…and ${drops.length - 20} more`] : []),
           ...(store.total !== null ? [`Products in the shop now: ${store.total}${base?.data.total ? ` (normal: ${base.data.total})` : ""}`] : []),
         ],
+        pages: drops.flatMap((d): PageFinding[] => (d.url ? [{ url: d.url, object: { type: "term", id: d.id, taxonomy: "product_cat", root }, found: d.to === null ? "no products" : `${d.to} products`, expected: String(d.from) }] : [])),
         accept: "woo",
         news: drops.some((d) => !known.includes(d.id)),
       } : null, now);
@@ -137,7 +146,7 @@ export const wooCheck: HourlyCheck = {
       const categories = new Map(store.categories.map((c) => [c.id, c]));
       for (const c of base?.data.categories ?? []) {
         const current = categories.get(c.id);
-        if (!current || current.count < c.count) categories.set(c.id, { ...c, name: current?.name ?? c.name });
+        if (!current || current.count < c.count) categories.set(c.id, { ...c, ...(current && { name: current.name, ...(current.url && { url: current.url }) }) });
       }
       const normal: WooData = {
         domain: site.domain,

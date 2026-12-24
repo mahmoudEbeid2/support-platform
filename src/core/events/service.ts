@@ -9,6 +9,7 @@ import { eventEscalations } from "@/core/notifications/schema";
 import { appUrl } from "@/core/notifications/send";
 import { alertList } from "@/core/recipients/resolve";
 import { getCoreSettings } from "@/core/settings/service";
+import { showPages, type PageFinding } from "@/core/pages/findings";
 import { sites } from "@/core/sites/schema";
 import { workspaces } from "@/core/workspaces/schema";
 import { eventDef, kindDefs } from "@/registry";
@@ -99,10 +100,12 @@ export async function deliver(tx: Executor, e: EventRow, kind: string, to: Omit<
   const def = eventDef(e.module, e.type)!;
   const [w] = await tx.select({ timezone: workspaces.timezone }).from(workspaces).where(eq(workspaces.id, e.workspaceId));
   const [site] = e.siteId ? await tx.select({ id: sites.id, name: sites.name, domain: sites.domain }).from(sites).where(eq(sites.id, e.siteId)) : [];
-  const { title, lines } = renderEvent(e.module, { ...e, site: site ?? null }, w!.timezone);
+  const { title, lines, pages } = renderEvent(e.module, { ...e, site: site ?? null }, w!.timezone);
+  const about = pages?.shown.map((p) => (p.note ? `${p.name}: ${p.note}` : p.name)) ?? [];
+  if (pages?.more) about.push(`and ${pages.more.count} more`);
   await addToInbox(tx, to.inApp.map((p) => ({
     workspaceId: e.workspaceId, userId: p.id, permission: def.readPermission, siteId: e.siteId, eventId: e.id, kind, category: kindDefs.get(kind)!.category, severity: e.severity,
-    title: `${o.escalated ? "Nobody is on it yet: " : ""}${withoutIcon(title)}`, body: lines.join(" · ").slice(0, 300),
+    title: `${o.escalated ? "Nobody is on it yet: " : ""}${withoutIcon(title)}`, body: [lines[0], ...about, ...lines.slice(1)].filter(Boolean).join(" · ").slice(0, 300),
     href: def.path?.(e) ?? (e.siteId ? `/sites/${e.siteId}` : "/dashboard"),
   })));
 }
@@ -142,5 +145,10 @@ export function renderEvent(module: string, event: EventRecord, timezone: string
   // The type may have been removed from code since the event was written.
   if (!def) return { title: event.type, lines: [JSON.stringify(event.payload)], actions: [] };
   const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-  return def.render(event, { link: appUrl, date: (d) => fmt.format(d).replace(",", "") });
+  const rendered = def.render(event, { link: appUrl, date: (d) => fmt.format(d).replace(",", "") });
+  const shown = showPages((event.payload.pages ?? []) as PageFinding[]);
+  if (!shown.length) return rendered;
+  const count = Number(event.payload.pagesTotal ?? shown.length) - shown.length;
+  const siteId = event.site?.id ?? null;
+  return { ...rendered, pages: { shown, ...(count > 0 && { more: { count, href: appUrl(def.path?.({ ...event, siteId }) ?? (siteId ? `/sites/${siteId}` : "/dashboard")) } }) } };
 }
