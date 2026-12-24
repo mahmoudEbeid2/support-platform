@@ -1,0 +1,85 @@
+/** What an action did, to put after the person's name: "changed the site". */
+export const ACTIONS: Record<string, string> = {
+  "auth.login": "signed in",
+  "auth.login_failed": "couldn't sign in",
+  "auth.logout": "signed out",
+  "auth.password_reset": "chose a new password",
+  "client.create": "added the client",
+  "client.update": "changed the client",
+  "client.archive": "archived the client",
+  "event.ack": "is on it:",
+  "job.run": "started the job",
+  "job.pause": "paused the job",
+  "job.resume": "resumed the job",
+  "module.enable": "turned on",
+  "module.disable": "turned off",
+  "module.settings_change": "changed the settings of",
+  "monitoring.accept_change": "accepted a change on",
+  "monitoring.accept_page_size": "accepted the new page size of",
+  "monitoring.manual_expiry": "set the domain's expiry date of",
+  "monitoring.manual_provider": "set a provider of",
+  "monitoring.settings_change": "changed the checks of",
+  "renewal.create": "added the renewal",
+  "renewal.update": "changed the renewal",
+  "renewal.renew": "renewed",
+  "renewal.archive": "removed the renewal",
+  "role.create": "added the role",
+  "role.update": "changed the role",
+  "role.delete": "deleted the role",
+  "settings.update": "changed the workspace settings",
+  "site.create": "added the site",
+  "site.update": "changed the site",
+  "site.import": "imported sites",
+  "site.discover": "looked up the site again",
+  "site.pause": "paused the site",
+  "site.resume": "resumed the site",
+  "site.archive": "archived the site",
+  "site.restore": "restored the site",
+  "user.seed": "created the first owner",
+  "user.invite": "invited",
+  "user.invite_accept": "joined",
+  "user.invite_resend": "sent the invitation again to",
+  "user.invite_revoke": "withdrew the invitation of",
+  "user.password_reset_sent": "sent a password reset to",
+  "user.role_change": "changed the role of",
+  "user.sites_change": "changed the assigned sites of",
+  "user.enable": "enabled",
+  "user.disable": "disabled",
+};
+
+/** The person did it to themselves or to everything, so a target would only repeat it. */
+const NO_TARGET = /^(auth\.|settings\.|site\.import$|user\.(seed|invite_accept)$)/;
+
+export const describeAction = (action: string) => ({ text: ACTIONS[action] ?? action, showsTarget: !NO_TARGET.test(action) });
+
+/** For the filter. The value is what the action starts with. */
+export const AREAS = [
+  { value: "site.", label: "Sites" }, { value: "monitoring.", label: "Checks" }, { value: "event.", label: "Problems" }, { value: "renewal.", label: "Renewals" },
+  { value: "client.", label: "Clients" }, { value: "user.", label: "Users" }, { value: "role.", label: "Roles" }, { value: "job.", label: "Jobs" },
+  { value: "module.", label: "Modules" }, { value: "settings.", label: "Settings" }, { value: "auth.", label: "Signing in" },
+];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isChange = (v: unknown): v is { from: unknown; to: unknown } => isObject(v) && "from" in v && "to" in v;
+/** "sitemapUrl" is "Sitemap url". */
+const label = (key: string) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^(.)(.*)$/, (_, a: string, b: string) => a.toUpperCase() + b.toLowerCase()).replace(/ id$/, "");
+
+function show(v: unknown, names: Record<string, string>): string {
+  if (v === null || v === undefined || v === "") return "nothing";
+  if (typeof v === "boolean") return v ? "on" : "off";
+  if (Array.isArray(v)) return v.length ? v.map((x) => show(x, names)).join(", ") : "nothing";
+  if (isObject(v)) return Object.entries(v).map(([k, x]) => `${label(k)}: ${show(x, names)}`).join(", ") || "nothing";
+  return names[String(v)] ?? String(v);
+}
+
+export type Detail = { label: string; from?: string; to: string };
+
+/** The saved details as lines: "Name: before → after". `names` says what the IDs in them are. */
+export function describeData(data: Record<string, unknown> | null, names: Record<string, string>): Detail[] {
+  if (!data) return [];
+  if (isChange(data)) return [{ label: "Value", from: show(data.from, names), to: show(data.to, names) }];
+  return Object.entries(data).flatMap(([key, v]) => {
+    if (isChange(v)) return JSON.stringify(v.from) === JSON.stringify(v.to) ? [] : [{ label: label(key), from: show(v.from, names), to: show(v.to, names) }];
+    return Array.isArray(v) && !v.length ? [] : [{ label: label(key), to: show(v, names) }];
+  });
+}
