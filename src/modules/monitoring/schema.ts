@@ -109,6 +109,52 @@ export const domainInfo = pgTable("domain_info", {
   error: text(),
 });
 
+/** Who runs what for a site. `*Raw` is what we saw, and the name next to it comes from `providers.ts`. */
+export const siteProviders = pgTable("site_providers", {
+  siteId: sitePk(),
+  workspaceId: workspaceId(),
+  /** What the detected values belong to. */
+  domain: text().notNull(),
+  host: text().notNull(),
+  registrar: text(),
+  registrarRaw: text(),
+  registrarIanaId: text(),
+  registrarUrl: text(),
+  hostingOrg: text(),
+  hostingRaw: text(),
+  hostingIp: text(),
+  hostingAsn: integer(),
+  hostingCountry: text(),
+  behindProxy: boolean().notNull().default(false),
+  dnsProvider: text(),
+  dnsRaw: text().array(),
+  emailProvider: text(),
+  /** Empty: the domain has no email. Null: never seen. */
+  emailRaw: text().array(),
+  error: text(),
+  checkedAt: ts(),
+  registrarManual: text(),
+  hostingManual: text(),
+  dnsManual: text(),
+  emailManual: text(),
+  /** Which account is used there. Never a password. */
+  registrarNotes: text(),
+  hostingNotes: text(),
+  dnsNotes: text(),
+  emailNotes: text(),
+});
+
+/** Who owns an address. Public data, the same for every workspace. */
+export const ipInfo = pgTable("ip_info", {
+  ip: text().primaryKey(),
+  org: text(),
+  network: text(),
+  asn: integer(),
+  asName: text(),
+  country: text(),
+  checkedAt: ts().notNull(),
+});
+
 export const sslInfo = pgTable("ssl_info", {
   siteId: sitePk(),
   workspaceId: workspaceId(),

@@ -1,0 +1,133 @@
+{
+ "objectClassName": "ip network",
+ "handle": "159.69.0.0 - 159.69.15.255",
+ "startAddress": "159.69.0.0",
+ "endAddress": "159.69.15.255",
+ "ipVersion": "v4",
+ "name": "CLOUD-NBG1",
+ "type": "ASSIGNED PA",
+ "country": "DE",
+ "entities": [
+  {
+   "objectClassName": "entity",
+   "handle": "EXAMPLE-1",
+   "roles": [
+    "administrative",
+    "technical"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "Example Contact"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "group"
+     ]
+    ]
+   ]
+  },
+  {
+   "objectClassName": "entity",
+   "handle": "HOS-GUN",
+   "roles": [
+    "registrant"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "HOS-GUN"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "individual"
+     ]
+    ]
+   ]
+  },
+  {
+   "objectClassName": "entity",
+   "handle": "ORG-HOA1-RIPE",
+   "roles": [
+    "registrant"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "Hetzner Online GmbH"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "org"
+     ]
+    ]
+   ]
+  },
+  {
+   "objectClassName": "entity",
+   "handle": "EXAMPLE-1",
+   "roles": [
+    "abuse"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "Example Contact"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "group"
+     ]
+    ]
+   ]
+  }
+ ]
+}

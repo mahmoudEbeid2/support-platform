@@ -50,6 +50,8 @@ export interface EventTypeDef {
   severity: Severity;
   readPermission: Permission;
   ackPermission?: Permission;
+  /** For news without an end, such as "X changed": acknowledging it takes it off the open list. */
+  closeOnAck?: boolean;
   /** False keeps the event in the system without sending email/Telegram. */
   notify?: boolean;
   /** `link` turns an app path into an absolute URL, `date` formats in the workspace timezone. */

@@ -24,6 +24,8 @@ describe("parsers", () => {
       transferLocked: true,
       nameservers: ["ns1.wordpress.com", "ns2.wordpress.com", "ns3.wordpress.com", "ns4.wordpress.com"],
       registrar: "MarkMonitor Inc.",
+      registrarId: "292",
+      registrarUrl: "http://www.markmonitor.com",
     });
   });
 
@@ -34,6 +36,8 @@ describe("parsers", () => {
       transferLocked: true,
       nameservers: ["ns1.google.com", "ns2.google.com", "ns3.google.com", "ns4.google.com"],
       registrar: "ODTÜ GELİŞTİRME VAKFI BİLGİ TEKNOLOJİLERİ SAN. VE TİC. A.Ş.",
+      registrarId: null,
+      registrarUrl: null,
     });
     // Nameservers with their addresses on the same line.
     expect(parseTr(fixture("tr-glue.txt"), "turkiye.gov.tr").nameservers).toEqual(["ns1.turkiye.gov.tr", "ns2.turkiye.gov.tr"]);
@@ -58,6 +62,8 @@ describe("parsers", () => {
       transferLocked: false,
       nameservers: ["ns1.google.com", "ns2.google.com", "ns3.google.com", "ns4.google.com"],
       registrar: "Integricity Technology Sdn Bhd",
+      registrarId: "60999989",
+      registrarUrl: "https://integricity.com/",
     });
     expect(parseMy(fixture("my-locked.txt"), "maybank.com.my")).toMatchObject({ transferLocked: true, statuses: ["clientTransferProhibited"] });
   });
@@ -133,6 +139,9 @@ describe("the daily refresh", () => {
       return whois(server, domain);
     },
     delayMs: 0,
+    // Providers have their own tests.
+    records: { a: async () => [], aaaa: async () => [], mx: async () => [], ns: async () => [] },
+    asn: async () => ({ asn: null, asName: null, country: null }),
     now: () => new Date("2026-12-23T04:20:00Z"),
   };
   const refresh = (siteId?: string) => refreshDomains({ workspaceId: ws.workspace.id, siteId, signal: new AbortController().signal }, deps);

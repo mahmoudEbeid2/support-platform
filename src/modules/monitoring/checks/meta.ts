@@ -25,7 +25,7 @@ export const CHECK_KEYS = Object.keys(CHECKS) as CheckKey[];
 export const isCheckKey = (k: string): k is CheckKey => Object.hasOwn(CHECKS, k);
 /** Checks of the hourly job. They never mark a site as down. */
 export const HOURLY = {
-  domain: { label: "Domain", hint: "Expiry date, registry status, transfer lock and nameservers." },
+  domain: { label: "Domain", hint: "Expiry date, registry status, transfer lock and nameservers, and the daily search for providers." },
   dns_records: { label: "DNS records", hint: "Warns when the A or MX records change." },
   ssl: { label: "SSL certificate", hint: "The certificate is valid, and not about to expire." },
   sitemap: { label: "Sitemap and pages", hint: "Pages that are not found any more, in the sitemap or after they left it." },

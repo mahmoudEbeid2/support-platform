@@ -17,7 +17,8 @@ import { siteConfig, siteConfigSchemas, type MonitoringSettings, type SiteConfig
 import { daysLeft, effectiveExpiry } from "./expiry";
 import { acceptSitemap } from "./hourly/sitemap";
 import { syncProblem, type BaselineKind } from "./problems";
-import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteState, snapshots, sslInfo } from "./schema";
+import { effectiveProviders } from "./providers/service";
+import { baselines, checkState, domainInfo, incidents, siteCheckSettings, siteProviders, siteState, snapshots, sslInfo } from "./schema";
 
 /* ---------- Dashboard ---------- */
 
@@ -36,6 +37,9 @@ export interface MonitoringFilters {
   clientId?: string;
   userId?: string;
   status?: SiteStatus;
+  /** Names as `listProviderNames` gives them. */
+  registrar?: string;
+  hosting?: string;
 }
 
 const sitemapSeen = alias(snapshots, "sitemap_seen");
@@ -52,7 +56,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   }
   const rows = await db
     .select({
-      id: sites.id, name: sites.name, domain: sites.domain, siteStatus: sites.status, client: clients.name,
+      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, providers: siteProviders, siteStatus: sites.status, client: clients.name,
       status: siteState.status, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
       domainInfo: {
         expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
@@ -65,6 +69,7 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
     .leftJoin(siteState, eq(siteState.siteId, sites.id))
     .leftJoin(domainInfo, and(eq(domainInfo.siteId, sites.id), eq(domainInfo.domain, sites.registrableDomain)))
     .leftJoin(sslInfo, eq(sslInfo.siteId, sites.id))
+    .leftJoin(siteProviders, eq(siteProviders.siteId, sites.id))
     .leftJoin(sitemapSeen, and(eq(sitemapSeen.siteId, sites.id), eq(sitemapSeen.kind, "sitemap")))
     .leftJoin(wooSeen, and(eq(wooSeen.siteId, sites.id), eq(wooSeen.kind, "woo"), eq(sites.hasWoocommerce, true)))
     .leftJoin(clients, eq(clients.id, sites.clientId))
@@ -79,12 +84,14 @@ export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {
   const now = new Date();
   const left = (d: Date | null | undefined) => (d ? daysLeft(d, now) : null);
   const list = rows
-    .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, ...site }) => {
+    .map(({ siteStatus, status, domainInfo: domain, sslExpiresAt, providers, registrableDomain, url, ...site }) => {
+      const { registrar, hosting } = effectiveProviders(providers, { registrableDomain, url });
       const problems = open.filter((i) => i.siteId === site.id).map((i) => ({ check: checkLabel(i.kind), cause: i.cause, startedAt: i.startedAt }));
-      return { ...site, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), status: overall(siteStatus === "paused", status, problems.length), problems };
+      return { ...site, registrar: registrar.name, hosting: hosting.name, domainDays: left(effectiveExpiry(domain)?.expiresAt), sslDays: left(sslExpiresAt), status: overall(siteStatus === "paused", status, problems.length), problems };
     })
     .sort((a, b) => SITE_STATUSES.indexOf(a.status) - SITE_STATUSES.indexOf(b.status));
-  return { sites: f.status ? list.filter((s) => s.status === f.status) : list, counts: countStatuses(list) };
+  const shown = list.filter((s) => (!f.registrar || s.registrar === f.registrar) && (!f.hosting || s.hosting === f.hosting));
+  return { sites: f.status ? shown.filter((s) => s.status === f.status) : shown, counts: countStatuses(shown) };
 }
 
 const countStatuses = (list: { status: SiteStatus }[]) =>

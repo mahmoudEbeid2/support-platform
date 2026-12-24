@@ -48,28 +48,25 @@ const WHOIS = {
   my: { server: "whois.mynic.my", parse: parseMy },
 };
 const VERISIGN = (tld: string) => `https://rdap.verisign.com/${tld}/v1/`;
-const BOOTSTRAP = "https://data.iana.org/rdap/dns.json";
+type Registry = "dns" | "ipv4" | "ipv6";
+const bootstrap = new Map<Registry, { at: number; services: [string, string][] }>();
 
-let bootstrap: { at: number; servers: Map<string, string> } | undefined;
-
-/** IANA's list of RDAP servers. Changes rarely, so once a day is enough. */
-async function rdapServer(tld: string, get: Fetcher) {
-  if (!bootstrap || Date.now() - bootstrap.at > 86_400_000) {
-    const res = await get(BOOTSTRAP);
-    if (res.status !== 200) throw new Error(`The list of RDAP servers returned HTTP ${res.status}`);
-    const { services } = JSON.parse(res.body) as { services: [string[], string[]][] };
-    const servers = new Map(
-      services.flatMap(([tlds, urls]) => {
-        const url = urls.find((u) => u.startsWith("https://"));
-        return url ? tlds.map((t) => [t.toLowerCase(), url.endsWith("/") ? url : `${url}/`] as const) : [];
-      }),
-    );
-    bootstrap = { at: Date.now(), servers };
-  }
-  return bootstrap.servers.get(tld);
+/** IANA's list of RDAP servers: TLD or address range → base URL. Changes rarely, so once a day is enough. */
+export async function rdapServices(registry: Registry, get: Fetcher) {
+  const cached = bootstrap.get(registry);
+  if (cached && Date.now() - cached.at <= 86_400_000) return cached.services;
+  const res = await get(`https://data.iana.org/rdap/${registry}.json`);
+  if (res.status !== 200) throw new Error(`The list of RDAP servers returned HTTP ${res.status}`);
+  const json = JSON.parse(res.body) as { services: [string[], string[]][] };
+  const services = json.services.flatMap(([keys, urls]) => {
+    const url = urls.find((u) => u.startsWith("https://"));
+    return url ? keys.map((k): [string, string] => [k.toLowerCase(), url.endsWith("/") ? url : `${url}/`]) : [];
+  });
+  bootstrap.set(registry, { at: Date.now(), services });
+  return services;
 }
 /** For tests. */
-export const forgetBootstrap = () => (bootstrap = undefined);
+export const forgetBootstrap = () => bootstrap.clear();
 
 /** Where to ask about a registrable domain, and how to read the answer. */
 export async function planLookup(domain: string, deps: { get: Fetcher; whois: WhoisQuery }): Promise<LookupPlan> {
@@ -84,7 +81,7 @@ export async function planLookup(domain: string, deps: { get: Fetcher; whois: Wh
       },
     };
   }
-  const base = tld === "com" || tld === "net" ? VERISIGN(tld) : await rdapServer(tld, deps.get);
+  const base = tld === "com" || tld === "net" ? VERISIGN(tld) : (await rdapServices("dns", deps.get)).find(([t]) => t === tld)?.[1];
   if (!base) throw new Error(`There is no lookup service for .${tld}. Enter the date by hand.`);
   return {
     server: new URL(base).host,

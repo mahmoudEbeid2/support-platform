@@ -46,7 +46,6 @@ export function SiteRenewals({ siteId, data, timezone, can }: {
                 ["Statuses", statuses],
                 ["Transfer lock", domain?.transferLocked == null ? null : domain.transferLocked ? "On" : "Off"],
                 ["Nameservers", domain?.nameservers.join(", ")],
-                ["Registrar", domain?.registrar],
                 ["Last lookup", date(domain?.checkedAt, true)],
               ]}
             />

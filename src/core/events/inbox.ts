@@ -53,17 +53,18 @@ function mayAck(user: CurrentUser, module: string, event: { type: string; siteId
   return event.siteId ? can(user, permission, { siteId: event.siteId }) : canEverywhere(user, permission);
 }
 
-/** "I'm on it." The event stays open until its problem is over, but modules stop reminding about it. */
+/** "I'm on it." The event stays open until its problem is over (unless it is only news), but modules stop reminding about it. */
 export async function ackEvent(user: CurrentUser, eventId: string) {
   const [event] = await db
     .select()
     .from(events)
     .where(and(eq(events.id, eventId), eq(events.workspaceId, user.workspace.id)));
   if (!event || !mayAck(user, event.module, event)) throw new UserError("Event not found.");
+  const now = new Date();
   await db.transaction(async (tx) => {
     const done = await tx
       .update(events)
-      .set({ ackedAt: new Date(), ackedBy: user.id })
+      .set({ ackedAt: now, ackedBy: user.id, ...(eventDef(event.module, event.type)?.closeOnAck && { resolvedAt: now }) })
       .where(and(eq(events.id, eventId), isNull(events.ackedAt), isNull(events.resolvedAt)))
       .returning({ id: events.id });
     if (done.length) {

@@ -27,6 +27,12 @@ const problem = (icon: string): EventTypeDef["render"] => (e, ctx) => ({
   actions: openChange(e, ctx),
 });
 
+const providerChange = (icon: string, title: string, hint: string): EventTypeDef["render"] => (e, ctx) => ({
+  title: `${icon} ${e.payload.about}: ${title}`,
+  lines: [`${e.payload.from} → ${e.payload.to}`, hint],
+  actions: openSite(e, ctx),
+});
+
 const KINDS: Record<string, string> = { domain: "Domain", ssl: "SSL certificate", renewal: "Renewal" };
 const SOURCES: Record<string, string> = { rdap: "RDAP", whois: "WHOIS", manual: "entered by hand", certificate: "live certificate" };
 const expiryName = (e: EventRecord) => `${KINDS[String(e.payload.kind)]} ${e.payload.name}`;
@@ -97,6 +103,26 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     "monitoring.expiry_renewed": {
       ...notice,
       render: (e, ctx) => ({ title: `✅ Renewed: ${expiryName(e)}`, lines: expiryLines(e, ctx), actions: openRenewals(e, ctx) }),
+    },
+    "monitoring.registrar_changed": {
+      ...alert, severity: "warning", closeOnAck: true,
+      render: providerChange("🟡", "the registrar changed", "The domain was possibly transferred. If nobody planned it, contact the old registrar now."),
+    },
+    "monitoring.email_provider_changed": {
+      ...alert, severity: "warning", closeOnAck: true,
+      render: providerChange("🟡", "the email provider changed", "The client's email is at risk if this wasn't planned."),
+    },
+    "monitoring.hosting_changed": {
+      ...notice,
+      render: (e, ctx) => {
+        const { from, to, fromProxy, toProxy } = e.payload;
+        const [title, hint] = toProxy
+          ? [`is behind ${to} now`, "The real host is hidden from now on. You can enter it by hand."]
+          : fromProxy
+            ? [`is not behind ${from} any more`, "This is the host we see now."]
+            : ["moved to a new host", "The addresses of the site belong to another company now."];
+        return { title: `ℹ️ ${e.payload.about} ${title}`, lines: [`${from} → ${to}`, hint], actions: openSite(e, ctx) };
+      },
     },
     "monitoring.check_recovered": {
       ...notice,

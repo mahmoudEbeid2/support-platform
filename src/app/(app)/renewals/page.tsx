@@ -4,6 +4,7 @@ import { requirePage } from "@/core/auth/session";
 import { listClients } from "@/core/clients/service";
 import { can, canEverywhere } from "@/core/permissions/can";
 import { isUuid } from "@/core/validation";
+import { listProviderNames } from "@/modules/monitoring/providers/service";
 import { listPeople, listRenewals, ROW_KINDS } from "@/modules/monitoring/renewals";
 import { DaysLeft } from "@/modules/monitoring/ui/days-left";
 import { RENEWAL_LABELS, SOURCE_LABELS } from "@/modules/monitoring/ui/labels";
@@ -18,11 +19,12 @@ export default async function RenewalsPage({ searchParams }: PageProps<"/renewal
   const get = (k: string) => (typeof params[k] === "string" ? params[k] : "");
   const id = (k: string) => (isUuid(get(k)) ? get(k) : undefined);
   const seesPeople = canEverywhere(user, "core.sites.internal");
-  const filters = { kind: ROW_KINDS.find((k) => k === get("kind")), clientId: id("client"), ownerId: seesPeople ? id("owner") : undefined };
-  const [rows, clients, people] = await Promise.all([
+  const filters = { kind: ROW_KINDS.find((k) => k === get("kind")), clientId: id("client"), ownerId: seesPeople ? id("owner") : undefined, registrar: get("registrar") || undefined };
+  const [rows, clients, people, { registrars }] = await Promise.all([
     listRenewals(user, filters),
     can(user, "core.clients.read") ? listClients(user) : [],
     seesPeople ? listPeople(user) : [],
+    listProviderNames(user),
   ]);
   const filtered = Object.values(filters).some(Boolean);
   const opensSites = can(user, "core.sites.read");
@@ -48,15 +50,22 @@ export default async function RenewalsPage({ searchParams }: PageProps<"/renewal
             {people.map((p) => <option key={p.id} value={p.id}>{p.name || p.email}</option>)}
           </Select>
         )}
+        {registrars.length > 0 && (
+          <Select name="registrar" defaultValue={filters.registrar ?? ""} aria-label="Registrar" className="w-auto">
+            <option value="">Any registrar</option>
+            {registrars.map((n) => <option key={n} value={n}>{n}</option>)}
+          </Select>
+        )}
         <Button type="submit" variant="outline">Filter</Button>
         {filtered && <LinkButton href="/renewals" variant="ghost">Clear</LinkButton>}
       </form>
       {rows.length ? (
-        <Table head={["What", "Type", "Site", "Expires", "Left", "Source", "Owner", "Cost"]}>
+        <Table head={["What", "Type", "Registrar", "Site", "Expires", "Left", "Source", "Owner", "Cost"]}>
           {rows.map((r) => (
             <tr key={r.key}>
               <td>{r.canManage ? <Link href={`/renewals/${r.renewalId}`} className={textLink}>{r.name}</Link> : r.name}</td>
               <td className="whitespace-nowrap">{RENEWAL_LABELS[r.kind]}</td>
+              <td>{r.registrar?.url ? <a href={r.registrar.url} target="_blank" rel="noreferrer" className={textLink}>{r.registrar.name}</a> : (r.registrar?.name ?? "–")}</td>
               <td>
                 {r.site ? (opensSites ? <Link href={`/sites/${r.site.id}/monitoring`} className={textLink}>{r.site.name}</Link> : r.site.name) : "–"}
                 {r.client && <div className="text-xs text-muted">{r.client}</div>}

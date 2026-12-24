@@ -1,0 +1,41 @@
+{
+ "objectClassName": "ip network",
+ "handle": "NET-76-76-21-0-1",
+ "startAddress": "76.76.21.0",
+ "endAddress": "76.76.21.255",
+ "ipVersion": "v4",
+ "name": "VERCEL-01",
+ "type": "DIRECT ALLOCATION",
+ "entities": [
+  {
+   "objectClassName": "entity",
+   "handle": "ZEITI",
+   "roles": [
+    "registrant"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "Vercel, Inc"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "org"
+     ]
+    ]
+   ]
+  }
+ ]
+}

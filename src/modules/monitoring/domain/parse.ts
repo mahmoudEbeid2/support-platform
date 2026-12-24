@@ -6,6 +6,9 @@ export interface DomainData {
   transferLocked: boolean | null;
   nameservers: string[];
   registrar: string | null;
+  /** IANA's number for it. Stays the same when the company changes its name. */
+  registrarId: string | null;
+  registrarUrl: string | null;
 }
 
 /** The registry answered, and the domain isn't registered. */
@@ -17,6 +20,14 @@ export class NotRegisteredError extends Error {
 }
 
 const hosts = (list: string[]) => [...new Set(list.map((h) => h.trim().toLowerCase().replace(/\.$/, "")).filter(Boolean))].sort();
+
+const text = (v: unknown) => (typeof v === "string" && /[^\s-]/.test(v) ? v.trim() : null);
+
+/** Only http(s): it becomes a link on our pages. Some registries give the registrar's RDAP server, which isn't for people. */
+const webUrl = (v: unknown) => {
+  const url = text(v);
+  return url && /^https?:\/\/(?!rdap\.)/i.test(url) && URL.canParse(url) ? url : null;
+};
 
 function date(value: string | undefined) {
   const d = new Date(value ?? "");
@@ -34,19 +45,21 @@ export function parseRdap(body: string, domain: string): DomainData {
     status?: string[];
     events?: { eventAction?: string; eventDate?: string }[];
     nameservers?: { ldhName?: string }[];
-    entities?: { roles?: string[]; handle?: string; vcardArray?: [string, [string, unknown, string, unknown][]] }[];
+    entities?: { roles?: string[]; handle?: string; vcardArray?: [string, [string, unknown, string, unknown][]]; publicIds?: { type?: string; identifier?: string }[]; links?: { rel?: string; href?: string }[] }[];
   };
   if (!Array.isArray(json.events)) throw new Error(`Not an RDAP answer for ${domain}`);
   // "client transfer prohibited" → "clientTransferProhibited"
   const statuses = (json.status ?? []).map((s) => s.trim().toLowerCase().replace(/\s+(\w)/g, (_, c: string) => c.toUpperCase()));
   const registrar = json.entities?.find((e) => e.roles?.includes("registrar"));
-  const name = registrar?.vcardArray?.[1]?.find((f) => f[0] === "fn")?.[3];
+  const card = (field: string) => registrar?.vcardArray?.[1]?.find((f) => f[0] === field)?.[3];
   return {
     expiresAt: date(json.events.find((e) => e.eventAction === "expiration")?.eventDate),
     statuses,
     transferLocked: statuses.some(isLock),
     nameservers: hosts((json.nameservers ?? []).map((n) => n.ldhName ?? "")),
-    registrar: typeof name === "string" && name ? name : (registrar?.handle ?? null),
+    registrar: text(card("fn")) ?? text(card("org")) ?? text(registrar?.handle),
+    registrarId: text(registrar?.publicIds?.find((p) => /iana registrar id/i.test(p.type ?? ""))?.identifier),
+    registrarUrl: webUrl(registrar?.links?.find((l) => l.rel === "about")?.href) ?? webUrl(card("url")),
   };
 }
 
@@ -66,7 +79,9 @@ export function parseTr(raw: string, domain: string): DomainData {
     transferLocked: transfer ? /\bLOCKED\b/i.test(transfer) && !/\b(NOT LOCKED|UNLOCKED)\b/i.test(transfer) : null,
     // "ns1.example.com.tr 1.2.3.4 2a00::1"
     nameservers: hosts(section("Domain Servers").split(/\r?\n/).map((l) => l.trim().split(/\s+/)[0] ?? "")),
-    registrar: section("Registrar").match(/^Organization Name\s*:\s*(.+)$/im)?.[1]?.trim() ?? null,
+    registrar: text(section("Registrar").match(/^Organization Name[ \t]*:[ \t]*(.+)$/im)?.[1]),
+    registrarId: null,
+    registrarUrl: null,
   };
 }
 
@@ -81,6 +96,8 @@ export function parseMy(raw: string, domain: string): DomainData {
     statuses,
     transferLocked: statuses.some(isLock),
     nameservers: hosts(all("Name Server")),
-    registrar: all("Registrar")[0] ?? null,
+    registrar: text(all("Registrar")[0]),
+    registrarId: text(all("Registrar IANA ID")[0]),
+    registrarUrl: webUrl(all("Registrar URL")[0]),
   };
 }

@@ -13,7 +13,8 @@ import { emptyToNull, optionalUuid } from "@/core/validation";
 import type { MonitoringSettings } from "./config";
 import { applyExpiry, clearExpiry, daysLeft, effectiveExpiry, renewalItem, type ExpirySource } from "./expiry";
 import type { DnsData } from "./hourly/dns-records";
-import { baselines, domainInfo, renewals, siteCheckSettings, snapshots, sslInfo } from "./schema";
+import { effectiveProviders, type Provider } from "./providers/service";
+import { baselines, domainInfo, renewals, siteCheckSettings, siteProviders, snapshots, sslInfo } from "./schema";
 
 export const RENEWAL_KINDS = ["hosting", "theme_license", "email", "other"] as const;
 export const ROW_KINDS = ["domain", "ssl", ...RENEWAL_KINDS] as const;
@@ -25,6 +26,7 @@ export interface RenewalFilters {
   kind?: RowKind;
   clientId?: string;
   ownerId?: string;
+  registrar?: string;
 }
 
 export interface RenewalRow {
@@ -38,6 +40,8 @@ export interface RenewalRow {
   client: string | null;
   owner: string | null;
   cost: string | null;
+  /** Where to renew a domain. */
+  registrar: Provider | null;
   expiresAt: Date | null;
   daysLeft: number | null;
   source: ExpirySource | "certificate" | null;
@@ -53,12 +57,13 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
     .select({
       site: { id: sites.id, name: sites.name, domain: sites.domain }, registrable: sites.registrableDomain, url: sites.url, client: clients.name,
       expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,
-      infoDomain: domainInfo.domain, validTo: sslInfo.validTo, sslError: sslInfo.error,
+      infoDomain: domainInfo.domain, providers: siteProviders, validTo: sslInfo.validTo, sslError: sslInfo.error,
     })
     .from(sites)
     .leftJoin(clients, eq(clients.id, sites.clientId))
     .leftJoin(domainInfo, eq(domainInfo.siteId, sites.id))
     .leftJoin(sslInfo, eq(sslInfo.siteId, sites.id))
+    .leftJoin(siteProviders, eq(siteProviders.siteId, sites.id))
     .where(
       and(
         siteScope(user),
@@ -75,7 +80,7 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
         .where(and(inArray(siteCheckSettings.siteId, siteRows.map((s) => s.site.id)), eq(siteCheckSettings.enabled, false)))
     : [];
   const isOn = (siteId: string, check: string) => !off.some((o) => o.siteId === siteId && o.check === check);
-  const base = { canManage: false, owner: null, cost: null };
+  const base = { canManage: false, owner: null, cost: null, registrar: null };
   const row = (r: Omit<RenewalRow, "daysLeft">): RenewalRow => ({ ...r, daysLeft: r.expiresAt && daysLeft(r.expiresAt, now) });
 
   const out: RenewalRow[] = [];
@@ -89,7 +94,8 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
   }
   for (const [name, s] of domains) {
     const info = s.infoDomain === name ? effectiveExpiry(s) : null;
-    out.push(row({ ...base, key: `domain:${name}`, kind: "domain", name, site: s.site, client: s.client, expiresAt: info?.expiresAt ?? null, source: info?.source ?? null, error: s.infoDomain === name ? s.error : null }));
+    const { registrar } = effectiveProviders(s.providers, { registrableDomain: name, url: s.url });
+    out.push(row({ ...base, registrar, key: `domain:${name}`, kind: "domain", name, site: s.site, client: s.client, expiresAt: info?.expiresAt ?? null, source: info?.source ?? null, error: s.infoDomain === name ? s.error : null }));
   }
 
   const manual = await db
@@ -118,11 +124,11 @@ export async function listRenewals(user: CurrentUser, f: RenewalFilters = {}, no
       canManage: mayManage(user, r.siteId),
       owner: internal ? ownerName || ownerEmail : null,
       cost: internal && r.cost ? `${r.cost} ${r.currency ?? ""}`.trim() : null,
-      expiresAt: r.renewsAt, source: "manual", error: null,
+      expiresAt: r.renewsAt, source: "manual", error: null, registrar: null,
     }));
   }
   return out
-    .filter((r) => !f.kind || r.kind === f.kind)
+    .filter((r) => (!f.kind || r.kind === f.kind) && (!f.registrar || r.registrar?.name === f.registrar))
     .sort((a, b) => (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity) || a.name.localeCompare(b.name));
 }
 
@@ -266,7 +272,7 @@ export async function getSiteRenewals(user: CurrentUser, siteId: string) {
       .select({
         domain: domainInfo.domain, expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source,
         statuses: domainInfo.statuses, transferLocked: domainInfo.transferLocked, nameservers: domainInfo.nameservers,
-        registrar: domainInfo.registrar, checkedAt: domainInfo.checkedAt, error: domainInfo.error,
+        checkedAt: domainInfo.checkedAt, error: domainInfo.error,
       })
       .from(domainInfo)
       .where(eq(domainInfo.siteId, siteId)),

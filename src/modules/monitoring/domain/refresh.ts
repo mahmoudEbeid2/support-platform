@@ -5,11 +5,12 @@ import { describeError, safeFetch, type Fetcher } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
 import type { JobContext, JobResult } from "@/core/modules/types";
 import { sites } from "@/core/sites/schema";
+import { realProviderDeps, refreshProviders, type ProviderDeps } from "../providers/refresh";
 import { domainInfo, siteCheckSettings } from "../schema";
 import { planLookup, queryWhois, type Lookup, type LookupPlan, type WhoisQuery } from "./lookup";
-import { NotRegisteredError } from "./parse";
+import { NotRegisteredError, type DomainData } from "./parse";
 
-export interface RefreshDeps {
+export interface RefreshDeps extends ProviderDeps {
   get: Fetcher;
   whois: WhoisQuery;
   /** Between two questions to one server. */
@@ -17,34 +18,33 @@ export interface RefreshDeps {
   now(): Date;
 }
 
-const realDeps: RefreshDeps = { get: safeFetch, whois: queryWhois, delayMs: 2_000, now: () => new Date() };
+const realDeps: RefreshDeps = { ...realProviderDeps, get: safeFetch, whois: queryWhois, delayMs: 2_000, now: () => new Date() };
 
 /** A server that fails this often in a row is left alone until the next run. */
 const GIVE_UP = 3;
 
 type SiteRef = { id: string; domain: string };
 
-/** Asks the registries about every active site's domain, and stores the answers. */
+/** Asks the registries about every active site's domain, finds its other providers, and stores the answers. */
 export async function refreshDomains({ workspaceId, siteId, signal }: JobContext, deps: RefreshDeps = realDeps): Promise<JobResult> {
-  const rows = await db
-    .select({ id: sites.id, domain: sites.registrableDomain, enabled: siteCheckSettings.enabled })
+  const all = await db
+    .select({ id: sites.id, domain: sites.registrableDomain, siteDomain: sites.domain, url: sites.url, enabled: siteCheckSettings.enabled })
     .from(sites)
     .leftJoin(siteCheckSettings, and(eq(siteCheckSettings.siteId, sites.id), eq(siteCheckSettings.check, "domain")))
-    .where(
-      and(
-        eq(sites.workspaceId, workspaceId),
-        eq(sites.status, "active"),
-        isNull(sites.archivedAt),
-        siteId ? eq(sites.id, siteId) : undefined,
-      ),
-    )
-    .orderBy(sites.registrableDomain);
+    .where(and(eq(sites.workspaceId, workspaceId), eq(sites.status, "active"), isNull(sites.archivedAt)))
+    .orderBy(sites.registrableDomain, sites.domain);
+  const on = all.filter((s) => s.enabled !== false);
+  // Decided over all the sites, also when only one of them runs.
+  const owners = new Map<string, string>();
+  for (const s of on) if (!owners.has(s.domain) || s.siteDomain === s.domain) owners.set(s.domain, s.id);
+  const rows = siteId ? on.filter((s) => s.id === siteId) : on;
 
   // Sites on subdomains of one domain need one question only.
   const byDomain = new Map<string, SiteRef[]>();
-  for (const s of rows) if (s.enabled !== false) byDomain.set(s.domain, [...(byDomain.get(s.domain) ?? []), s]);
+  for (const s of rows) byDomain.set(s.domain, [...(byDomain.get(s.domain) ?? []), s]);
 
   const errors: JobError[] = [];
+  const answers = new Map<string, DomainData>();
   let processed = 0;
   const failed = async (domain: string, list: SiteRef[], message: string) => {
     errors.push({ siteId: list[0]!.id, message: `${domain}: ${message}` });
@@ -80,6 +80,7 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
             return plan.run(signal);
           });
           for (const s of list) await saveSuccess(workspaceId, s, result, deps.now());
+          answers.set(domain, result.data);
           processed++;
           bad = 0;
         } catch (err) {
@@ -90,11 +91,14 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
       }
     }),
   );
+  const list = rows.map((s) => ({ id: s.id, domain: s.domain, url: s.url, ownsDomain: owners.get(s.domain) === s.id }));
+  errors.push(...(await refreshProviders(workspaceId, list, answers, deps, signal)));
   return { processed, errors };
 }
 
 async function saveSuccess(workspaceId: string, site: SiteRef, { data, raw, source }: Lookup, now: Date) {
-  const values = { workspaceId, domain: site.domain, ...data, source, raw, rawCachedAt: now, checkedAt: now, error: null };
+  const { expiresAt, statuses, transferLocked, nameservers, registrar } = data;
+  const values = { workspaceId, domain: site.domain, expiresAt, statuses, transferLocked, nameservers, registrar, source, raw, rawCachedAt: now, checkedAt: now, error: null };
   await db.transaction(async (tx) => {
     // The site moved to another domain: a date typed for the old one is wrong now.
     await tx.update(domainInfo).set({ manualExpiresAt: null }).where(and(eq(domainInfo.siteId, site.id), ne(domainInfo.domain, site.domain)));

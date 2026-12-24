@@ -6,6 +6,7 @@ import { updateModuleSettings } from "@/core/settings/service";
 import type { z } from "zod";
 import { redirect } from "next/navigation";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
+import { saveManualProvider } from "./providers/service";
 import { acceptChange, acceptPageSize, saveSiteChecks, type SiteChecksInput } from "./service";
 
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
@@ -68,6 +69,10 @@ export async function acceptChangeAction(siteId: string, kind: Parameters<typeof
 
 export async function saveManualExpiryAction(siteId: string, _: FormState, fd: FormData) {
   return mutate(async () => saveManualExpiry(await requireUser(), siteId, String(fd.get("date") ?? "")));
+}
+
+export async function saveManualProviderAction(siteId: string, kind: Parameters<typeof saveManualProvider>[2], _: FormState, fd: FormData) {
+  return mutate(async () => saveManualProvider(await requireUser(), siteId, kind, { name: fd.get("name"), notes: fd.get("notes") }));
 }
 
 export async function saveRenewalAction(id: string | null, _: FormState, fd: FormData) {

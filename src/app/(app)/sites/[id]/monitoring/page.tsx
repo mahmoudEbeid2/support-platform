@@ -7,10 +7,12 @@ import { CHECKS } from "@/modules/monitoring/checks/meta";
 import { duration } from "@/modules/monitoring/duration";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
 import { getSiteRenewals } from "@/modules/monitoring/renewals";
+import { getSiteProviders } from "@/modules/monitoring/providers/service";
 import { getSiteContent } from "@/modules/monitoring/content";
 import { OpenEvents } from "@/modules/monitoring/ui/open-events";
 import { SiteChecksForm } from "@/modules/monitoring/ui/site-checks-form";
 import { SiteContent } from "@/modules/monitoring/ui/site-content";
+import { SiteProviders } from "@/modules/monitoring/ui/site-providers";
 import { SiteRenewals } from "@/modules/monitoring/ui/site-renewals";
 import { StatusBadge } from "@/modules/monitoring/ui/status";
 import { AutoRefresh } from "@/ui/auto-refresh";
@@ -23,11 +25,12 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
   const { user, site } = await loadSite((await params).id);
   const resource = { siteId: site.id };
   if (!can(user, "monitoring.read", resource)) forbidden();
-  const [data, events, renewals, content] = await Promise.all([
+  const [data, events, renewals, content, providers] = await Promise.all([
     getSiteMonitoring(user, site.id),
     listOpenEvents(user, "monitoring", site.id),
     getSiteRenewals(user, site.id),
     getSiteContent(user, site.id),
+    getSiteProviders(user, site.id),
   ]);
   const { state, status, checks, incidents } = data;
   const tz = user.workspace.timezone;
@@ -91,6 +94,7 @@ export default async function SiteMonitoringPage({ params }: PageProps<"/sites/[
           })}
         </Table>
         <SiteContent siteId={site.id} data={content} timezone={tz} canAccept={can(user, "monitoring.ack", resource)} />
+        <SiteProviders siteId={site.id} data={providers} timezone={tz} canManage={can(user, "monitoring.renewals.manage", resource)} />
         <SiteRenewals
           siteId={site.id}
           data={renewals}

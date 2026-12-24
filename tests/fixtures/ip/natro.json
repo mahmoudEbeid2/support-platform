@@ -1,0 +1,103 @@
+{
+ "objectClassName": "ip network",
+ "handle": "94.73.150.0 - 94.73.150.255",
+ "startAddress": "94.73.150.0",
+ "endAddress": "94.73.150.255",
+ "ipVersion": "v4",
+ "name": "NATRO-COM-HOSTING",
+ "type": "ASSIGNED PA",
+ "country": "TR",
+ "entities": [
+  {
+   "objectClassName": "entity",
+   "handle": "CIZGI-MNT",
+   "roles": [
+    "registrant"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "CIZGI-MNT"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "individual"
+     ]
+    ]
+   ]
+  },
+  {
+   "objectClassName": "entity",
+   "handle": "EXAMPLE-1",
+   "roles": [
+    "administrative",
+    "technical"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "Example Contact"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "group"
+     ]
+    ]
+   ]
+  },
+  {
+   "objectClassName": "entity",
+   "handle": "EXAMPLE-1",
+   "roles": [
+    "abuse"
+   ],
+   "vcardArray": [
+    "vcard",
+    [
+     [
+      "version",
+      {},
+      "text",
+      "4.0"
+     ],
+     [
+      "fn",
+      {},
+      "text",
+      "Example Contact"
+     ],
+     [
+      "kind",
+      {},
+      "text",
+      "group"
+     ]
+    ]
+   ]
+  }
+ ]
+}
