@@ -20,7 +20,7 @@ There are two ways to run it on a server:
    4. starts the new version,
    5. waits up to 2 minutes until the app answers and the worker is alive.
 
-If step 1, 2 or 3 fails, the old version just keeps running. If step 4 or 5 fails, the script goes back to the old version and the workflow fails. It never restores the database: the migrations stay, and the backup is there if you need it. So a migration should still work with the version before it: add columns first, and remove old ones in a later deploy.
+If step 1, 2 or 3 fails, the old version just keeps running. If step 4 or 5 fails, the script goes back to the old version and the workflow fails. It never restores the database: the migrations stay, and the backup is there if you need it. See **Database migrations**.
 
 On the server, the script writes these. None of them go in git:
 
@@ -34,6 +34,15 @@ On the server, the script writes these. None of them go in git:
 After a change to `Caddyfile`, also run `docker compose restart caddy` on the server.
 
 Every deploy leaves its image on the server. To see how much space they take: `docker system df`.
+
+## Database migrations
+
+**Every migration must be backward compatible with the previous release**, because a rollback doesn't revert migrations: the old version then runs on the new tables.
+
+- **Expand first:** add tables, and columns that are nullable or have a default.
+- **Remove later:** drop an old column only in a later release than the one that stopped using it. To rename a column, add a new one, copy the data, and drop the old one in a later release.
+
+After a release that drops something, don't roll back further than the release just before it. The full rules are in `AGENTS.md`.
 
 ## GitHub secrets
 
