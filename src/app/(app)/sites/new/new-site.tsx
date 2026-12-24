@@ -44,7 +44,8 @@ export function NewSite(options: Pick<SiteFormProps, "clients" | "people" | "int
           <Input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" autoFocus required />
         </Field>
         {error && <Notice tone="error">{error}</Notice>}
-        <Button type="submit" disabled={pending}>{pending ? "Checking the site, up to a minute…" : "Continue"}</Button>
+        <Button type="submit" disabled={pending}>{pending ? "Looking it up…" : "Continue"}</Button>
+        <p role="status" className="type-hint text-hint">{pending && "This can take up to a minute."}</p>
       </form>
     </Card>
   );

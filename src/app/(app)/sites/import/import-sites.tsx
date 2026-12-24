@@ -1,11 +1,16 @@
 "use client";
 
+import { CirclePlus, CircleX, Copy } from "lucide-react";
 import { useState, useTransition } from "react";
 import type { FormState } from "@/core/actions";
 import { importAction, previewImportAction, type PreviewRow } from "@/core/sites/actions";
-import { Badge, Button, Card, Field, Input, Notice, Table } from "@/ui/kit";
+import { Badge, Button, Card, Field, Input, Notice, Numbers, Skeleton, Table } from "@/ui/kit";
 
-const tone = { new: "ok", duplicate: "neutral", invalid: "bad" } as const;
+const LOOK = {
+  new: { label: "New", tone: "ok", icon: CirclePlus },
+  duplicate: { label: "Already there", tone: "neutral", icon: Copy },
+  invalid: { label: "Problem", tone: "bad", icon: CircleX },
+} as const;
 
 export function ImportSites() {
   const [file, setFile] = useState("");
@@ -32,11 +37,11 @@ export function ImportSites() {
     });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <Card className="max-w-2xl">
         <Field label="CSV or JSON file" hint="Columns: name, url or domain, client, sitemap, notes, external_id. JSON can also have links.">
           <Input
-            type="file" accept=".csv,.json,text/csv,application/json" className="py-1.5" disabled={pending}
+            type="file" accept=".csv,.json,text/csv,application/json" disabled={pending}
             onChange={async (e) => {
               const text = (await e.target.files?.[0]?.text()) ?? "";
               setFile(text);
@@ -49,21 +54,21 @@ export function ImportSites() {
       </Card>
       {state?.error && <Notice tone="error">{state.error}</Notice>}
       {state?.ok && <Notice tone="ok">{state.ok}</Notice>}
-      {pending && !rows && <p className="text-muted">Reading the file…</p>}
+      {pending && !rows && <Skeleton className="h-48 rounded-card" />}
       {rows && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p>{count("new")} new, {count("duplicate")} already there, {count("invalid")} with a problem. Nothing is saved yet.</p>
+            <p><Numbers>{`${count("new")} new, ${count("duplicate")} already there, ${count("invalid")} with a problem. Nothing is saved yet.`}</Numbers></p>
             <Button onClick={run} disabled={pending || !count("new")}>{pending ? "Importing…" : `Import ${count("new")} new`}</Button>
           </div>
-          <Table head={["#", "Domain", "Name", "Client", "Result"]}>
+          <Table head={[{ label: "Line", className: "max-sm:hidden" }, "Domain", { label: "Name", className: "max-md:hidden" }, { label: "Client", className: "max-md:hidden" }, "Result"]}>
             {rows.map((r) => (
               <tr key={r.line}>
-                <td className="text-muted">{r.line}</td>
-                <td>{r.domain || "–"}</td>
-                <td>{r.name || "–"}</td>
-                <td>{r.client || "–"}</td>
-                <td><Badge tone={tone[r.status]}>{r.status}</Badge>{r.message && <div className="mt-1 text-xs text-muted">{r.message}</div>}</td>
+                <td className="num text-muted max-sm:hidden">{r.line}</td>
+                <td className="type-label min-w-42 wrap-anywhere">{r.domain || "–"}</td>
+                <td className="max-md:hidden">{r.name || "–"}</td>
+                <td className="max-md:hidden">{r.client || "–"}</td>
+                <td><Badge tone={LOOK[r.status].tone} icon={LOOK[r.status].icon}>{LOOK[r.status].label}</Badge>{r.message && <div className="type-hint mt-1 text-muted">{r.message}</div>}</td>
               </tr>
             ))}
           </Table>

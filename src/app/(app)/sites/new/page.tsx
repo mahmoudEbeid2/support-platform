@@ -10,7 +10,7 @@ export default async function NewSitePage() {
   const user = await requirePage("core.sites.write", true);
   return (
     <>
-      <PageHeader title="Add site" />
+      <PageHeader title="Add site" sub="Enter the domain first. We find the rest." />
       <NewSite {...(await siteFormOptions(user))} />
     </>
   );

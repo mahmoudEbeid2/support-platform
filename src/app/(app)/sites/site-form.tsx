@@ -1,13 +1,14 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { CircleX, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { createSiteAction, updateSiteAction } from "@/core/sites/actions";
 import { LINK_TYPES, RESPONSIBILITIES, type LinkType, type Responsibility } from "@/core/sites/constants";
 import type { Discovery } from "@/core/sites/discovery";
 import { ActionForm } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Button, Card, Field, Input, Notice, Select, Textarea } from "@/ui/kit";
+import { Avatar, Badge, Button, Card, Details, Field, Input, Notice, Numbers, Select, Textarea } from "@/ui/kit";
+import { platformName } from "@/ui/platform";
 
 export interface SiteFormValues {
   name: string; domain: string; url: string; clientId: string | null; sitemapUrl: string | null;
@@ -31,15 +32,18 @@ const DEFAULT_COLOR = "#1f6b45";
 const pretty = (s: string) => s.replace("_", " ").replace(/^./, (c) => c.toUpperCase());
 
 function Findings({ d, timezone, onApply }: { d: Discovery; timezone: string; onApply?: () => void }) {
-  const date = (v: string | null) => (v ? formatDate(v, timezone, false) : "not found");
+  const date = (v: string | null) => (v ? <Numbers>{formatDate(v, timezone, false)}</Numbers> : "Not found");
   return (
     <Card title="What we found" actions={onApply && <Button variant="secondary" onClick={onApply}>Use these values</Button>}>
-      <ul className="space-y-1 break-words">
-        <li>Homepage: {d.reachable ? `HTTP ${d.httpStatus} at ${d.url}` : "not reachable"}</li>
-        <li>Platform: {d.platform ?? "unknown"}{d.hasWoocommerce && " + WooCommerce"}</li>
-        <li>Sitemap: {d.sitemapUrl ?? "not found"}</li>
-        <li>Domain expires: {date(d.domainExpiresAt)} · SSL expires: {date(d.sslValidTo)}</li>
-      </ul>
+      <Details
+        items={[
+          ["Homepage", d.reachable ? <>{d.url} <Badge tone={d.httpStatus && d.httpStatus < 400 ? "ok" : "warn"} className="ms-1">HTTP <span className="num">{d.httpStatus}</span></Badge></> : <Badge tone="bad" icon={CircleX}>Didn&apos;t answer</Badge>],
+          ["Platform", platformName(d)],
+          ["Sitemap", d.sitemapUrl ?? "Not found"],
+          ["Domain expires", date(d.domainExpiresAt)],
+          ["SSL expires", date(d.sslValidTo)],
+        ]}
+      />
       {d.warnings.length > 0 && <div className="mt-3 space-y-2">{d.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}</div>}
     </Card>
   );
@@ -67,9 +71,9 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
     });
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-4xl space-y-4">
       {discovery && <Findings d={discovery} timezone={timezone} onApply={siteId && discovery.reachable ? apply : undefined} />}
-      <ActionForm action={siteId ? updateSiteAction.bind(null, siteId) : createSiteAction} submit={siteId ? "Save changes" : "Add site"} className="space-y-5">
+      <ActionForm action={siteId ? updateSiteAction.bind(null, siteId) : createSiteAction} submit={siteId ? "Save changes" : "Add site"} className="space-y-4">
         <input type="hidden" name="discovery" value={JSON.stringify(siteId ? null : discovery)} />
         <input type="hidden" name="links" value={JSON.stringify(links.map(({ type, label, url, color }) => ({ type, label, url, color })))} />
         <input type="hidden" name="access" value={JSON.stringify(access)} />
@@ -94,7 +98,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
                 </Select>
               </Field>
             )}
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2 sm:self-end sm:pb-2">
               <input type="checkbox" name="hasWoocommerce" checked={found.hasWoocommerce} onChange={(e) => setFound({ ...found, hasWoocommerce: e.target.checked })} />
               This site is a WooCommerce shop
             </label>
@@ -103,7 +107,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
         </Card>
 
         {internal && (
-          <Card title="Notes and links" actions={<Button variant="secondary" onClick={addLink}>Add link</Button>}>
+          <Card title="Notes and links" hint="Only for the team" actions={<Button variant="secondary" onClick={addLink}><Plus /> Add link</Button>}>
             <div className="space-y-3">
               <Field label="Internal notes"><Textarea name="notes" defaultValue={values.notes} /></Field>
               {links.map((l) => (
@@ -120,9 +124,9 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
                   <Input aria-label="Link label" className="w-40" placeholder="Label" maxLength={80} value={l.label} onChange={(e) => setLink(l.key, { label: e.target.value })} />
                   <Input aria-label="Link URL" className="w-auto min-w-56 flex-1" type="url" placeholder="https://…" value={l.url} onChange={(e) => setLink(l.key, { url: e.target.value })} required />
                   {l.type === "custom" && (
-                    <input aria-label="Link color" type="color" className="h-9 w-11" value={l.color ?? DEFAULT_COLOR} onChange={(e) => setLink(l.key, { color: e.target.value })} />
+                    <input aria-label="Link color" type="color" className="h-9 w-11 rounded-control border border-line-strong bg-surface-2 p-1" value={l.color ?? DEFAULT_COLOR} onChange={(e) => setLink(l.key, { color: e.target.value })} />
                   )}
-                  <Button variant="ghost" aria-label="Remove link" onClick={() => setLinks(links.filter((x) => x.key !== l.key))}><Trash2 size={16} /></Button>
+                  <Button variant="ghost" size="icon" aria-label="Remove link" onClick={() => setLinks(links.filter((x) => x.key !== l.key))}><Trash2 /></Button>
                 </div>
               ))}
             </div>
@@ -130,13 +134,13 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
         )}
 
         {internal && people && (
-          <Card title="Team">
+          <Card title="Team" hint="Who works on this site">
             <div className="space-y-3">
               {access.map((a) => {
                 const person = people.find((p) => p.id === a.userId);
                 return (
                   <div key={a.userId} className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-48 flex-1 truncate">{person?.name || person?.email}</span>
+                    <span className="flex min-w-48 flex-1 items-center gap-3"><Avatar name={person?.name || person?.email || "?"} /><span className="min-w-0 truncate">{person?.name || person?.email}</span></span>
                     <Select
                       aria-label="Responsibility" className="w-auto" value={a.responsibility ?? ""}
                       onChange={(e) => setAccess(access.map((x) => (x.userId === a.userId ? { ...x, responsibility: (e.target.value || null) as Responsibility | null } : x)))}
@@ -144,7 +148,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
                       <option value="">No set responsibility</option>
                       {RESPONSIBILITIES.map((r) => <option key={r} value={r}>{pretty(r)}</option>)}
                     </Select>
-                    <Button variant="ghost" aria-label="Remove person" onClick={() => setAccess(access.filter((x) => x.userId !== a.userId))}><Trash2 size={16} /></Button>
+                    <Button variant="ghost" size="icon" aria-label="Remove person" onClick={() => setAccess(access.filter((x) => x.userId !== a.userId))}><Trash2 /></Button>
                   </div>
                 );
               })}

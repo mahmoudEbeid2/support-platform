@@ -38,7 +38,15 @@ export const LinkButton = ({ variant, size, className, ...p }: ComponentProps<ty
 
 export const controlStyle =
   "w-full rounded-control border border-line-strong bg-surface-2 px-3 text-fg placeholder:text-hint disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-bad";
-export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cn(controlStyle, "h-9", className)} />;
+export const Input = ({ className, ...p }: ComponentProps<"input">) => (
+  <input
+    {...p}
+    className={cn(
+      controlStyle, "h-9", (p.type === "number" || p.type === "date") && "num",
+      p.type === "file" && "py-1 ps-1 file:me-3 file:h-6.5 file:cursor-pointer file:rounded-control file:border-0 file:bg-surface-3 file:px-3 file:text-fg", className,
+    )}
+  />
+);
 /** The browser's own list, for forms. `SelectMenu` is the styled one, for filters. */
 export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cn(controlStyle, "h-9", className)} />;
 export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => (
