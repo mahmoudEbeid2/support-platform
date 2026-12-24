@@ -1,10 +1,8 @@
-import { Pencil } from "lucide-react";
-import { saveManualProviderAction } from "@/modules/monitoring/actions";
-import { knownNames, type ProviderKind } from "@/modules/monitoring/providers/providers";
+import type { ProviderKind } from "@/modules/monitoring/providers/providers";
 import type { getSiteProviders } from "@/modules/monitoring/providers/service";
-import { FormDialog } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Badge, Card, Field, Input, Notice, textLink } from "@/ui/kit";
+import { Badge, Card, Notice, textLink } from "@/ui/kit";
+import { EditProvider } from "./provider-forms";
 
 const LABELS: Record<ProviderKind, string> = { registrar: "Registrar", hosting: "Hosting", dns: "DNS", email: "Email" };
 
@@ -31,20 +29,7 @@ export function SiteProviders({ siteId, data, timezone, canManage }: {
                 {p.raw && p.raw !== p.name && <p className="type-hint break-words text-hint">{p.raw}</p>}
                 {p.notes && <p className="break-words text-fg-2">Account: {p.notes}</p>}
               </div>
-              {canManage && (
-                <FormDialog label="Edit" icon={<Pencil />} variant="ghost" title={LABELS[p.kind]} description="What you write here wins over what we find." action={saveManualProviderAction.bind(null, siteId, p.kind)} submit="Save" done="Saved.">
-                  <Field label="Name" hint="Empty it to go back to the one we find.">
-                    <Input name="name" defaultValue={p.manual ?? ""} maxLength={120} list={`known-${p.kind}`} autoComplete="off" />
-                  </Field>
-                  <datalist id={`known-${p.kind}`}>{knownNames(p.kind).map((n) => <option key={n} value={n} />)}</datalist>
-                  {/* The registrar's account has its own card, "Where we pay". */}
-                  {(p.kind !== "registrar" || p.notes) && (
-                    <Field label="Account" hint="The email or login name used there. Never write a password here.">
-                      <Input name="notes" defaultValue={p.notes ?? ""} maxLength={200} autoComplete="off" />
-                    </Field>
-                  )}
-                </FormDialog>
-              )}
+              {canManage && <EditProvider siteId={siteId} provider={p} />}
             </li>
           ))}
         </ul>

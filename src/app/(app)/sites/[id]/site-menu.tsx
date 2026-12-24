@@ -50,7 +50,7 @@ export function SiteMenu({ siteId, status, archived, canWrite, canArchive, canRu
   const q = ASK[asked];
   return (
     <>
-      <DropdownMenu trigger={<Button variant="secondary" disabled={pending}>{pending ? "Working…" : <><Ellipsis /> More</>}</Button>} groups={groups} />
+      <DropdownMenu trigger={<Button variant="secondary" size="icon" aria-label={pending ? "Working…" : "More actions"} disabled={pending}><Ellipsis /></Button>} groups={groups} />
       <ConfirmDialog open={open} onOpenChange={setOpen} title={q.title} confirm={q.confirm} variant={q.variant} onConfirm={go[asked]}>{q.text}</ConfirmDialog>
     </>
   );

@@ -24,7 +24,7 @@ export async function getSiteContent(user: CurrentUser, siteId: string) {
     db.select({ data: snapshots.data }).from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, "woo"))),
     db.select({ data: baselines.data }).from(baselines).where(and(eq(baselines.siteId, siteId), eq(baselines.kind, "woo"))),
     db
-      .select({ kind: incidents.kind, cause: incidents.cause })
+      .select({ kind: incidents.kind, cause: incidents.cause, startedAt: incidents.startedAt })
       .from(incidents)
       .where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt), inArray(incidents.kind, ["sitemap_broken", "sitemap_pages", "woo"]))),
   ]);
@@ -44,11 +44,13 @@ export async function getSiteContent(user: CurrentUser, siteId: string) {
       baselineAt: setAt("sitemap"),
       broken: open.find((i) => i.kind === "sitemap_broken")?.cause ?? null,
       changed: open.some((i) => i.kind === "sitemap_pages"),
+      missingSince: open.find((i) => i.kind === "sitemap_pages")?.startedAt ?? null,
     },
     woo: site.hasWoocommerce ? {
       seen: woo,
       baselineAt: setAt("woo"),
       changed: open.some((i) => i.kind === "woo"),
+      since: open.find((i) => i.kind === "woo")?.startedAt ?? null,
       normalTotal: normal.total ?? null,
       categories: [...ids]
         .map(([id, name]) => ({

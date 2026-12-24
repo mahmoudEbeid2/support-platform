@@ -136,7 +136,7 @@ export function SitesTable({ sites, dates }: { sites: Site[]; dates: string[] })
                   </div>
                 </div>
               </td>
-              <td className="max-sm:max-w-44">
+              <td className="max-sm:max-w-40">
                 <SiteBadge {...s} />
                 {(s.reason || s.status === "up") && <p className="type-hint mt-1 line-clamp-2 max-w-72 break-words text-muted"><Numbers>{s.reason ?? "All good"}</Numbers></p>}
               </td>

@@ -55,10 +55,12 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
 export const SettingsForm = (p: Omit<Parameters<typeof ActionForm>[0], "onDone">) => <ActionForm {...p} onDone={(message) => toast.success(message)} />;
 
 /** A button that opens a short form. It closes when the action worked. */
-export function FormDialog({ label, icon, variant = "secondary", title, description, action, submit, done, children }: {
+export function FormDialog({ label, icon, compact, variant = "secondary", title, description, action, submit, done, children }: {
   /** The word on the button that opens it. */
   label: string;
   icon?: ReactNode;
+  /** Only the icon, next to the value it changes. The label is for screen readers. */
+  compact?: boolean;
   variant?: ButtonVariant;
   title: string;
   description?: string;
@@ -70,7 +72,7 @@ export function FormDialog({ label, icon, variant = "secondary", title, descript
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen} title={title} description={description} trigger={<Button variant={variant}>{icon} {label}</Button>}>
+    <Dialog open={open} onOpenChange={setOpen} title={title} description={description} trigger={compact ? <Button variant="ghost" size="icon" aria-label={label} title={label} className="size-7">{icon}</Button> : <Button variant={variant}>{icon} {label}</Button>}>
       <ActionForm
         action={action}
         submit={submit}

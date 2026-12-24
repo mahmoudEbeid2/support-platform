@@ -1,16 +1,17 @@
-import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { runJobAction } from "@/core/jobs/actions";
-import { acceptChangeAction, saveManualExpiryAction, saveWhereWePayAction } from "@/modules/monitoring/actions";
+import { acceptChangeAction, saveManualExpiryAction } from "@/modules/monitoring/actions";
 import { isBadStatus } from "@/modules/monitoring/domain/parse";
 import type { getSiteProviders } from "@/modules/monitoring/providers/service";
 import type { getSiteRenewals } from "@/modules/monitoring/renewals";
 import { ActionButton, FormDialog } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Badge, Card, Details, Field, Input, LinkButton, Notice, Table, Textarea, textLink } from "@/ui/kit";
+import { Badge, Card, Details, Field, Input, LinkButton, Notice, Table, textLink } from "@/ui/kit";
 import { DaysLeft } from "@/ui/status";
 import { Company } from "./bought-at";
+import { EditPay } from "./provider-forms";
 import { RENEWAL_LABELS, SOURCE_LABELS } from "./labels";
 
 /** Null: never seen. */
@@ -42,12 +43,7 @@ function WhereWePay({ siteId, pay }: { siteId: string; pay: NonNullable<Provider
       title="Where we pay"
       hint="Entered by hand. The lookup never changes it"
       actions={
-        <FormDialog label="Edit" icon={<Pencil />} title="Where we pay" description="Where this domain is renewed. The alerts carry the company and the link." action={saveWhereWePayAction.bind(null, siteId)} submit="Save" done="Saved.">
-          <Field label="Company and account" hint="For example: Hostinger – client account"><Input name="at" defaultValue={pay.at ?? ""} maxLength={120} autoComplete="off" /></Field>
-          <Field label="Login email or username" hint="Never the password."><Input name="login" defaultValue={pay.login ?? ""} maxLength={200} autoComplete="off" /></Field>
-          <Field label="Renewal link"><Input name="url" type="url" placeholder="https://" defaultValue={pay.url ?? ""} maxLength={2000} autoComplete="off" /></Field>
-          <Field label="Notes" hint="Nothing secret: no passwords, codes or card numbers."><Textarea name="notes" rows={3} defaultValue={pay.notes ?? ""} maxLength={1000} /></Field>
-        </FormDialog>
+        <EditPay siteId={siteId} pay={pay} />
       }
     >
       {known ? (

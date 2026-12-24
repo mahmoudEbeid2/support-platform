@@ -71,6 +71,10 @@ export function siteEventText({ type, payload: p }: Pick<Event, "type" | "payloa
       const when = days > 0 ? `was about to expire in ${plural(days)}` : days === 0 ? "expired" : `expired ${plural(-days)} before`;
       return { title: `${NAMES[String(p.kind)] ?? "Renewal"} ${when}`, text: `${p.name}, ${formatDate(String(p.expiresAt), "UTC", false)}.` };
     }
+    case "monitoring.expiry_renewed": {
+      const what = String(p.kind);
+      return { title: what === "renewal" ? `${p.name} was renewed` : `${NAMES[what] ?? "Renewal"} was renewed`, text: `Good until ${formatDate(String(p.expiresAt), "UTC", false)}.` };
+    }
     case "monitoring.check_recovered": return { title: `Solved: ${short(String(p.check)).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, text: `It lasted ${lasted()}.` };
     default: return null;
   }

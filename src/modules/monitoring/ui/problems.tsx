@@ -1,13 +1,14 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, CirclePause } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import type { FormState } from "@/core/actions";
 import type { OpenProblem } from "@/modules/monitoring/open-problems";
 import { cn } from "@/ui/cn";
 import { ActionButton } from "@/ui/form";
-import { Badge, Button, Card, textLink } from "@/ui/kit";
+import { RelativeTime } from "@/ui/health";
+import { Badge, Button, Card, tones, textLink } from "@/ui/kit";
 import { ProblemCard } from "@/ui/status";
 
 const FIRST = 4;
@@ -17,12 +18,35 @@ export const WhoIsOnIt = ({ problem: p, ack }: { problem: Pick<OpenProblem, "id"
   p.canAck ? <ActionButton action={() => ack(p.id)} done="Noted. We stop reminding about it.">I&apos;m on it</ActionButton> : p.acked && <Badge>{p.ackedBy ? `${p.ackedBy} is on it` : "Someone is on it"}</Badge>;
 
 
+/** The open problems on the page of their site: what happened, since when, and who takes care of it. */
+export function SiteProblems({ problems, paused, ack }: { problems: OpenProblem[]; paused: boolean; ack: (id: string) => Promise<FormState> }) {
+  if (!problems.length) {
+    const Icon = paused ? CirclePause : CircleCheck;
+    return <p className={cn("type-label flex items-center gap-2 rounded-card border px-4 py-3", tones[paused ? "off" : "ok"])}><Icon size={16} aria-hidden /> No open problems{paused && ". The checks are paused"}</p>;
+  }
+  return (
+    <section aria-label="Open problems" className="grid gap-3">
+      {problems.map((p) => (
+        <ProblemCard
+          key={p.id} tone={p.tone} title={p.title}
+          footer={
+            <>
+              <p className="type-hint text-muted">{p.about ? "Warned" : "Started"} <RelativeTime date={p.since} exact={p.sinceText} />{!p.acked && " · Nobody is on it yet"}</p>
+              <WhoIsOnIt problem={p} ack={ack} />
+            </>
+          }
+        >
+          {p.text}{p.change && <> <Link href={p.change} className={textLink}>See what changed</Link></>}
+        </ProblemCard>
+      ))}
+    </section>
+  );
+}
+
 /** Worst first. Those somebody works on already go last. */
-export function Problems({ problems, opensSites = false, onSite = false, title, empty, ack }: {
+export function Problems({ problems, opensSites = false, title, empty, ack }: {
   problems: OpenProblem[];
   opensSites?: boolean;
-  /** On the page of one site, so its name isn't repeated. */
-  onSite?: boolean;
   title: string;
   /** When there are none. */
   empty: ReactNode;
@@ -45,7 +69,7 @@ export function Problems({ problems, opensSites = false, onSite = false, title, 
               key={p.id}
               tone={p.tone}
               title={p.title}
-              site={!onSite && p.site && (opensSites ? <Link href={`/sites/${p.site.id}`} className="underline-offset-4 hover:underline">{p.site.name}</Link> : p.site.name)}
+              site={p.site && (opensSites ? <Link href={`/sites/${p.site.id}`} className="underline-offset-4 hover:underline">{p.site.name}</Link> : p.site.name)}
               action={<WhoIsOnIt problem={p} ack={ack} />}
             >
               {p.text}

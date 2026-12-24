@@ -1,13 +1,15 @@
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { formatDate } from "@/ui/format";
+import { expiryDates } from "./next-expiry";
 import { average, loadHistory, localDays, recentLoad } from "./queries";
+import { listSiteDates } from "./renewals";
 import { listMonitoring } from "./service";
 
-/** The numbers above the tabs of a site, its open problems and its days. */
+/** What the header of a site and its overview say: its status, open problems, days and dates. */
 export async function getSiteSummary(user: CurrentUser, siteId: string, now = new Date()) {
   authorize(user, "monitoring.read", { siteId });
   const { timezone } = user.workspace;
-  const [{ sites: [site] }, days] = await Promise.all([listMonitoring(user, { siteId }, now), localDays(timezone, now)]);
+  const [{ sites: [site] }, days, renewals] = await Promise.all([listMonitoring(user, { siteId }, now), localDays(timezone, now), listSiteDates(user, siteId)]);
   if (!site) return null;
   const [load, { history, online }] = await Promise.all([
     recentLoad([siteId], now, 30),
@@ -26,7 +28,8 @@ export async function getSiteSummary(user: CurrentUser, siteId: string, now = ne
     online: online(),
     days: history.get(siteId)!.map((d, i) => ({ date: formatDate(new Date(days[i]![0]), timezone, false), status: d.status })),
     domainDays: site.domainDays, sslDays: site.sslDays,
-    bought: { registrar: site.registrar, url: site.registrarUrl, reseller: site.reseller, pay: site.pay },
+    /** What expires, the nearest first. */
+    dates: expiryDates([{ kind: "domain", expiresAt: site.domainExpiresAt }, { kind: "ssl", expiresAt: site.sslExpiresAt }, ...renewals], now),
     pages: site.pages, products: site.products,
     problems: site.openProblems,
   };

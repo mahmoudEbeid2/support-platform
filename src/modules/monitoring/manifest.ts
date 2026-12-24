@@ -95,7 +95,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     { key: "uptime", label: "Uptime", permission: "monitoring.read", order: 10 },
     { key: "renewals", label: "Renewals", permission: "monitoring.read", order: 20 },
     { key: "content", label: "Content", permission: "monitoring.read", order: 30 },
-    { key: "settings", label: "Settings", permission: "monitoring.settings", order: 40 },
+    { key: "settings", label: "Settings", permission: "monitoring.settings", order: 50 },
   ],
   events: {
     "monitoring.site_down": {
