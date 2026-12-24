@@ -6,6 +6,7 @@ import { ackEventAction } from "@/core/events/actions";
 import { can, canEverywhere } from "@/core/permissions/can";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { Problems } from "@/modules/monitoring/ui/problems";
+import { ticketsOfEvents } from "@/modules/tickets/auto";
 import { BarChart, KpiCard, Ring, ShareBar } from "@/ui/charts";
 import { formatSeconds } from "@/ui/format";
 import { CountUp, HealthOrb } from "@/ui/health";
@@ -25,6 +26,7 @@ const unknown = (hint: string, n: number) => (n ? `${hint}. ${n} not known yet` 
 export default async function DashboardPage() {
   const user = await requirePage("monitoring.read");
   const data = await getDashboard(user);
+  const tickets = can(user, "tickets.read") ? await ticketsOfEvents(user.workspace.id, data.problems.open.map((p) => p.id)) : {};
   const { health, load, online, problems, checks, kpis, glance } = data;
   if (!data.total) {
     return (
@@ -115,7 +117,7 @@ export default async function DashboardPage() {
               </div>
             </Card>
           </div>
-          <Problems title="Problems that need you" empty="Nothing needs you right now." problems={problems.open} opensSites={opensSites} ack={ackEventAction} />
+          <Problems title="Problems that need you" empty="Nothing needs you right now." problems={problems.open} tickets={tickets} opensSites={opensSites} ack={ackEventAction} />
         </div>
       </div>
     </div>

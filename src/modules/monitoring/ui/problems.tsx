@@ -18,8 +18,12 @@ export const WhoIsOnIt = ({ problem: p, ack }: { problem: Pick<OpenProblem, "id"
   p.canAck ? <ActionButton action={() => ack(p.id)} done="Noted. We stop reminding about it.">I&apos;m on it</ActionButton> : p.acked && <Badge>{p.ackedBy ? `${p.ackedBy} is on it` : "Someone is on it"}</Badge>;
 
 
+/** The ticket that was opened for a problem, by the id of the problem. */
+type Tickets = Record<string, number>;
+const TicketLink = ({ number }: { number?: number }) => number && <Link href={`/tickets/${number}`} className={textLink}>Ticket <span className="num">#{number}</span></Link>;
+
 /** The open problems on the page of their site: what happened, since when, and who takes care of it. */
-export function SiteProblems({ problems, paused, ack }: { problems: OpenProblem[]; paused: boolean; ack: (id: string) => Promise<FormState> }) {
+export function SiteProblems({ problems, tickets = {}, paused, ack }: { problems: OpenProblem[]; tickets?: Tickets; paused: boolean; ack: (id: string) => Promise<FormState> }) {
   if (!problems.length) {
     const Icon = paused ? CirclePause : CircleCheck;
     return <p className={cn("type-label flex items-center gap-2 rounded-card border px-4 py-3", tones[paused ? "off" : "ok"])}><Icon size={16} aria-hidden /> No open problems{paused && ". The checks are paused"}</p>;
@@ -33,6 +37,7 @@ export function SiteProblems({ problems, paused, ack }: { problems: OpenProblem[
             <>
               <p className="type-hint text-muted">{p.about ? "Warned" : "Started"} <RelativeTime date={p.since} exact={p.sinceText} />{!p.acked && " · Nobody is on it yet"}</p>
               <WhoIsOnIt problem={p} ack={ack} />
+              <TicketLink number={tickets[p.id]} />
             </>
           }
         >
@@ -44,8 +49,9 @@ export function SiteProblems({ problems, paused, ack }: { problems: OpenProblem[
 }
 
 /** Worst first. Those somebody works on already go last. */
-export function Problems({ problems, opensSites = false, title, empty, ack }: {
+export function Problems({ problems, tickets = {}, opensSites = false, title, empty, ack }: {
   problems: OpenProblem[];
+  tickets?: Tickets;
   opensSites?: boolean;
   title: string;
   /** When there are none. */
@@ -74,6 +80,7 @@ export function Problems({ problems, opensSites = false, title, empty, ack }: {
             >
               {p.text}
               {p.change && opensSites && <> <Link href={p.change} className={textLink}>See what changed</Link></>}
+              {tickets[p.id] && <> <TicketLink number={tickets[p.id]} /></>}
             </ProblemCard>
           ))}
         </div>
