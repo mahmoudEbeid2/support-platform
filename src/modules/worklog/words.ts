@@ -32,3 +32,5 @@ export function lastWorkedOn(last: { type: WorkType; doneAt: string }[], today: 
 
 /** "45 min", "2 h", "1 h 30 min". */
 export const minutesText = (m: number) => [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 > 0 && `${m % 60} min`].filter(Boolean).join(" ");
+
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
