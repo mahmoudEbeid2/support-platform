@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
@@ -194,6 +194,24 @@ export async function markFalseAlarm(user: CurrentUser, incidentId: string) {
     if (!marked.length) return;
     await logUserAction(tx, user, {
       action: "monitoring.false_alarm",
+      target: { type: "site", id: siteId, name: site.domain },
+      data: { check: checkLabel(kind), cause, startedAt: startedAt.toISOString() },
+    });
+  });
+}
+
+/** The mark was a mistake: the incident counts as downtime again. */
+export async function undoFalseAlarm(user: CurrentUser, incidentId: string) {
+  const [incident] = await db.select().from(incidents).where(and(eq(incidents.id, incidentId), eq(incidents.workspaceId, user.workspace.id)));
+  if (!incident) throw new UserError("Incident not found.");
+  const { siteId, kind, cause, startedAt } = incident;
+  authorize(user, "monitoring.ack", { siteId });
+  await db.transaction(async (tx) => {
+    const site = await findSite(tx, user, siteId);
+    const undone = await tx.update(incidents).set({ falseAlarmAt: null, falseAlarmBy: null }).where(and(eq(incidents.id, incidentId), isNotNull(incidents.falseAlarmAt))).returning({ id: incidents.id });
+    if (!undone.length) return;
+    await logUserAction(tx, user, {
+      action: "monitoring.false_alarm_undo",
       target: { type: "site", id: siteId, name: site.domain },
       data: { check: checkLabel(kind), cause, startedAt: startedAt.toISOString() },
     });

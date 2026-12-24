@@ -134,7 +134,7 @@ describe("domain expiry", () => {
     const main = await addSite(w.owner, root);
     for (const s of [shop, main]) await setInfo(s, { expiresAt: inDays(3), statuses: ["clientHold"] });
     await w.run();
-    expect(await w.alerts()).toEqual(["expiry_urgent:domain", "check_critical:domain_status"]);
+    expect(await w.alerts()).toEqual(["check_critical:domain_status", "expiry_urgent:domain"]);
     expect(new Set((await w.events()).map((e) => e.siteId))).toEqual(new Set([main.id]));
     expect((await listRenewals(w.owner, { kind: "domain" })).map((r) => r.site?.id)).toEqual([main.id]);
   });
@@ -161,8 +161,8 @@ describe("domain changes", () => {
     await setInfo(site, { transferLocked: false, nameservers: ["ns1.b.com", "ns2.b.com"] });
     await w.run();
     await w.run();
-    expect(await w.alerts()).toEqual(["check_failing:domain_ns", "check_failing:domain_lock"]);
-    expect((await w.events())[0]!.payload.cause).toBe("changed: ns1.a.com, ns2.a.com → ns1.b.com, ns2.b.com");
+    expect(await w.alerts()).toEqual(["check_failing:domain_lock", "check_failing:domain_ns"]);
+    expect((await w.events())[1]!.payload.cause).toBe("changed: ns1.a.com, ns2.a.com → ns1.b.com, ns2.b.com");
     // Back to normal without anyone's help.
     await setInfo(site, { transferLocked: true, nameservers: ["ns1.a.com", "ns2.a.com"] });
     await w.run();

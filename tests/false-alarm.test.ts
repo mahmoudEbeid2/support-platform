@@ -7,7 +7,7 @@ import { jobRuns } from "@/core/jobs/schema";
 import { siteAccess, sites } from "@/core/sites/schema";
 import { getDashboard } from "@/modules/monitoring/dashboard";
 import { incidents } from "@/modules/monitoring/schema";
-import { getSiteMonitoring, markFalseAlarm } from "@/modules/monitoring/service";
+import { getSiteMonitoring, markFalseAlarm, undoFalseAlarm } from "@/modules/monitoring/service";
 import { getSiteHistory } from "@/modules/monitoring/site-history";
 import { getSiteSummary } from "@/modules/monitoring/site-summary";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
@@ -58,4 +58,19 @@ it("takes a false alarm out of the numbers, and keeps it in the history", async 
   expect((await history(limited))).toMatchObject([{ title: "Site went down", falseAlarm: { by: null } }]);
   const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, workspaceId), eq(activityLog.action, "monitoring.false_alarm")));
   expect(log).toMatchObject([{ actorUserId: owner.id, targetId: site.id, data: { check: "HTTP", cause: "timeout while connecting" } }]);
+
+  // Undo: everything is as before, and both steps stay in the history.
+  await expect(undoFalseAlarm(limited, alarm.id)).rejects.toThrow("permission");
+  await expect(undoFalseAlarm((await setupWorkspace()).owner.ctx, alarm.id)).rejects.toThrow("not found");
+  expect(await listed(owner)).not.toBeNull();
+  await undoFalseAlarm(owner, alarm.id);
+  await undoFalseAlarm(owner, alarm.id);
+  expect(await numbers()).toEqual(before);
+  expect(await listed(owner)).toBeNull();
+  const after = await history(owner);
+  expect(after.find((e) => e.by === "checks")).toMatchObject({ title: "Site went down", falseAlarm: null });
+  expect(after.flatMap((e) => (e.by === "person" && e.action.startsWith("monitoring.false_alarm") ? [e.action] : []))).toEqual(["monitoring.false_alarm_undo", "monitoring.false_alarm"]);
+  // And it can be marked again.
+  await markFalseAlarm(owner, alarm.id);
+  expect((await numbers()).online).toBe(100);
 });

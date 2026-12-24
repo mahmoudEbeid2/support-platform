@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { renderEvent } from "@/core/events/service";
@@ -30,7 +30,8 @@ export async function hourlyWorld() {
       world.clock = new Date(world.clock.getTime() + days * DAY);
     },
     run: (siteId?: string) => runHourly({ workspaceId: ws.workspace.id, siteId, signal: new AbortController().signal }, deps),
-    events: () => db.select().from(events).where(eq(events.workspaceId, ws.workspace.id)).orderBy(asc(events.createdAt)),
+    /** Events of one transaction have the same time, so their check decides. */
+    events: () => db.select().from(events).where(eq(events.workspaceId, ws.workspace.id)).orderBy(asc(events.createdAt), sql`${events.payload}->>'check'`),
     types: async () => (await world.events()).map((e) => e.type.replace("monitoring.", "")),
     /** "type:check" or "type:kind" */
     alerts: async () => (await world.events()).map((e) => `${e.type.replace("monitoring.", "")}:${e.payload.check ?? e.payload.kind}`),

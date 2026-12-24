@@ -9,7 +9,7 @@ import type { z } from "zod";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
 import { saveManualProvider, saveWhereWePay } from "./providers/service";
 import { SETTING_KEYS } from "./checks/meta";
-import { acceptChange, acceptPageSize, markFalseAlarm, resetSiteCheck, saveSiteChecks, type SiteChecksInput } from "./service";
+import { acceptChange, acceptPageSize, markFalseAlarm, resetSiteCheck, saveSiteChecks, undoFalseAlarm, type SiteChecksInput } from "./service";
 
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
 
@@ -70,6 +70,13 @@ export async function markFalseAlarmAction(incidentId: string) {
   return mutate(async () => {
     await markFalseAlarm(await requireUser(), uuid.parse(incidentId));
     return "Marked as a false alarm. It doesn't count as downtime any more.";
+  });
+}
+
+export async function undoFalseAlarmAction(incidentId: string) {
+  return mutate(async () => {
+    await undoFalseAlarm(await requireUser(), uuid.parse(incidentId));
+    return "Undone. It counts as downtime again.";
   });
 }
 

@@ -1,5 +1,5 @@
 import { CircleCheck, CircleDashed, CircleX, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
-import { acceptPageSizeAction, markFalseAlarmAction } from "@/modules/monitoring/actions";
+import { acceptPageSizeAction, markFalseAlarmAction, undoFalseAlarmAction } from "@/modules/monitoring/actions";
 import { onlineAnswer } from "@/modules/monitoring/answers";
 import type { CheckKey } from "@/modules/monitoring/checks/meta";
 import { getLoadTimes } from "@/modules/monitoring/load-times";
@@ -46,9 +46,12 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
           children: i.resolvedAt ? (
             <>
               <Numbers>{`Lasted ${shortDuration(i.resolvedAt.getTime() - i.startedAt.getTime())}`}</Numbers>
-              {i.falseAlarm ? <FalseAlarm by={i.falseAlarm.by} /> : may("monitoring.ack") && (
+              {i.falseAlarm && <FalseAlarm by={i.falseAlarm.by} />}
+              {may("monitoring.ack") && (
                 <div>
-                  <ActionButton variant="ghost" className="-ms-3" title="Was this a false alarm?" action={markFalseAlarmAction.bind(null, i.id)} confirm="It won't count in the online percent or in the 90 days any more. It stays in the history with your name, and there is no button to undo it.">Mark as false alarm</ActionButton>
+                  {i.falseAlarm ? (
+                    <ActionButton variant="ghost" className="-ms-3" title="Undo the false alarm?" action={undoFalseAlarmAction.bind(null, i.id)} confirm="It will count in the online percent and in the 90 days again. The history shows that you did it.">Undo false alarm</ActionButton>
+                  ) : <ActionButton variant="ghost" className="-ms-3" title="Was this a false alarm?" action={markFalseAlarmAction.bind(null, i.id)} confirm="It won't count in the online percent or in the 90 days any more. It stays in the history with your name, and you can undo it.">Mark as false alarm</ActionButton>}
                 </div>
               )}
             </>
