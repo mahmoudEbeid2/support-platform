@@ -7,6 +7,7 @@ dist
 *.tsbuildinfo
 next-env.d.ts
 backups/
+/uploads/
 coverage
 .deploy
 docker-compose.override.yml

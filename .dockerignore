@@ -6,6 +6,7 @@
 node_modules
 dist
 backups/
+uploads/
 coverage
 tests
 vitest.config.ts

@@ -230,15 +230,15 @@ An alert is not sent again when nobody can know whether it arrived, for example 
 
 ## Backups
 
-A compressed dump is written to `./backups` every day and kept for 14 days. To make one now:
+A compressed dump is written to `./backups` every day and kept for 14 days. The files attached to tickets are in the Docker volume `uploads`, not in the database. They are copied to `./backups/uploads` at the same time: only new ones, and one that was deleted in the app goes 14 days later. To make both now:
 
 ```sh
 docker compose exec backup sh /backup.sh once
 ```
 
-Every deploy also makes one, `backups/deploy-….dump`. The last 14 of those stay. Files you give another name are never deleted.
+Every deploy also makes a dump, `backups/deploy-….dump`, without the files: a deploy never touches those. The last 14 of those stay. Files you give another name are never deleted.
 
-They are on the same disk as the database. Copy the folder to another machine regularly, or a dead disk takes both.
+The backups are on the same disk as the database. Copy the folder to another machine regularly, or a dead disk takes both.
 
 ## Restore
 
@@ -259,13 +259,17 @@ This replaces the current database with the backup. Anything newer than the back
    docker compose exec backup createdb support
    docker compose exec backup pg_restore --exit-on-error --no-owner -d support /backups/support-YYYYMMDD-HHMMSS.dump
    ```
-4. Start again. The migration covers a backup older than the code:
+4. Only if the attached files are gone too, as on a new server: put them back. It adds what is missing and deletes nothing.
+   ```sh
+   docker compose run --rm --user root -v ./backups/uploads:/from:ro web sh -c 'cp -r /from/. uploads/ && chown -R node:node uploads'
+   ```
+5. Start again. The migration covers a backup older than the code:
    ```sh
    docker compose run --rm web npm run db:migrate
    docker compose up -d
    ```
 
-On a new server, do steps 1 to 4 of **First setup by hand**, put the dump in `backups`, run `docker compose build` and `docker compose up -d db backup`, then continue from step 3 here.
+On a new server, do steps 1 to 4 of **First setup by hand**, put the dump and the folder `uploads` in `backups`, run `docker compose build` and `docker compose up -d db backup`, then continue from step 3 here.
 
 ## Locked out
 

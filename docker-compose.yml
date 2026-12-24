@@ -5,6 +5,9 @@ x-app: &app
   restart: unless-stopped
   env_file: .env
   init: true
+  volumes:
+    # Files attached to tickets.
+    - uploads:/app/uploads
   depends_on:
     db:
       condition: service_healthy
@@ -74,6 +77,7 @@ services:
     volumes:
       - ./docker/backup.sh:/backup.sh:ro
       - ./backups:/backups
+      - uploads:/uploads:ro
     depends_on:
       db:
         condition: service_healthy
@@ -81,5 +85,6 @@ services:
 
 volumes:
   db-data:
+  uploads:
   caddy-data:
   caddy-config:
