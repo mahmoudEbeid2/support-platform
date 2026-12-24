@@ -81,7 +81,7 @@ export const PageHeader = ({ title, sub, children }: { title: ReactNode; sub?: R
   <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
     <div className="min-w-0">
       <h1 className="type-title break-words">{title}</h1>
-      {sub && <p className="mt-1 text-muted">{sub}</p>}
+      {sub && <div className="mt-1 text-muted">{sub}</div>}
     </div>
     <div className="flex flex-wrap items-start gap-2">{children}</div>
   </header>

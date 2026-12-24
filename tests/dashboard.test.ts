@@ -12,34 +12,51 @@ import { workspaces } from "@/core/workspaces/schema";
 import { fail, pass } from "@/modules/monitoring/checks/types";
 import { monitoringDefaults } from "@/modules/monitoring/config";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
-import { healthScore, type HealthInput } from "@/modules/monitoring/health";
+import { healthScore, type HealthProblem, type HealthWeights } from "@/modules/monitoring/health";
 import { merge, pausedSpans, siteDays, subtract } from "@/modules/monitoring/history";
+import { siteReason } from "@/modules/monitoring/problem-text";
 import { checkResults, domainInfo, incidents } from "@/modules/monitoring/schema";
+import { getSitesList } from "@/modules/monitoring/sites-list";
 import { applyOutcome } from "@/modules/monitoring/state";
+import config from "../next.config";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
 describe("healthScore", () => {
-  const none: HealthInput = { sitesDown: 0, warnings: 0, expiring: [], expired: 0 };
-  const score = (o: Partial<HealthInput>) => healthScore({ ...none, ...o }, monitoringDefaults);
+  const score = (problems: HealthProblem[], w: HealthWeights = monitoringDefaults) => healthScore(problems, w);
+  const down: HealthProblem = { tone: "bad", short: "Site down" };
+  const hidden: HealthProblem = { tone: "bad", short: "Hidden from Google" };
+  const expired: HealthProblem = { tone: "bad", short: "Domain expired 2 days ago" };
+  const mail: HealthProblem = { tone: "warn", short: "Email records changed" };
 
-  it("is 100 when nothing is wrong", () => expect(score({})).toEqual({ score: 100, breakdown: [] }));
-  it("explains every point, as in the approved design", () => {
-    expect(score({ sitesDown: 1, warnings: 2, expiring: [{ name: "example.com", daysLeft: 5 }] })).toEqual({
-      score: 94,
+  it("is 100 when nothing is wrong", () => expect(score([])).toEqual({ score: 100, breakdown: [] }));
+  it.each([["down", down], ["hidden from Google", hidden], ["expired", expired]])("takes 4 for a critical problem: %s", (_, p) => expect(score([p]).score).toBe(96));
+  it("takes half a point for a warning, and is never 100 with one open", () => {
+    expect(score([mail])).toEqual({ score: 99, breakdown: [{ points: 0.5, reason: "1 warning", detail: "Email records changed" }] });
+    expect(score([mail, mail]).score).toBe(99);
+    expect(score([mail, mail, mail]).score).toBe(98);
+  });
+  it("groups the breakdown by severity", () => {
+    expect(score([down, hidden, down, expired, mail])).toEqual({
+      score: 83,
       breakdown: [
-        { points: 4, reason: "1 site down" },
-        { points: 1, reason: "2 warnings" },
-        { points: 1, reason: "example.com expires in 5 days" },
+        { points: 16, reason: "4 critical problems", detail: "Site down (2), Hidden from Google, Domain expired 2 days ago" },
+        { points: 0.5, reason: "1 warning", detail: "Email records changed" },
       ],
     });
+    expect(score(["a", "b", "c", "d", "e"].map((short) => ({ tone: "warn", short }))).breakdown[0]!.detail).toBe("a, b, c, and 2 more");
   });
-  it("never hides a small problem, and always adds up", () => {
-    const { score: s, breakdown } = score({ warnings: 1, expired: 1, expiring: [{ name: "a", daysLeft: 1 }, { name: "b", daysLeft: 7 }] });
-    expect(breakdown).toContainEqual({ points: 1, reason: "1 warning" });
-    expect(100 - breakdown.reduce((t, b) => t + b.points, 0)).toBe(s);
+  it("stops at 0", () => expect(score(Array(60).fill(down)).score).toBe(0));
+  it("follows the weights in the settings", () => expect(score([down, mail], { scoreCritical: 25, scoreWarning: 0 }).score).toBe(75));
+});
+
+describe("siteReason", () => {
+  it("says it shortly, the worst first", () => {
+    expect(siteReason([])).toBeNull();
+    expect(siteReason([{ kind: "dns_mx", cause: "changed: a → b" }])).toBe("Email records changed");
+    expect(siteReason([{ kind: "dns_mx", cause: "" }, { kind: "noindex", cause: "" }])).toBe("Hidden from Google, and 1 more");
+    expect(siteReason([{ kind: "slow", cause: "" }, { kind: "http", cause: "server error (HTTP 500)" }])).toBe("Server error (HTTP 500), and 1 more");
+    expect(siteReason([{ kind: "expiry_renewal:123", cause: "" }])).toBe("Renewal overdue");
   });
-  it("stops at 0", () => expect(score({ sitesDown: 60 }).score).toBe(0));
-  it("follows the weights in the settings", () => expect(healthScore({ ...none, sitesDown: 1, warnings: 9 }, { ...monitoringDefaults, scoreDown: 25, scoreWarning: 0 }).score).toBe(75));
 });
 
 describe("history", () => {
@@ -106,7 +123,7 @@ describe("getDashboard", () => {
   });
 
   it("averages the real load times, in the workspace's time zone", async () => {
-    const { load: l, sites: list } = await getDashboard(owner, now);
+    const [{ load: l }, { sites: list }] = await Promise.all([getDashboard(owner, now), getSitesList(owner, now)]);
     expect(l.average).toBe((400 + 600 + 1500 + 800) / 4);
     expect(l.line).toHaveLength(24);
     expect(l.line.map((v, i) => [i, v]).filter(([, v]) => v !== null)).toEqual([[10, 800], [20, 1500], [22, 500]]);
@@ -116,7 +133,7 @@ describe("getDashboard", () => {
   });
 
   it("knows the days: online, down, in trouble and without data", async () => {
-    const { sites: list, online, dates } = await getDashboard(owner, now);
+    const [{ online }, { sites: list, dates }] = await Promise.all([getDashboard(owner, now), getSitesList(owner, now)]);
     const days = list.find((s) => s.id === mine.id)!.days;
     expect(days).toHaveLength(90);
     expect(dates.at(-1)).toBe("24 Dec 2026");
@@ -133,36 +150,99 @@ describe("getDashboard", () => {
     expect(problems.open[0]).toMatchObject({ group: "down", tone: "bad", title: "Site is down · 12 min", text: "Server error (HTTP 503). We checked it 3 times to be sure.", site: { id: other.id }, canAck: true });
     expect(problems.open).toHaveLength(2);
     expect(problems.line).toHaveLength(29);
-    expect(health.breakdown).toEqual([{ points: 4, reason: "1 site down" }, { points: 1, reason: "1 warning" }, { points: 1, reason: `${mine.registrableDomain} expires in 5 days` }]);
-    expect(health.score).toBe(94);
+    expect(problems.open[1]).toMatchObject({ tone: "bad", short: "Monitoring network problem" });
+    expect(health).toEqual({ score: 92, breakdown: [{ points: 8, reason: "2 critical problems", detail: "Site down, Monitoring network problem" }] });
     expect(glance).toMatchObject({ total: 2, working: 1, domain: 0, domainUnknown: 1, sslUnknown: 2 });
     expect(kpis.expiring).toMatchObject({ total: 1, expired: 0 });
     expect(kpis.expiring.days[4]).toBe(1);
     expect(checks.online).toEqual({ total: 2, passing: 1 });
   });
 
+  it("gives the table a short reason", async () => {
+    const { sites: list } = await getSitesList(owner, now);
+    expect(list[0]).toMatchObject({ id: other.id, status: "down", reason: "Server error (HTTP 503)" });
+    expect(list[1]).toMatchObject({ id: mine.id, reason: null });
+  });
+
   it("shows a client only their own sites, and nothing about the system or the team", async () => {
     const id = (await getDashboard(owner, now)).problems.open[0]!.id;
     await ackEvent(owner, id);
     const mineOnly = await getDashboard(clientUser, now);
-    expect(mineOnly.sites.map((s) => s.id)).toEqual([mine.id]);
+    expect(mineOnly.total).toBe(1);
+    expect((await getSitesList(clientUser, now)).sites.map((s) => s.id)).toEqual([mine.id]);
     expect(mineOnly.problems.open).toEqual([]);
     expect(mineOnly.load.average).toBe(600);
     expect(mineOnly.kpis.checksToday.total).toBeLessThan((await getDashboard(owner, now)).kpis.checksToday.total);
     expect((await getDashboard(owner, now)).problems.open.at(-1)).toMatchObject({ id, acked: true, canAck: false });
     const stranger = (await setupWorkspace()).owner.ctx;
-    expect(await getDashboard(stranger, now)).toMatchObject({ sites: [], problems: { open: [], line: [] }, load: { average: null }, online: { percent: null }, health: { score: 100 } });
+    expect(await getDashboard(stranger, now)).toMatchObject({ total: 0, problems: { open: [], line: [] }, load: { average: null }, online: { percent: null }, health: { score: 100 } });
   });
 
   it("leaves a paused site out, except for what it still has to pay", async () => {
     await db.update(sites).set({ status: "paused" }).where(eq(sites.id, other.id));
     await db.insert(activityLog).values({ workspaceId: ws.workspace.id, actorLabel: "test", action: "site.pause", targetType: "site", targetId: other.id, createdAt: ago(48) });
-    const { problems, health, glance, sites: list } = await getDashboard(owner, now);
+    const [{ problems, health, glance }, { sites: list }] = await Promise.all([getDashboard(owner, now), getSitesList(owner, now)]);
     expect(problems.open.map((p) => p.group)).toEqual(["other"]);
-    expect(health.breakdown.map((b) => b.reason)).not.toContain("1 site down");
+    expect(health.breakdown.map((b) => b.detail)).toEqual(["Monitoring network problem"]);
     expect(glance.total).toBe(1);
     expect(list.find((s) => s.id === other.id)!.days.at(-1)).toBe("off");
   });
+});
+
+describe("today, in the workspace's time zone", () => {
+  it("fills every half hour from local midnight to now, like the checks per hour", async () => {
+    const ws = await setupWorkspace();
+    await db.update(workspaces).set({ timezone: "Africa/Cairo" }).where(eq(workspaces.id, ws.workspace.id));
+    const owner = await reload(ws.owner.ctx);
+    const site = await addSite(owner, `${unique("tz")}.com`);
+    const every = async (from: string, to: string, ms: number) => {
+      const rows = [];
+      for (let at = Date.parse(from); at <= Date.parse(to); at += 5 * 60_000) rows.push({ workspaceId: ws.workspace.id, siteId: site.id, check: "http", ok: true, ms, at: new Date(at) });
+      await db.insert(checkResults).values(rows);
+    };
+    // Midnight in Cairo is 22:00 UTC, the day before.
+    await every("2026-12-23T20:00:00Z", "2026-12-23T21:55:00Z", 9000);
+    await every("2026-12-23T22:00:00Z", "2026-12-24T15:10:00Z", 500);
+
+    const { load, kpis, clock } = await getDashboard(owner, new Date("2026-12-24T15:10:00Z"));
+    expect(clock).toBe("17:10");
+    expect(load.started).toBe(35);
+    expect(load.today.slice(0, 35)).toEqual(Array(35).fill(500));
+    expect(load.today.slice(35)).toEqual(Array(13).fill(null));
+    expect(kpis.checksToday.hours).toEqual([...Array(17).fill(12), 3, ...Array(6).fill(0)]);
+
+    // Still the 23rd in UTC, but the 24th in Cairo.
+    const early = await getDashboard(owner, new Date("2026-12-23T22:40:00Z"));
+    expect(early.clock).toBe("00:40");
+    expect(early.load.today.filter((v) => v !== null)).toEqual([500, 500]);
+    expect(early.load.started).toBe(2);
+  });
+
+  it("counts slow sites the same way in the number and in the bars", async () => {
+    const ws = await setupWorkspace();
+    await db.update(workspaces).set({ timezone: "Africa/Cairo" }).where(eq(workspaces.id, ws.workspace.id));
+    const owner = await reload(ws.owner.ctx);
+    const [a, b, paused] = await Promise.all(["a", "b", "c"].map((n) => addSite(owner, `${unique(n)}.com`)));
+    const slow = (site: { id: string }, startedAt: string, resolvedAt: string | null) =>
+      db.insert(incidents).values({ workspaceId: ws.workspace.id, siteId: site.id, kind: "slow", cause: "slow", startedAt: new Date(startedAt), resolvedAt: resolvedAt ? new Date(resolvedAt) : null });
+    await slow(a!, "2026-12-23T20:00:00Z", "2026-12-23T23:30:00Z"); // From yesterday until 01:30.
+    await slow(b!, "2026-12-24T06:50:00Z", null); // Since 08:50.
+    await slow(a!, "2026-12-24T08:02:00Z", "2026-12-24T08:05:00Z"); // Over, in the hour we are in.
+    await slow(paused!, "2026-12-24T06:00:00Z", null);
+    await db.update(sites).set({ status: "paused" }).where(eq(sites.id, paused!.id));
+    const { kpis: { slow: { sites: now, hours } } } = await getDashboard(owner, new Date("2026-12-24T08:15:00Z"));
+    expect(now).toBe(1);
+    expect(hours).toEqual([1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, ...Array(13).fill(0)]);
+    expect(hours[10]).toBe(now);
+  });
+});
+
+it("sends old filter links to the Sites page", async () => {
+  const rules = (await config.redirects!()) as { source: string; destination: string; has?: { type: string; key: string }[] }[];
+  const go = (path: string, key?: string) => rules.find((r) => r.source === path && (!r.has || r.has.some((h) => h.key === key)))?.destination;
+  for (const path of ["/dashboard", "/monitoring"]) for (const key of ["q", "status", "client", "user", "registrar", "hosting", "columns"]) expect(go(path, key)).toBe("/sites");
+  expect(go("/monitoring")).toBe("/dashboard");
+  expect(go("/dashboard")).toBeUndefined();
 });
 
 describe("search", () => {

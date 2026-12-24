@@ -59,7 +59,7 @@ export interface Bar {
 }
 
 /** Quiet bars with a few that stand out. The highest one gets its value written on it. */
-export function BarChart({ title, hint, alt, bars, category, format, empty, highlight = [] }: {
+export function BarChart({ title, hint, alt, bars, category, format, empty, highlight = [], started, ticks }: {
   title: string;
   hint: string;
   /** The same story in words. */
@@ -71,6 +71,10 @@ export function BarChart({ title, hint, alt, bars, category, format, empty, high
   empty: string;
   /** Indexes of the bars that stand out. */
   highlight?: number[];
+  /** How many bars have begun. The ones after them are still to come and stay empty. */
+  started?: number;
+  /** Words under the chart, at the start of a bar. The number of bars is the end of the chart. */
+  ticks?: { at: number; label: string }[];
 }) {
   const max = Math.max(...bars.map((b) => b.value ?? 0), 0);
   const top = max > 0 ? bars.findIndex((b) => b.value === max) : -1;
@@ -82,7 +86,7 @@ export function BarChart({ title, hint, alt, bars, category, format, empty, high
       </Card>
     );
   }
-  const axis = [0, Math.floor(bars.length / 2), bars.length - 1];
+  const marks = ticks ?? [0, Math.floor(bars.length / 2), bars.length].map((i) => ({ at: i, label: bars[Math.min(i, bars.length - 1)]!.label }));
   return (
     <Card title={title} hint={hint}>
       <figure>
@@ -92,7 +96,7 @@ export function BarChart({ title, hint, alt, bars, category, format, empty, high
           </span>
         </div>
         <div role="img" aria-label={alt} style={categoryColor(category)} className="flex h-32 items-end gap-px sm:gap-0.5">
-          {bars.map((b, i) => (
+          {bars.map((b, i) => started !== undefined && i >= started ? <div key={i} className="flex-1" /> : (
             <div key={i} title={`${b.label}: ${b.value === null ? "not measured" : format(b.value)}`} className="flex h-full flex-1 items-end">
               <div
                 className={cn("w-full rounded-t-[2px]", b.value === null ? "bg-surface-3" : highlight.includes(i) ? "bg-current" : "bg-off/50")}
@@ -101,8 +105,11 @@ export function BarChart({ title, hint, alt, bars, category, format, empty, high
             </div>
           ))}
         </div>
-        <figcaption className="num type-hint mt-2 flex justify-between text-hint" aria-hidden>
-          {axis.map((i) => <span key={i}>{bars[i]?.label}</span>)}
+        <figcaption className="num type-hint relative h-6 border-t border-line text-hint" aria-hidden>
+          {marks.map((m) => {
+            const x = (m.at / bars.length) * 100;
+            return <span key={m.at} className="absolute top-2 whitespace-nowrap" style={{ insetInlineStart: `${x}%`, transform: `translateX(-${x}%)` }}>{m.label}</span>;
+          })}
         </figcaption>
       </figure>
     </Card>

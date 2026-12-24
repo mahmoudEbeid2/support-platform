@@ -1,40 +1,36 @@
 import type { MonitoringSettings } from "./config";
 
-export interface HealthInput {
-  sitesDown: number;
-  /** Open problems that don't take a site down and are not about an expiry date. */
-  warnings: number;
-  /** What expires within `EXPIRING_DAYS`, with its days left. */
-  expiring: { name: string; daysLeft: number }[];
-  expired: number;
+/** `tone` is the severity the problem is shown with: red is critical, amber a warning. */
+export interface HealthProblem {
+  tone: "bad" | "warn";
+  short: string;
 }
-export type HealthWeights = Pick<MonitoringSettings, "scoreDown" | "scoreWarning" | "scoreExpiring" | "scoreExpired">;
-
-/** "About to expire", for the score. */
-export const EXPIRING_DAYS = 7;
-
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+export type HealthWeights = Pick<MonitoringSettings, "scoreCritical" | "scoreWarning">;
+const NAMED = 3;
 
 /**
- * The overall health, 0 to 100.
+ * The overall health, 0 to 100, from the open problems on the dashboard:
  *
- *   score = 100 − down × scoreDown − warnings × scoreWarning − expiring × scoreExpiring − expired × scoreExpired
+ *   score = 100 − critical × scoreCritical − warnings × scoreWarning
  *
- * The weights are in the monitoring settings (4, 0.5, 1 and 4 unless changed).
- * Each part is rounded up to a whole point, so any problem costs at least one
- * and the parts of the breakdown always add up to what is missing from 100.
+ * Everything shown in red counts the same: a site that is down, one hidden from
+ * Google, something expired. The weights are in the monitoring settings, 4 and
+ * 0.5 unless changed. Rounded down, so it is only 100 when nothing is wrong.
  */
-export function healthScore({ sitesDown, warnings, expiring, expired }: HealthInput, w: HealthWeights) {
-  const only = expiring.length === 1 ? expiring[0] : undefined;
-  const parts = [
-    { points: sitesDown * w.scoreDown, reason: count(sitesDown, "site down", "sites down") },
-    { points: expired * w.scoreExpired, reason: count(expired, "thing expired", "things expired") },
-    { points: warnings * w.scoreWarning, reason: count(warnings, "warning", "warnings") },
-    {
-      points: expiring.length * w.scoreExpiring,
-      reason: only ? `${only.name} expires in ${count(only.daysLeft, "day", "days")}` : `${expiring.length} things expire within ${EXPIRING_DAYS} days`,
-    },
-  ];
-  const breakdown = parts.map((p) => ({ ...p, points: Math.ceil(p.points) })).filter((p) => p.points > 0);
-  return { score: Math.max(0, 100 - breakdown.reduce((sum, p) => sum + p.points, 0)), breakdown };
+export function healthScore(problems: HealthProblem[], w: HealthWeights) {
+  const part = (tone: HealthProblem["tone"], each: number, one: string, many: string) => {
+    const own = problems.filter((p) => p.tone === tone);
+    const names = [...new Set(own.map((p) => p.short))].map((name) => {
+      const n = own.filter((p) => p.short === name).length;
+      return n > 1 ? `${name} (${n})` : name;
+    });
+    const more = names.length - NAMED;
+    return {
+      points: own.length * each,
+      reason: `${own.length} ${own.length === 1 ? one : many}`,
+      detail: names.slice(0, NAMED).join(", ") + (more > 0 ? `, and ${more} more` : ""),
+    };
+  };
+  const breakdown = [part("bad", w.scoreCritical, "critical problem", "critical problems"), part("warn", w.scoreWarning, "warning", "warnings")].filter((p) => p.points > 0);
+  return { score: Math.max(0, Math.floor(100 - breakdown.reduce((total, p) => total + p.points, 0))), breakdown };
 }

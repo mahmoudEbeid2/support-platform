@@ -6,8 +6,12 @@ const config: NextConfig = {
   serverExternalPackages: ["pg", "pg-boss", "undici"],
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: "5mb" } },
   async redirects() {
-    // Old links in emails and bookmarks. The filters in the address stay.
-    return [{ source: "/monitoring", destination: "/dashboard", permanent: false }];
+    // Old links in emails and bookmarks. The table with its filters is on the Sites page now, and the query stays in the address.
+    const filters = ["q", "status", "client", "user", "registrar", "hosting", "columns"];
+    return [
+      ...["/dashboard", "/monitoring"].flatMap((source) => filters.map((key) => ({ source, has: [{ type: "query" as const, key }], destination: "/sites", permanent: false }))),
+      { source: "/monitoring", destination: "/dashboard", permanent: false },
+    ];
   },
   async headers() {
     return [

@@ -137,7 +137,7 @@ export default async function DesignPage() {
         </div>
         <div className="grid items-start gap-4 lg:grid-cols-[18rem_1fr]">
           <Card title="Overall health" hint="Drops when a site is down, a warning is open or something is about to expire">
-            <HealthOrb score={94} breakdown={[{ points: 4, reason: "one site down" }, { points: 1, reason: "two warnings" }, { points: 1, reason: "domain expiring in 5 days" }]} />
+            <HealthOrb score={94} breakdown={[{ points: 4, reason: "1 critical problem", detail: "Site down" }, { points: 1.5, reason: "3 warnings", detail: "Email records changed, Loads slowly (2)" }]} />
           </Card>
           <BarChart
             title="How fast sites loaded today" hint="Average load time of all sites, every 30 minutes" category="speed" empty="Nothing was measured today yet." format={formatSeconds} highlight={slowest}
@@ -148,8 +148,8 @@ export default async function DesignPage() {
         <Card title="Health score colors" hint="90 or more is green, 70 to 89 is yellow, less is red. Hover, focus or tap a score to see what lowered it.">
           <div className="grid gap-4 sm:grid-cols-3">
             <HealthOrb score={100} breakdown={[]} />
-            <HealthOrb score={82} breakdown={[{ points: 12, reason: "3 sites down" }, { points: 6, reason: "domain expired 2 days ago" }]} />
-            <HealthOrb score={58} breakdown={[{ points: 32, reason: "8 sites down" }, { points: 10, reason: "10 warnings" }]} />
+            <HealthOrb score={82} breakdown={[{ points: 16, reason: "4 critical problems", detail: "Site down (3), Domain expired 2 days ago" }, { points: 1.5, reason: "3 warnings", detail: "Pages are missing (3)" }]} />
+            <HealthOrb score={58} breakdown={[{ points: 40, reason: "10 critical problems", detail: "Site down (10)" }, { points: 1.5, reason: "3 warnings", detail: "Loads slowly (3)" }]} />
           </div>
         </Card>
         <Card title="Sites at a glance" hint="Out of 100 sites">

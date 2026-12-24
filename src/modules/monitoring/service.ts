@@ -40,6 +40,8 @@ export interface MonitoringFilters {
   /** Names as `listProviderNames` gives them. */
   registrar?: string;
   hosting?: string;
+  /** Only this one, archived or not. */
+  siteId?: string;
 }
 
 const sitemapSeen = alias(snapshots, "sitemap_seen");
@@ -49,14 +51,14 @@ const number = (t: typeof sitemapSeen | typeof wooSeen, field: string) => sql<nu
 /** Every site the user may see, the ones with problems first. */
 export async function listMonitoring(user: CurrentUser, f: MonitoringFilters = {}) {
   authorize(user, "monitoring.read");
-  const where: (SQL | undefined)[] = [siteScope(user), isNull(sites.archivedAt)];
+  const where: (SQL | undefined)[] = [siteScope(user), f.siteId ? eq(sites.id, f.siteId) : isNull(sites.archivedAt)];
   if (f.clientId) where.push(eq(sites.clientId, f.clientId));
   if (f.userId) {
     where.push(inArray(sites.id, db.select({ id: siteAccess.siteId }).from(siteAccess).where(eq(siteAccess.userId, f.userId))));
   }
   const rows = await db
     .select({
-      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, providers: siteProviders, siteStatus: sites.status, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt,
+      id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, providers: siteProviders, siteStatus: sites.status, clientId: sites.clientId, client: clients.name, createdAt: sites.createdAt, platform: sites.platform, hasWoocommerce: sites.hasWoocommerce,
       status: siteState.status, downSince: siteState.downSince, lastCheckedAt: siteState.lastCheckedAt, lastMs: siteState.lastMs, lastError: siteState.lastError,
       domainInfo: {
         expiresAt: domainInfo.expiresAt, manualExpiresAt: domainInfo.manualExpiresAt, source: domainInfo.source, error: domainInfo.error,

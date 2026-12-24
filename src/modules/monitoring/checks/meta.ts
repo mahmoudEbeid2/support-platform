@@ -23,6 +23,8 @@ export const CHECKS = {
 export type CheckKey = keyof typeof CHECKS;
 export const CHECK_KEYS = Object.keys(CHECKS) as CheckKey[];
 export const isCheckKey = (k: string): k is CheckKey => Object.hasOwn(CHECKS, k);
+/** Open problems of these kinds mean that the site is down. */
+export const DOWN_KINDS: readonly string[] = CHECK_KEYS.filter((k) => CHECKS[k].down);
 /** Checks of the hourly job. They never mark a site as down. */
 export const HOURLY = {
   domain: { label: "Domain", hint: "Expiry date, registry status, transfer lock and nameservers, and the daily search for providers." },

@@ -1,17 +1,15 @@
-import { Activity, CalendarClock, FileText, Gauge, Globe, Plus } from "lucide-react";
+import { Activity, ArrowRight, CalendarClock, FileText, Gauge, Globe, Plus } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requirePage } from "@/core/auth/session";
-import { listClients } from "@/core/clients/service";
 import { ackEventAction } from "@/core/events/actions";
 import { can, canEverywhere } from "@/core/permissions/can";
-import { assignableUsers } from "@/core/sites/service";
-import { getDashboard, listAssignments, slowest } from "@/modules/monitoring/dashboard";
+import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { Problems } from "@/modules/monitoring/ui/problems";
-import { SitesTable } from "@/modules/monitoring/ui/sites-table";
 import { BarChart, KpiCard, Ring, ShareBar } from "@/ui/charts";
 import { formatSeconds } from "@/ui/format";
 import { CountUp, HealthOrb } from "@/ui/health";
-import { Card, Empty, LinkButton, PageHeader } from "@/ui/kit";
+import { Card, Empty, LinkButton, PageHeader, textLink } from "@/ui/kit";
 import { LiveRefresh } from "@/ui/live-refresh";
 import { Sparkline } from "@/ui/sparkline";
 
@@ -26,14 +24,9 @@ const unknown = (hint: string, n: number) => (n ? `${hint}. ${n} not known yet` 
 
 export default async function DashboardPage() {
   const user = await requirePage("monitoring.read");
-  const [data, clients, people, assigned] = await Promise.all([
-    getDashboard(user),
-    can(user, "core.clients.read") ? listClients(user) : [],
-    canEverywhere(user, "core.sites.write") ? assignableUsers(user) : [],
-    listAssignments(user),
-  ]);
+  const data = await getDashboard(user);
   const { health, load, online, problems, checks, kpis, glance } = data;
-  if (!data.sites.length) {
+  if (!data.total) {
     return (
       <>
         <PageHeader title="Dashboard" />
@@ -41,6 +34,7 @@ export default async function DashboardPage() {
       </>
     );
   }
+  const opensSites = can(user, "core.sites.read");
   const top = Math.max(...load.today.map((v) => v ?? 0));
   const seconds = (ms: number) => formatSeconds(ms);
   const ofSites = `${glance.total} site${glance.total === 1 ? "" : "s"}`;
@@ -63,7 +57,7 @@ export default async function DashboardPage() {
             <Mini label="Online" hint="Last 30 days" value={online.percent === null ? "–" : <><CountUp value={online.percent} decimals={online.percent === 100 ? 0 : 2} />%</>}>
               <Sparkline {...extremes(online.line, (n) => `${n}%`)} category="uptime" range="Last 30 days, one point per day" />
             </Mini>
-            <Mini label="Problems open now" hint="Line: last 7 days" value={<CountUp value={problems.open.length} />}>
+            <Mini label="Problems open now" hint="Last 7 days" value={<CountUp value={problems.open.length} />}>
               <Sparkline {...extremes(problems.line, String)} category="uptime" range="Last 7 days" />
             </Mini>
           </Card>
@@ -87,7 +81,7 @@ export default async function DashboardPage() {
             </KpiCard>
             <KpiCard
               label="Slow sites" icon={Gauge} category="speed" hint={`Took more than ${kpis.slow.limit} sec, 3 times in a row`}
-              bars={{ values: kpis.slow.hours, caption: "Slow answers per hour, today", alt: `Slow answers per hour today, ${kpis.slow.hours.reduce((a, b) => a + b, 0)} in total` }}
+              bars={{ values: kpis.slow.hours, caption: "Slow sites per hour, today", alt: `Slow sites per hour today, ${kpis.slow.sites} now` }}
             >
               <CountUp value={kpis.slow.sites} />
             </KpiCard>
@@ -107,30 +101,23 @@ export default async function DashboardPage() {
           </div>
           <div className="grid gap-4 min-[1400px]:grid-cols-2">
             <BarChart
-              title="How fast sites loaded today" hint="Average load time of all sites, every 30 minutes" category="speed"
+              title="How fast sites loaded today" hint={`Average of all sites every 30 minutes, from midnight to now (${data.clock})`} category="speed"
               empty="Nothing was measured today yet." format={seconds} highlight={slowest(load.today)}
               alt={`Average load time every 30 minutes today. The slowest was ${seconds(top)} at ${clock(load.today.indexOf(top))}`}
+              started={load.started} ticks={[0, 12, 24, 36, 48].map((at) => ({ at, label: at === 48 ? "24:00" : clock(at) }))}
               bars={load.today.map((value, i) => ({ label: clock(i), value }))}
             />
-            <Card title="Sites at a glance" hint={`Out of ${ofSites}`}>
+            <Card title="Sites at a glance" hint={`Out of ${ofSites}`} actions={opensSites && <Link href="/sites" className={`${textLink} type-label inline-flex items-center gap-1`}>View all sites <ArrowRight size={14} aria-hidden className="rtl:rotate-180" /></Link>}>
               <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
                 <Ring value={glance.working} total={glance.total} label="Working now" hint="Answered the last check" category="uptime" />
                 <Ring value={glance.ssl} total={glance.total} label="SSL certificate OK" hint={unknown("More than 7 days left", glance.sslUnknown)} category="renewals-light" />
-                <Ring value={glance.domain} total={glance.total} label="Domain not expiring soon" hint={unknown("More than 30 days left", glance.domainUnknown)} category="renewals" />
+                <Ring value={glance.domain} total={glance.total} label="Domain OK" hint={unknown("More than 30 days left", glance.domainUnknown)} category="renewals" />
               </div>
             </Card>
           </div>
-          <Problems problems={problems.open} opensSites={can(user, "core.sites.read")} ack={ackEventAction} />
+          <Problems problems={problems.open} opensSites={opensSites} ack={ackEventAction} />
         </div>
       </div>
-
-      <SitesTable
-        sites={data.sites.map((s) => ({ ...s, userIds: assigned.filter((a) => a.siteId === s.id).map((a) => a.userId) }))}
-        dates={data.dates}
-        clients={clients.map((c) => ({ value: c.id, label: c.name }))}
-        people={people.map((p) => ({ value: p.id, label: p.name || p.email }))}
-        opensSites={can(user, "core.sites.read")}
-      />
     </div>
   );
 }

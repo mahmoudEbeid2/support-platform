@@ -1,6 +1,6 @@
 import type { events } from "@/core/events/schema";
 import { shortDuration } from "@/ui/format";
-import { checkLabel } from "./checks/meta";
+import { checkLabel, DOWN_KINDS } from "./checks/meta";
 import { daysLeft } from "./expiry";
 
 type Event = Pick<typeof events.$inferSelect, "type" | "payload" | "severity" | "createdAt" | "siteId">;
@@ -25,6 +25,29 @@ const TITLES: Record<string, string> = {
   noindex: "Site is hidden from Google",
   blocked: "Site blocks our checks",
 };
+/** Under a status or in a list, where it is clear that it is about the site. */
+const SHORT: Record<string, string> = {
+  ...TITLES,
+  slow: "Loads slowly",
+  redirect: "Redirects to another domain",
+  noindex: "Hidden from Google",
+  blocked: "Blocks our checks",
+  expiry_domain: "Domain expired",
+  expiry_renewal: "Renewal overdue",
+};
+const short = (kind: string) => SHORT[kind.split(":")[0]!] ?? `${checkLabel(kind)} problem`;
+/** Of the problems that don't take a site down, the ones that are critical. */
+const SERIOUS = ["noindex", "ssl", "woo", "domain_status", "expiry_domain"];
+
+/** Why a site is not simply "Working", in a few words: "Email records changed", "Server error (HTTP 500), and 1 more". */
+export function siteReason(problems: { kind: string; cause: string }[]) {
+  const rank = (kind: string) => (DOWN_KINDS.includes(kind) ? 0 : SERIOUS.includes(kind) ? 1 : 2);
+  const [worst] = [...problems].sort((a, b) => rank(a.kind) - rank(b.kind));
+  if (!worst) return null;
+  const text = DOWN_KINDS.includes(worst.kind) ? sentence(worst.cause).replace(/\.$/, "") : short(worst.kind);
+  return problems.length > 1 ? `${text}, and ${problems.length - 1} more` : text;
+}
+
 const NAMES: Record<string, string> = { domain: "Domain", ssl: "SSL certificate", renewal: "Renewal" };
 
 const sentence = (text: unknown) => {
@@ -49,27 +72,29 @@ export function problemText({ type, payload: p, createdAt }: Event, o: { now: Da
   const lasts = (title: string) => `${title} · ${shortDuration(o.now.getTime() - since.getTime())}`;
   switch (type) {
     case "monitoring.site_down":
-      return { title: lasts("Site is down"), text: `${sentence(p.cause)}${Number(p.attempts) > 1 ? ` We checked it ${p.attempts} times to be sure.` : ""}` };
+      return { title: lasts("Site is down"), short: "Site down", text: `${sentence(p.cause)}${Number(p.attempts) > 1 ? ` We checked it ${p.attempts} times to be sure.` : ""}` };
     case "monitoring.site_blocked":
-      return { title: lasts(TITLES.blocked!), text: `${sentence(p.cause)} Until then we can't tell if it is up or down.` };
+      return { title: lasts(TITLES.blocked!), short: SHORT.blocked!, text: `${sentence(p.cause)} Until then we can't tell if it is up or down.` };
     case "monitoring.expiry_soon":
     case "monitoring.expiry_urgent": {
       const at = new Date(String(p.expiresAt));
       const days = daysLeft(at, o.now);
       const when = days > 0 ? `expires in ${plural(days)}` : days === 0 ? "expired today" : `expired ${plural(-days)} ago`;
       const where = p.kind === "domain" && o.registrar ? ` at ${o.registrar}` : "";
+      const title = `${NAMES[String(p.kind)] ?? "Renewal"} ${when}`;
       return {
-        title: `${NAMES[String(p.kind)] ?? "Renewal"} ${when}`,
+        title,
+        short: title,
         text: days > 0 ? `Renew ${p.name}${where} before ${o.date(at)}.` : `${p.name} ended on ${o.date(at)}. Renew it${where} now.`,
       };
     }
     case "monitoring.registrar_changed":
-      return { title: "Domain moved to another registrar", text: `From ${p.from} to ${p.to}. If nobody planned it, contact the old registrar now.` };
+      return { title: "Domain moved to another registrar", short: "Domain moved to another registrar", text: `From ${p.from} to ${p.to}. If nobody planned it, contact the old registrar now.` };
     case "monitoring.email_provider_changed":
-      return { title: "Email provider changed", text: `From ${p.from} to ${p.to}. If nobody planned it, the client's email is at risk.` };
+      return { title: "Email provider changed", short: "Email provider changed", text: `From ${p.from} to ${p.to}. If nobody planned it, the client's email is at risk.` };
     case "monitoring.monitor_network_issue":
-      return { title: lasts("Our monitoring server has a network problem"), text: `${p.failed} of ${p.checked} sites failed together, so no site was marked as down. Checks can't be trusted until this is solved.` };
+      return { title: lasts("Our monitoring server has a network problem"), short: "Monitoring network problem", text: `${p.failed} of ${p.checked} sites failed together, so no site was marked as down. Checks can't be trusted until this is solved.` };
     default:
-      return { title: lasts(TITLES[String(p.check)] ?? `${checkLabel(p.check)} problem`), text: sentence(p.cause) };
+      return { title: lasts(TITLES[String(p.check)] ?? `${checkLabel(p.check)} problem`), short: short(String(p.check)), text: sentence(p.cause) };
   }
 }

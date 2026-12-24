@@ -4,7 +4,7 @@ import { CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { FormState } from "@/core/actions";
-import type { OpenProblem } from "@/modules/monitoring/dashboard";
+import type { OpenProblem } from "@/modules/monitoring/open-problems";
 import { ActionButton } from "@/ui/form";
 import { Badge, Button, Card } from "@/ui/kit";
 import { ProblemCard } from "@/ui/status";
@@ -30,7 +30,7 @@ export function Problems({ problems, opensSites, ack }: { problems: OpenProblem[
               key={p.id}
               tone={p.tone}
               title={p.title}
-              site={p.site && (opensSites ? <Link href={`/sites/${p.site.id}/monitoring`} className="underline-offset-4 hover:underline">{p.site.name}</Link> : p.site.name)}
+              site={p.site && (opensSites ? <Link href={`/sites/${p.site.id}`} className="underline-offset-4 hover:underline">{p.site.name}</Link> : p.site.name)}
               action={p.canAck ? <ActionButton action={() => ack(p.id)}>I&apos;m on it</ActionButton> : p.acked && <Badge>{p.ackedBy ? `${p.ackedBy} is on it` : "Someone is on it"}</Badge>}
             >
               {p.text}

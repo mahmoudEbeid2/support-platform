@@ -37,10 +37,8 @@ export const monitoringSettingsSchema = z.object({
     .transform((days) => [...new Set(days)].sort((a, b) => b - a)),
   controlUrls: z.array(httpUrl).min(1, "Enter at least one URL").max(5),
   /** Points each problem takes off the overall health. See `healthScore`. */
-  scoreDown: points,
+  scoreCritical: points,
   scoreWarning: points,
-  scoreExpiring: points,
-  scoreExpired: points,
 });
 export type MonitoringSettings = z.infer<typeof monitoringSettingsSchema>;
 
@@ -57,10 +55,8 @@ export const monitoringDefaults: MonitoringSettings = {
   concurrency: 10,
   expiryDays: [60, 30, 14, 7, 3, 1],
   controlUrls: ["https://www.cloudflare.com", "https://www.google.com", "https://www.wikipedia.org"],
-  scoreDown: 4,
+  scoreCritical: 4,
   scoreWarning: 0.5,
-  scoreExpiring: 1,
-  scoreExpired: 4,
 };
 
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" || v === null ? undefined : v), schema.optional());

@@ -35,7 +35,7 @@ export function CountUp({ value, decimals = 0 }: { value: number; decimals?: num
 const orbTone = (score: number) => (score >= 90 ? "ok" : score >= 70 ? "warn" : "bad");
 
 /** The score out of 100, in the color of its level. Hover, focus or tap shows what lowered it. */
-export function HealthOrb({ score, breakdown }: { score: number; breakdown: { points: number; reason: string }[] }) {
+export function HealthOrb({ score, breakdown }: { score: number; breakdown: { points: number; reason: string; detail?: string }[] }) {
   const tone = orbTone(score);
   return (
     <Tooltip
@@ -45,7 +45,7 @@ export function HealthOrb({ score, breakdown }: { score: number; breakdown: { po
         breakdown.length ? (
           <>
             <p className="mb-1 font-medium text-fg">What lowered it</p>
-            <ul className="space-y-1">{breakdown.map((b) => <li key={b.reason} className="flex gap-2"><span className="num w-6 shrink-0 text-end text-fg">−{b.points}</span><span><Numbers>{b.reason}</Numbers></span></li>)}</ul>
+            <ul className="space-y-1">{breakdown.map((b) => <li key={b.reason} className="flex gap-2"><span className="num w-8 shrink-0 text-end text-fg">−{b.points}</span><span><span className="block text-fg"><Numbers>{b.reason}</Numbers></span>{b.detail && <Numbers>{b.detail}</Numbers>}</span></li>)}</ul>
           </>
         ) : "Nothing lowers it now."
       }
