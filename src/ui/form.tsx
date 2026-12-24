@@ -7,7 +7,7 @@ import { Button, Notice, type ButtonVariant } from "./kit";
 import { toast } from "./toast";
 
 /** A form on a server action. Keeps what was typed when the action returns an error. */
-export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className = "space-y-4", clearOnSuccess, onDone, footer }: {
+export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className = "space-y-4", clearOnSuccess, onDone, footer, variant }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   submit: string;
   pendingLabel?: string;
@@ -17,6 +17,8 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
   /** Instead of the message in the form. */
   onDone?: (message: string) => void;
   footer?: ReactNode;
+  /** Of the submit button. Secondary when something else on the page matters more. */
+  variant?: ButtonVariant;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [state, dispatch, pending] = useActionState(async (prev: FormState, fd: FormData) => {
@@ -42,7 +44,7 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
       {state?.error && <Notice tone="error">{state.error}</Notice>}
       {state?.ok && !pending && !onDone && <Notice tone="ok">{state.ok}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>{pending ? pendingLabel : submit}</Button>
+        <Button type="submit" variant={variant} disabled={pending}>{pending ? pendingLabel : submit}</Button>
         {footer}
       </div>
     </form>

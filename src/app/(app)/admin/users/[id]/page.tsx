@@ -10,8 +10,10 @@ import { sendResetAction, setMemberStatusAction, setUserSitesAction, updateMembe
 import { getMember } from "@/core/users/service";
 import { isUuid } from "@/core/validation";
 import { Crumb } from "@/ui/crumbs";
-import { ActionButton, ActionForm } from "@/ui/form";
+import { ActionButton, SettingsForm } from "@/ui/form";
 import { Badge, Card, Field, PageHeader, Select } from "@/ui/kit";
+import { SitePicker } from "../site-picker";
+import { MemberStatus } from "../users-table";
 
 export const metadata: Metadata = { title: "User" };
 
@@ -35,22 +37,22 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
     <>
       <Crumb href={`/admin/users/${id}`} name={member.name || member.email} />
       <PageHeader
-        title={<>{member.name || member.email} <Badge tone={member.status === "active" ? "ok" : "neutral"}>{member.status}</Badge></>}
-        sub={member.name ? member.email : undefined}
+        title={member.name || member.email}
+        sub={<div className="flex flex-wrap items-center gap-2">{member.name && <span className="wrap-anywhere">{member.email}</span>}<Badge>{member.role}</Badge><MemberStatus status={member.status} /></div>}
       >
-        {member.status === "active" && <ActionButton action={sendResetAction.bind(null, id)}>Send password reset</ActionButton>}
+        {member.status === "active" && <ActionButton action={sendResetAction.bind(null, id)} confirm={`Email ${member.email} a link to choose a new password?`}>Send password reset</ActionButton>}
         {!self && (member.status === "active" ? (
-          <ActionButton variant="danger" action={setMemberStatusAction.bind(null, id, "disabled")} confirm={`Disable ${member.email}? They are signed out everywhere at once. You can enable them again.`}>Disable</ActionButton>
+          <ActionButton variant="danger" done="Disabled. They are signed out." action={setMemberStatusAction.bind(null, id, "disabled")} confirm={`Disable ${member.email}? They are signed out everywhere at once. You can enable them again.`}>Disable</ActionButton>
         ) : (
-          <ActionButton action={setMemberStatusAction.bind(null, id, "active")}>Enable</ActionButton>
+          <ActionButton done="Enabled. They can sign in again." action={setMemberStatusAction.bind(null, id, "active")}>Enable</ActionButton>
         ))}
       </PageHeader>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Card title="Role">
           {self ? (
             <p className="text-muted">Your role is {member.role}. You can&apos;t change your own role.</p>
           ) : (
-            <ActionForm action={updateMemberAction.bind(null, id)} submit="Save role">
+            <SettingsForm action={updateMemberAction.bind(null, id)} submit="Save role">
               <Field label="Role" hint="Changing it signs them out everywhere.">
                 <Select name="roleId" defaultValue={member.roleId}>
                   {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -63,26 +65,19 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
                   {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
               </Field>
-            </ActionForm>
+            </SettingsForm>
           )}
         </Card>
         {seesSites && (
           <Card title="Assigned sites">
-            <p className="mb-3 text-muted">
+            <p className="mb-4 text-muted">
               {member.siteScope === "all" ? "This role already sees every site. Assigning marks who is responsible." : "This role sees only these sites and those of its client."}
             </p>
             {sites.length ? (
-              <ActionForm action={setUserSitesAction.bind(null, member.userId)} submit="Save sites">
-                <div className="max-h-96 space-y-2 overflow-y-auto">
-                  {sites.map((s) => (
-                    <label key={s.id} className="flex items-center gap-2">
-                      <input type="checkbox" name="site" value={s.id} defaultChecked={assigned.includes(s.id)} />
-                      <span>{s.name} <span className="text-muted">{s.domain}</span></span>
-                    </label>
-                  ))}
-                </div>
-              </ActionForm>
-            ) : <p>No sites yet.</p>}
+              <SettingsForm action={setUserSitesAction.bind(null, member.userId)} submit="Save sites">
+                <SitePicker sites={sites.map(({ id, name, domain }) => ({ id, name, domain }))} assigned={assigned} />
+              </SettingsForm>
+            ) : <p className="text-muted">No sites yet.</p>}
           </Card>
         )}
       </div>
