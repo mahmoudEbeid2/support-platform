@@ -1,6 +1,6 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, List, LogOut, Mail, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, Link2, List, LogOut, Mail, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -18,7 +18,7 @@ import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
 import { Tooltip } from "./tooltip";
 
-const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound, mail: Mail, chat: MessageCircle };
+const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound, mail: Mail, chat: MessageCircle, link: Link2 };
 interface Page { label: string; href: string; icon: string; keywords?: string }
 interface Nav { main: Page[]; admin: Page[]; searchOnly: Page[] }
 interface Person { id: string; name: string; email: string; role: string }

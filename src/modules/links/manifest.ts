@@ -27,7 +27,7 @@ export const linksManifest: ModuleManifest = {
     { key: "links.manage", label: "Add and change designs and links, and approve them", siteScoped: true },
   ],
   defaultGrants: { admin: ["links.read", "links.manage"], developer: ["links.read", "links.manage"], designer: ["links.read", "links.manage"] },
-  nav: [],
+  nav: [{ label: "Links", href: "/links", icon: "link", permission: "links.read", order: 27, keywords: "design figma canva drive brand files staging" }],
   siteTabs: [{ key: "links", label: "Design & links", permission: "links.read", order: 27 }],
   kinds: {
     "links.new_version": { category: "design", label: "New version" },
