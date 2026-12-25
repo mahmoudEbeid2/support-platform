@@ -41,7 +41,7 @@ export const notifications = pgTable(
     eventId: uuid()
       .notNull()
       .references(() => events.id),
-    channel: text({ enum: ["email", "telegram"] }).notNull(),
+    channel: text({ enum: ["email", "telegram", "push"] }).notNull(),
     recipient: text().notNull(),
     status: text({ enum: ["pending", "sent", "failed"] }).notNull().default("pending"),
     attempts: integer().notNull().default(0),
@@ -74,7 +74,7 @@ export const deliveryLog = pgTable(
     id: id(),
     /** Null for an email to someone without a workspace. */
     workspaceId: uuid().references(() => workspaces.id),
-    channel: text({ enum: ["email", "telegram"] }).notNull(),
+    channel: text({ enum: ["email", "telegram", "push"] }).notNull(),
     provider: text(),
     recipient: text().notNull(),
     eventId: uuid().references(() => events.id),

@@ -8,6 +8,7 @@ import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { eventDef, getModule, modules } from "@/registry";
 import { runHooks } from "@/core/modules/hooks";
+import { tellOver } from "@/core/inbox/signal";
 import { events } from "./schema";
 import { renderEvent, withoutIcon } from "./service";
 
@@ -99,6 +100,7 @@ export async function ackEvent(user: CurrentUser, eventId: string) {
         data: event.siteId ? { siteId: event.siteId } : undefined,
       });
       await runHooks(tx, user.workspace.id, "eventAcked", user, event);
+      await tellOver(tx, user.workspace.id, [eventId]);
     }
   });
 }

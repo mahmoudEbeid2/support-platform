@@ -13,6 +13,7 @@ import { signal } from "@/core/live/signal";
 import { routeNews } from "@/core/notifications/rules/route";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
+import { pushRecipients } from "@/core/push/devices";
 import { peopleWho, type Member } from "@/core/recipients/people";
 import { emailConfigured } from "@/core/settings/sending";
 import { iconSrc } from "@/core/sites/icons";
@@ -21,7 +22,7 @@ import { findMentions } from "@/core/text/mentions";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { uuid } from "@/core/validation";
 import { findChannel, mayDo, messageScope, type Channel } from "./access";
-import { channelKey, EMAIL_AFTER_MINUTES, GENERAL, MAX_MESSAGE, messagePath, PAGE, REACTIONS } from "./constants";
+import { channelKey, EMAIL_AFTER_MINUTES, GENERAL, MAX_MESSAGE, messagePath, PAGE, PUSH_AFTER_SECONDS, REACTIONS } from "./constants";
 import { chatAttachments, chatCounters, chatMessages, chatReactions, chatReads } from "./schema";
 
 type Row = typeof chatMessages.$inferSelect;
@@ -224,12 +225,15 @@ async function tellMentioned(tx: Tx, user: CurrentUser, channel: Channel, m: Row
     title: `${who} mentioned you in ${channel.name}`, body: text.slice(0, 140), href: messagePath(m.siteId, m.seq), subjectId: m.id,
   })));
   const recipients: Recipient[] = [...((await emailConfigured(m.workspaceId)) ? to.emails.map((recipient) => ({ channel: "email" as const, recipient })) : []), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient }))];
-  if (!recipients.length) return;
-  await emitEvent(tx, {
+  const held = await heldUntil(tx, m.workspaceId, "info");
+  const mention = (to: Recipient[], seconds: number) => to.length > 0 && emitEvent(tx, {
     workspaceId: m.workspaceId, module: "chat", type: "chat.mentioned", dedupeKey: `chat.mentioned:${crypto.randomUUID()}`,
     payload: { messageId: m.id, siteId: m.siteId, channel: channel.name, who, text, seq: m.seq },
-    to: recipients, sendAt: new Date(Date.now() + EMAIL_AFTER_MINUTES * 60_000), held: await heldUntil(tx, m.workspaceId, "info"),
+    to, sendAt: new Date(Date.now() + seconds * 1000), held,
   });
+  await mention(recipients, EMAIL_AFTER_MINUTES * 60);
+  // Whoever has the channel open reads it before that, and then nothing is sent.
+  await mention(await pushRecipients(tx, m.workspaceId, to.pushes), PUSH_AFTER_SECONDS);
 }
 
 /** The emails about these messages that didn't go out yet. */
@@ -252,7 +256,7 @@ async function saveRead(tx: Tx, user: CurrentUser, siteId: string | null, seq: n
   const read = tx.select({ id: chatMessages.id }).from(chatMessages).where(and(eq(chatMessages.workspaceId, workspaceId), ofChannel(siteId), lte(chatMessages.seq, seq)));
   const seen = await tx.update(inboxItems).set({ readAt: new Date() }).where(and(eq(inboxItems.workspaceId, workspaceId), eq(inboxItems.userId, user.id), eq(inboxItems.category, "chat"), isNull(inboxItems.readAt), inArray(inboxItems.subjectId, read))).returning({ id: inboxItems.id });
   const [me] = await tx.select({ chat: users.telegramChatId }).from(users).where(eq(users.id, user.id));
-  await dropWaiting(tx, workspaceId, sql`${events.payload}->>'siteId' is not distinct from ${siteId} and (${events.payload}->>'seq')::bigint <= ${seq}`, [user.email.toLowerCase(), ...(me?.chat ? [me.chat] : [])]);
+  await dropWaiting(tx, workspaceId, sql`${events.payload}->>'siteId' is not distinct from ${siteId} and (${events.payload}->>'seq')::bigint <= ${seq}`, [user.email.toLowerCase(), ...(me?.chat ? [me.chat] : []), ...(await pushRecipients(tx, workspaceId, [user.id])).map((d) => d.recipient)]);
   await signal(tx, { w: workspaceId, t: "read", u: user.id });
   if (seen.length) await signal(tx, { w: workspaceId, t: "inbox", u: user.id });
 }

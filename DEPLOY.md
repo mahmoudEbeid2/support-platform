@@ -232,6 +232,8 @@ With both providers, the second one sends when the first one fails. "Send with t
 
 The Telegram bot works the same way: **Settings › Telegram**, with `TELEGRAM_BOT_TOKEN` as the fallback.
 
+Push notifications need two keys (VAPID). An Owner makes them once under **Settings › Notifications › Push notifications**. `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in `.env` are the fallback. Everyone then turns push on for their own phone or computer under **Your account › This device**. It needs https (or `http://localhost`), and `VAULT_KEY`. With new keys, every device has to be turned on again.
+
 An alert is not sent again when nobody can know whether it arrived, for example when the connection to the SMTP server breaks after it got the whole email. Then it is marked as failed, with that reason.
 
 ## Vault key

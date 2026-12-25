@@ -188,7 +188,7 @@ describe("sending with them", () => {
   it("the worker uses them for alerts", async () => {
     const f = fakes({ smtp: "connect ECONNREFUSED 127.0.0.1:465" });
     await sendTestAlert(owner());
-    while (await dispatchNotifications({ telegram: async () => {}, email: (to, m, key, o) => realSenders.email(to, m, key, { ...o, transports: f.transports }) }));
+    while (await dispatchNotifications({ telegram: async () => {}, push: async () => {}, email: (to, m, key, o) => realSenders.email(to, m, key, { ...o, transports: f.transports }) }));
     expect(f.got.filter((g) => g.mail.to === owner().email).map((g) => g.by)).toEqual(["smtp", "resend"]);
   });
 

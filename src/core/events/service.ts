@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
 import { addToInbox } from "@/core/inbox/service";
+import { tellOver } from "@/core/inbox/signal";
 import type { EventRecord, RenderedEvent, Severity } from "@/core/modules/types";
 import type { EmailProvider } from "@/core/notifications/email/config";
 import { LIVE_ONLY } from "@/core/notifications/categories";
@@ -8,6 +9,7 @@ import { quietUntil } from "@/core/notifications/quiet";
 import { routeNews, type Routed } from "@/core/notifications/rules/route";
 import { eventEscalations } from "@/core/notifications/schema";
 import { appUrl } from "@/core/notifications/send";
+import { pushRecipients } from "@/core/push/devices";
 import { alertList } from "@/core/recipients/resolve";
 import { getCoreSettings } from "@/core/settings/service";
 import { showPages, type PageFinding } from "@/core/pages/findings";
@@ -98,7 +100,7 @@ async function queue(tx: Executor, e: EventRow, to: Recipient[], o: { onlyProvid
 
 /** Hands an event to the people the rules found: in the app at once, and to the outbox for the rest. */
 export async function deliver(tx: Executor, e: EventRow, kind: string, to: Omit<Routed, "escalations">, o: { sendAt?: Date; escalated?: boolean } = {}) {
-  const out: Recipient[] = [...to.emails.map((recipient) => ({ channel: "email" as const, recipient })), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient }))];
+  const out: Recipient[] = [...to.emails.map((recipient) => ({ channel: "email" as const, recipient })), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient })), ...(await pushRecipients(tx, e.workspaceId, to.pushes))];
   if (out.length) await queue(tx, e, out, { ...o, held: await heldUntil(tx, e.workspaceId, e.severity) });
   if (!to.inApp.length) return;
   const def = eventDef(e.module, e.type)!;
@@ -123,7 +125,7 @@ export async function closeEvents(
   ex: Executor,
   e: { workspaceId: string; module: string; types: string[]; siteId?: string; payload?: Record<string, unknown> },
 ) {
-  await ex
+  const over = await ex
     .update(events)
     .set({ resolvedAt: new Date() })
     .where(
@@ -135,7 +137,9 @@ export async function closeEvents(
         e.siteId ? eq(events.siteId, e.siteId) : undefined,
         e.payload ? sql`${events.payload} @> ${JSON.stringify(e.payload)}::jsonb` : undefined,
       ),
-    );
+    )
+    .returning({ id: events.id });
+  await tellOver(ex, e.workspaceId, over.map((o) => o.id));
 }
 
 /** For what goes to the alert list and nobody else, such as a test. */

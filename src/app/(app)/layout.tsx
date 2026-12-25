@@ -2,9 +2,11 @@ import { cookies } from "next/headers";
 import { confirmPasswordAction, logoutAction } from "@/core/auth/actions";
 import { requireUser } from "@/core/auth/session";
 import { getInbox } from "@/core/inbox/service";
+import { db } from "@/core/db/client";
 import { getLiveStatus, getSystemWarnings } from "@/core/jobs/service";
 import { can } from "@/core/permissions/can";
 import { navFor } from "@/core/permissions/nav";
+import { getCoreSettings } from "@/core/settings/service";
 import { listSites } from "@/core/sites/service";
 import { unreadByChannel } from "@/modules/chat/service";
 import { searchVault } from "@/modules/vault/search";
@@ -16,13 +18,14 @@ import { Shell } from "@/ui/shell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [warnings, live, sites, inbox, vault, unread, jar] = await Promise.all([
+  const [warnings, live, sites, inbox, vault, unread, { quietFrom, quietTo }, jar] = await Promise.all([
     can(user, "core.jobs.read") ? getSystemWarnings(user) : [],
     getLiveStatus(user),
     can(user, "core.sites.read") ? listSites(user) : [],
     getInbox(user),
     can(user, "vault.read") ? searchVault(user) : [],
     can(user, "chat.read") ? unreadByChannel(user) : {},
+    getCoreSettings(db, user.workspace.id),
     cookies(),
   ]);
   return (
@@ -34,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       person={{ id: user.id, name: user.name, email: user.email, role: user.role.name }}
       live={live}
       inbox={inbox}
+      quiet={{ from: quietFrom, to: quietTo, timezone: user.workspace.timezone }}
       unread={unread}
       rail={railState(jar.get(RAIL_COOKIE)?.value)}
       signOut={logoutAction}

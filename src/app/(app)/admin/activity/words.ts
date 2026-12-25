@@ -1,5 +1,8 @@
 /** What an action did, to put after the person's name: "changed the site". */
 export const ACTIONS: Record<string, string> = {
+  "account.push_on": "turned on push notifications for a device",
+  "account.push_off": "removed a device from push notifications",
+  "account.push_rename": "renamed one of their devices",
   "account.telegram_connect": "connected their Telegram",
   "account.telegram_disconnect": "disconnected their Telegram",
   "account.mute": "switched off some of their own notifications",
@@ -49,6 +52,7 @@ export const ACTIONS: Record<string, string> = {
   "role.update": "changed the role",
   "role.delete": "deleted the role",
   "settings.email": "changed the settings of",
+  "settings.push": "changed the keys for",
   "settings.two_factor": "changed who needs two-factor sign-in",
   "settings.update": "changed the workspace settings",
   "site.create": "added the site",

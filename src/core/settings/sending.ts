@@ -204,9 +204,11 @@ export const resendInput = z.object(senderInput);
 /** Empty: it stays as it is. */
 const newSecret = z.string().trim().max(500).regex(/^\P{Cc}*$/u, "Use one line").default("");
 
-const SECRET_WORD: Record<SecretName, string> = { smtp_password: "smtpPassword", resend_api_key: "resendApiKey", telegram_bot_token: "telegramBotToken" };
+/** The ones of these pages. The key for push has its own rules, see `core/push/keys`. */
+export type SendingSecret = Exclude<SecretName, "vapid_private_key">;
+const SECRET_WORD: Record<SendingSecret, string> = { smtp_password: "smtpPassword", resend_api_key: "resendApiKey", telegram_bot_token: "telegramBotToken" };
 
-async function putSecret(tx: Tx, user: CurrentUser, stored: Stored, name: SecretName, value: string) {
+async function putSecret(tx: Tx, user: CurrentUser, stored: Stored, name: SendingSecret, value: string) {
   const id = stored.secrets[name]?.id ?? randomUUID();
   const valueEnc = encrypt(value, placeOf(id));
   await tx.insert(workspaceSecrets).values({ id, workspaceId: user.workspace.id, name, valueEnc, changedBy: user.id })
@@ -266,7 +268,8 @@ export async function saveProvider(user: CurrentUser, provider: EmailProvider, i
   });
 }
 
-export async function removeSecret(user: CurrentUser, name: SecretName, by: Confirmed) {
+export async function removeSecret(user: CurrentUser, name: SendingSecret, by: Confirmed) {
+  if (!Object.hasOwn(SECRET_WORD, name)) throw new UserError("Unknown setting.");
   await change(user, by, async (tx, stored) => {
     const row = stored.secrets[name];
     if (!row) return {};

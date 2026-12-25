@@ -105,6 +105,11 @@ export interface EventTypeDef {
   history?: false;
   /** For events that belong to an open problem. */
   problem?(event: EventFacts, ctx: { now: Date; date(d: Date): string }): ProblemInfo;
+  /**
+   * For the short message on a phone, where the usual one says too much. It shows on
+   * a locked screen, so never what a person wrote.
+   */
+  push?(event: EventRecord): { title?: string; body?: string; url?: string; tag?: string; category?: NewsCategory };
   /** `link` turns an app path into an absolute URL, `date` formats in the workspace timezone. */
   render(event: EventRecord, ctx: { link(path: string): string; date(d: Date): string }): RenderedEvent;
 }

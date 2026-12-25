@@ -70,7 +70,7 @@ it("the choice in the settings wins, and SMTP can have its own sender", () => {
 });
 
 describe("sending alerts", () => {
-  const silent: Senders = { email: async () => {}, telegram: async () => {} };
+  const silent: Senders = { email: async () => {}, telegram: async () => {}, push: async () => {} };
   beforeEach(async () => {
     setEnv({ ...RESEND, ...SMTP });
     // The dispatcher works on all workspaces, so start from an empty queue.

@@ -32,5 +32,5 @@ export const inboxItems = pgTable(
     readAt: ts(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.userId, t.readAt, t.createdAt), index().on(t.subjectId)],
+  (t) => [index().on(t.userId, t.readAt, t.createdAt), index().on(t.subjectId), index().on(t.eventId)],
 );

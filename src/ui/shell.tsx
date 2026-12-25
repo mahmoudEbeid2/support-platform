@@ -1,11 +1,12 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, Link2, List, LogOut, Mail, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Bell, Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, Link2, List, LogOut, Mail, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import type { Inbox } from "@/core/inbox/service";
 import type { LiveStatus } from "@/core/jobs/service";
+import { Alerts, SoundPill } from "./alerts";
 import { cn } from "./cn";
 import { CommandPalette } from "./command";
 import { Breadcrumb, CrumbProvider } from "./crumbs";
@@ -16,6 +17,7 @@ import { LiveBadge } from "./live";
 import { LiveFeed, useLiveState } from "./live-feed";
 import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
+import type { QuietHours } from "./sound-rules";
 import { Tooltip } from "./tooltip";
 
 const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound, mail: Mail, chat: MessageCircle, link: Link2 };
@@ -79,7 +81,7 @@ function UserMenu({ person, signOut, full, onNavigate }: { person: Person; signO
       align="start"
       side="top"
       header={<><p className="type-label truncate text-fg">{person.name || person.email}</p>{person.name && <p className="type-hint truncate text-muted">{person.email}</p>}<p className="type-hint text-muted">{person.role}</p></>}
-      groups={[[{ label: "Your account", icon: UserRound, onSelect: () => { router.push("/account"); onNavigate?.(); } }, { label: "Two-factor sign-in", icon: Shield, onSelect: () => { router.push("/account#2fa"); onNavigate?.(); } }], [{ label: "Sign out", icon: LogOut, disabled: pending, onSelect: () => start(signOut) }]]}
+      groups={[[{ label: "Your account", icon: UserRound, onSelect: () => { router.push("/account"); onNavigate?.(); } }, { label: "Notifications", icon: Bell, onSelect: () => { router.push("/account#notifications"); onNavigate?.(); } }, { label: "Two-factor sign-in", icon: Shield, onSelect: () => { router.push("/account#2fa"); onNavigate?.(); } }], [{ label: "Sign out", icon: LogOut, disabled: pending, onSelect: () => start(signOut) }]]}
       trigger={
         <button type="button" aria-label="Your account" className="flex h-9 w-full items-center gap-2 rounded-control px-1 text-start hover:bg-surface-3">
           <Avatar name={person.name || person.email} />
@@ -102,7 +104,7 @@ const Brand = ({ title, full }: { title: string; full?: boolean }) => (
 );
 
 /** The frame around every page: the rail (a sheet on a phone), the top bar and the content. */
-export function Shell({ title, nav, sites, found, person, live, rail, inbox, unread, signOut, children }: {
+export function Shell({ title, nav, sites, found, person, live, rail, inbox, quiet, unread, signOut, children }: {
   title: string;
   nav: Nav;
   sites: { id: string; name: string; domain: string }[];
@@ -113,6 +115,7 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, unr
   rail: RailState;
   /** Null for people who never get news. */
   inbox: Inbox | null;
+  quiet: QuietHours;
   /** Chat messages, by channel. */
   unread: Record<string, number>;
   signOut: () => Promise<void>;
@@ -132,6 +135,7 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, unr
 
   return (
     <LiveFeed userId={person.id} unread={unread}><InboxProvider initial={inbox}><CrumbProvider>
+      <Alerts userId={person.id} quiet={quiet} />
       <div data-rail={state} className="md:flex">
         <a href="#content" className="sr-only z-50 rounded-control bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Skip to content</a>
         <aside className="sticky top-0 hidden h-dvh w-[46px] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-e border-line bg-surface-1 px-1 pb-3 rail-open:w-52 rail-open:px-2 md:flex">
@@ -161,6 +165,7 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, unr
             </Sheet>
             <Breadcrumb pages={[...pages, { href: "/account", label: "Your account" }, { href: "/notifications", label: "Notifications" }]} />
             <LiveBadge initial={live} />
+            {inbox && <SoundPill />}
             <InboxBell />
             <CommandPalette
               groups={[

@@ -20,6 +20,7 @@ export const chatManifest: ModuleManifest = {
     /** Only carries an email to who was mentioned and didn't read it. */
     "chat.mentioned": {
       severity: "info", readPermission: "chat.read",
+      push: ({ payload: p }) => ({ title: `${p.who} mentioned you`, body: `In ${p.channel}`, url: messagePath((p.siteId as string | null) ?? null, Number(p.seq)), tag: `chat:${p.messageId}`, category: "chat" }),
       render: ({ payload: p }, { link }) => ({
         title: `${p.who} mentioned you in ${p.channel}`,
         lines: [String(p.text)],

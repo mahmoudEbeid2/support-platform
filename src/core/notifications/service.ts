@@ -15,6 +15,9 @@ import { LIVE_ONLY } from "./categories";
 import { type EmailProvider, emailSetup, type MailConfig, providerName } from "./email/config";
 import { explain } from "./email/explain";
 import { type Delivery, DeliveryError, type DeliverOptions } from "./email/deliver";
+import { pushMessage, type PushPayload } from "@/core/push/message";
+import { deviceLabels, sendToDevice } from "@/core/push/devices";
+import { PushError } from "@/core/push/send";
 import { deliverTo } from "./rules/route";
 import { eventEscalations, notificationRules } from "./schema";
 import { type Email, sendEmail, sendTelegram } from "./send";
@@ -26,11 +29,14 @@ const CLAIM_MINUTES = 5;
 export interface Senders {
   email(to: string, m: RenderedEvent, notificationId: string, options: DeliverOptions): Promise<Delivery | void>;
   telegram(chatId: string, m: RenderedEvent, token: string): Promise<void>;
+  /** `make` writes the message for the owner of the device, or null when they may not see it any more. */
+  push(deviceId: string, make: (user: CurrentUser) => PushPayload | null): Promise<void>;
 }
 
 export const realSenders: Senders = {
   email: (to, m, id, options) => sendEmail({ to, subject: m.title, lines: m.lines, actions: m.actions, pages: m.pages, idempotencyKey: id }, options),
   telegram: (chatId, m, token) => sendTelegram(token, chatId, m),
+  push: (deviceId, make) => sendToDevice(deviceId, make),
 };
 
 type Row = typeof notifications.$inferSelect;
@@ -39,11 +45,11 @@ const change = (id: string, values: Partial<Row>) => db.update(notifications).se
 const FROM_STATUS = { sent: "sent", pending: "retry", failed: "failed" } as const;
 
 /** Writes down how one attempt went. A log that can't be written must not send the message again. */
-async function logDelivery(n: Row, about: string, result: Partial<Row>) {
+async function logDelivery(n: Row, recipient: string, about: string, result: Partial<Row>) {
   await db
     .insert(deliveryLog)
     .values({
-      workspaceId: n.workspaceId, channel: n.channel, recipient: n.recipient, eventId: n.eventId, about, attempts: n.attempts,
+      workspaceId: n.workspaceId, channel: n.channel, recipient, eventId: n.eventId, about, attempts: n.attempts,
       provider: n.channel === "telegram" ? "telegram" : result.provider, status: FROM_STATUS[result.status!],
       failures: result.failures?.length ? result.failures : null,
       error: result.error ?? (result.failures?.length ? result.failures.map((f) => `${providerName[f.provider]}: ${f.error}`).join(" · ") : null),
@@ -57,7 +63,7 @@ async function logDelivery(n: Row, about: string, result: Partial<Row>) {
  * the next attempt, the worker died in between. Resend knows the email by its key,
  * so asking it again is safe. SMTP can't tell, so then we stop.
  */
-async function attempt(n: Row, message: RenderedEvent, senders: Senders, config: MailConfig): Promise<Partial<Row>> {
+async function attempt(n: Row, message: RenderedEvent, push: Parameters<Senders["push"]>[1], senders: Senders, config: MailConfig): Promise<Partial<Row> & { gone?: true }> {
   const done = { status: "sent" as const, sentAt: new Date(), error: null };
   if (n.trying === "smtp") {
     return { status: "failed", trying: null, error: "SMTP: the worker stopped while it was sending, so the email may have arrived. It was not sent again." };
@@ -67,6 +73,10 @@ async function attempt(n: Row, message: RenderedEvent, senders: Senders, config:
       await senders.telegram(n.recipient, message, await telegramToken(n.workspaceId));
       return { ...done, sentAt: new Date() };
     }
+    if (n.channel === "push") {
+      await senders.push(n.recipient, push);
+      return { ...done, sentAt: new Date() };
+    }
     const sent = await senders.email(n.recipient, message, n.id, {
       config,
       only: n.onlyProvider ?? n.trying ?? undefined,
@@ -74,7 +84,9 @@ async function attempt(n: Row, message: RenderedEvent, senders: Senders, config:
     });
     return { ...done, sentAt: new Date(), trying: null, provider: sent?.provider, failures: sent?.failures.length ? sent.failures : null };
   } catch (err) {
-    const again = !n.onlyProvider && (!(err instanceof DeliveryError) || err.again) && n.attempts < MAX_ATTEMPTS;
+    const again = !n.onlyProvider && (err instanceof DeliveryError ? err.again : err instanceof PushError ? err.kind === "again" : true) && n.attempts < MAX_ATTEMPTS;
+    // The device was removed, and it is off the list already.
+    if (err instanceof PushError && err.kind === "gone") return { status: "failed", error: err.message, gone: true };
     const backoffSeconds = Math.min(30 * 2 ** (n.attempts - 1), 3600);
     return {
       status: again ? "pending" : "failed",
@@ -142,11 +154,11 @@ export async function escalateDue() {
 }
 
 /** Says that messages don't arrive: once a day for each channel, and never about itself. */
-async function reportFailure(n: Row, type: string, error: string | null) {
+async function reportFailure(n: Row, recipient: string, type: string, error: string | null) {
   if (type === "alert.test" || type === "delivery.failing") return;
   await emitEvent(db, {
     workspaceId: n.workspaceId, module: "core", type: "delivery.failing", dedupeKey: `delivery.failing:${n.channel}:${new Date().toISOString().slice(0, 10)}`,
-    payload: { channel: n.channel, recipient: n.recipient, error },
+    payload: { channel: n.channel, recipient, error },
   }).catch((err: Error) => console.error("[notifications] report:", err.message));
 }
 
@@ -178,14 +190,18 @@ export async function dispatchNotifications(senders: Senders = realSenders) {
     .leftJoin(sites, eq(sites.id, events.siteId))
     .where(inArray(notifications.id, claimed.map((c) => c.id)));
 
+  // Looked up before: a device that is gone has no name any more.
+  const device = await deviceLabels(rows.flatMap(({ n }) => (n.channel === "push" ? n.recipient : [])));
   await Promise.all(
     rows.map(async ({ n, e, timezone, site }) => {
+      const recipient = n.channel === "push" ? device(n.recipient) : n.recipient;
       const message = renderEvent(e.module, { ...e, site }, timezone);
       if (n.escalated) message.title = `Nobody is on it yet: ${message.title}`;
-      const result = await attempt(n, message, senders, await mailConfig(n.workspaceId));
+      const { gone, ...result } = await attempt(n, message, (user) => pushMessage(user, n, e, site, timezone), senders, await mailConfig(n.workspaceId));
       await change(n.id, result);
-      await logDelivery(n, e.type, result);
-      if (result.status === "failed") await reportFailure(n, e.type, result.error ?? null);
+      await logDelivery(n, recipient, e.type, result);
+      // Somebody removed the app or cleared the browser. Nothing is broken.
+      if (result.status === "failed" && !gone) await reportFailure(n, recipient, e.type, result.error ?? null);
     }),
   );
   return rows.length;
@@ -208,7 +224,7 @@ export async function sendTestAlert(user: CurrentUser, onlyProvider?: EmailProvi
 
 export async function recentNotifications(user: CurrentUser) {
   authorize(user, "core.settings.manage");
-  return db
+  const rows = await db
     .select({
       id: notifications.id, channel: notifications.channel, recipient: notifications.recipient,
       status: notifications.status, error: notifications.error, provider: notifications.provider, failures: notifications.failures, bundled: notifications.bundled, heldUntil: notifications.heldUntil, createdAt: notifications.createdAt, type: events.type,
@@ -218,6 +234,8 @@ export async function recentNotifications(user: CurrentUser) {
     .where(eq(notifications.workspaceId, user.workspace.id))
     .orderBy(sql`${notifications.createdAt} desc`)
     .limit(10);
+  const device = await deviceLabels(rows.flatMap((r) => (r.channel === "push" ? r.recipient : [])));
+  return rows.map((r) => (r.channel === "push" ? { ...r, recipient: device(r.recipient) } : r));
 }
 
 /** Sends an email that isn't about an event, such as an invitation, and writes it down. `about` says which kind. */

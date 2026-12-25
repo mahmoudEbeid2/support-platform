@@ -2,9 +2,8 @@
 
 import { CircleAlert, CircleCheck, Server } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { SecretName } from "@/core/secrets/schema";
 import { removeSecretAction } from "@/core/settings/sending-actions";
-import type { SecretView, Source } from "@/core/settings/sending";
+import type { SecretView, SendingSecret, Source } from "@/core/settings/sending";
 import { ActionButton } from "@/ui/form";
 import { Badge, Button, Notice } from "@/ui/kit";
 import { PasswordField } from "@/ui/password-field";
@@ -13,7 +12,7 @@ import { PasswordField } from "@/ui/password-field";
 export const SourceNote = ({ source }: { source: Source }) => <>{source === "dashboard" ? "Dashboard" : source === "env" ? "Server env" : "Not set"}</>;
 
 /** Can be written, never read back. */
-export function SecretField({ label, name, view, locked, hint }: { label: string; name: SecretName; view: SecretView; locked: boolean; hint?: ReactNode }) {
+export function SecretField({ label, name, view, locked, hint }: { label: string; name: SendingSecret; view: SecretView; locked: boolean; hint?: ReactNode }) {
   const [replacing, setReplacing] = useState(false);
   if (view.source === "dashboard" && !replacing) {
     return (

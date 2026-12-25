@@ -43,6 +43,10 @@ export const ticketsManifest: ModuleManifest<TicketSettings> = {
     /** Only carries an email to one person. */
     "tickets.ticket_update": {
       severity: "info", readPermission: "tickets.read",
+      push: ({ payload: p }) => {
+        const [last, ...more] = [...((p.updates ?? []) as TicketUpdate[])].reverse();
+        return { title: `${more.length || !last ? `${more.length + 1} updates` : last.what}: #${p.number} ${p.title}`, body: String(p.site ?? ""), url: ticketPath(Number(p.number)), tag: `ticket:${p.ticketId}`, category: "tickets" };
+      },
       render: ({ payload: p }, { link }) => {
         const updates = (p.updates ?? []) as TicketUpdate[];
         const about = `#${p.number} ${p.title}`;

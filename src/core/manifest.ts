@@ -82,7 +82,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
   kinds: {
     "core.job": { category: "system", label: "A job doesn't run" },
     "core.worker": { category: "system", label: "The worker was off" },
-    "core.delivery": { category: "system", label: "Emails or Telegram messages fail" },
+    "core.delivery": { category: "system", label: "Emails, Telegram or push messages fail" },
   },
   events: {
     "job.stale": {
@@ -125,7 +125,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
       severity: "warning",
       readPermission: "core.settings.manage",
       render: (e, { link }) => ({
-        title: `🟡 ${e.payload.channel === "email" ? "An email" : "A Telegram message"} could not be sent`,
+        title: `🟡 ${e.payload.channel === "email" ? "An email" : e.payload.channel === "push" ? "A push notification" : "A Telegram message"} could not be sent`,
         lines: [`To: ${e.payload.recipient}`, String(e.payload.error ?? "")].filter(Boolean),
         actions: [{ label: "Open settings", href: link("/admin/settings") }],
       }),
@@ -134,6 +134,8 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     "news.summary": {
       severity: "info",
       readPermission: "core.sites.read",
+      path: () => "/notifications",
+      push: () => ({ body: "Open the app to see them." }),
       render: (e, { link, date }) => {
         const items = (e.payload.items ?? []) as { title: string; at: string }[];
         return {

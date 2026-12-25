@@ -5,8 +5,7 @@ import { confirmedNow } from "@/core/auth/confirm-cookie";
 import { requireUser } from "@/core/auth/session";
 import type { EmailProvider } from "@/core/notifications/email/config";
 import { sendTestEmail, sendTestTelegram } from "@/core/notifications/service";
-import type { SecretName } from "@/core/secrets/schema";
-import { removeSecret, saveProvider, saveTelegram, setPrimary } from "./sending";
+import { removeSecret, saveProvider, saveTelegram, setPrimary, type SendingSecret } from "./sending";
 
 export async function saveProviderAction(provider: EmailProvider, _: FormState, fd: FormData) {
   return mutate(async () => {
@@ -22,7 +21,7 @@ export async function setPrimaryAction(provider: EmailProvider) {
   });
 }
 
-export async function removeSecretAction(name: SecretName) {
+export async function removeSecretAction(name: SendingSecret) {
   return mutate(async () => {
     const user = await requireUser();
     await removeSecret(user, name, await confirmedNow(user));

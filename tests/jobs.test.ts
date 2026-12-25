@@ -12,7 +12,7 @@ import { updateWorkspaceSettings } from "@/core/settings/service";
 import { setupWorkspace } from "./helpers";
 
 const ok = async () => ({ processed: 1, errors: [] });
-const silent: Senders = { email: async () => {}, telegram: async () => {} };
+const silent: Senders = { email: async () => {}, telegram: async () => {}, push: async () => {} };
 
 describe("notifications", () => {
   // The dispatcher works on all workspaces, so start from an empty queue.
@@ -34,6 +34,7 @@ describe("notifications", () => {
     const senders: Senders = {
       email: async (to, m) => void sent.push(`email ${to} ${m.title}`),
       telegram: async (to, m) => void sent.push(`telegram ${to} ${m.title}`),
+      push: async () => {},
     };
     await Promise.all([dispatchNotifications(senders), dispatchNotifications(senders)]);
     expect(sent.sort()).toEqual(['email ops@example.com 🟢 Job "Test job" is running again', 'telegram -100123 🟢 Job "Test job" is running again']);

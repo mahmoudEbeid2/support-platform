@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { requirePage } from "@/core/auth/session";
 import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITY_LABELS } from "@/core/notifications/categories";
 import { deleteOverrideAction, deleteRuleAction } from "@/core/notifications/rules/actions";
+import { pushSettings } from "@/core/push/keys";
 import { listRules, ruleOptions, usedCategories, type RuleView } from "@/core/notifications/rules/service";
 import { ActionButton } from "@/ui/form";
 import { Badge, Card, Table } from "@/ui/kit";
@@ -10,6 +11,7 @@ import { NewsIcon } from "@/ui/news";
 import { TargetChips } from "@/ui/target-chip";
 import { SettingsFrame } from "../settings-frame";
 import { ChannelSwitch, RuleSwitch } from "./channel-switch";
+import { PushCard } from "./push-card";
 import { QuietForm } from "./quiet-form";
 import { OverrideDialog, RuleDialog } from "./rule-dialog";
 
@@ -20,6 +22,7 @@ const minutes = (n: number) => (n % 60 ? `${n} min` : `${n / 60} h`);
 export default async function NotificationRulesPage() {
   const user = await requirePage("core.settings.manage");
   const [{ rules, overrides, kinds, quiet }, options] = await Promise.all([listRules(user), ruleOptions(user)]);
+  const push = user.isOwner ? await pushSettings(user) : null;
   const categories = usedCategories(user);
   const label = (r: RuleView) => [CATEGORY_LABELS[r.category].label, r.name].filter(Boolean).join(": ");
   const kindLabel = (key: string) => kinds.find((k) => k.key === key)?.label ?? key;
@@ -29,7 +32,7 @@ export default async function NotificationRulesPage() {
     return [first, second].filter(Boolean).join(", ") + (rest.length ? ` and ${rest.length} more` : "");
   };
   return (
-    <SettingsFrame user={user} here="/admin/settings/notifications" title="Who hears about what?" sub="The bell, email and Telegram, for each kind of news." action={<RuleDialog categories={categories} kinds={kinds} options={options} />}>
+    <SettingsFrame user={user} here="/admin/settings/notifications" title="Who hears about what?" sub="The bell, email, Telegram and push, for each kind of news." action={<RuleDialog categories={categories} kinds={kinds} options={options} />}>
       <Table head={[{ label: "About", className: "md:w-1/3" }, { label: "Who", className: "w-1/4 max-sm:hidden" }, ...CHANNELS.map((c) => ({ label: CHANNEL_LABELS[c], className: "max-md:hidden" })), { label: "How bad", className: "max-xl:hidden" }, <span key="on" className="block text-end">On</span>]}>
         {categories.map((c) => (
           <Fragment key={c}>
@@ -78,9 +81,10 @@ export default async function NotificationRulesPage() {
           </ul>
         ) : <p className="text-muted">Every site follows the rules above.</p>}
       </Card>
-      <Card title="Quiet hours" hint="Only critical news goes out by email and Telegram then. The rest comes in one summary at the end. The bell always gets everything.">
+      <Card title="Quiet hours" hint="Only critical news goes out by email, Telegram and push then. The rest comes in one summary at the end. The bell always gets everything.">
         <QuietForm from={quiet.from} to={quiet.to} timezone={user.workspace.timezone} />
       </Card>
+      {push && <div id="push"><PushCard {...push} /></div>}
     </SettingsFrame>
   );
 }

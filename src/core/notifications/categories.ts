@@ -20,9 +20,12 @@ export const CATEGORY_LABELS: Record<NewsCategory, { label: string; hint: string
 /** What a site that isn't live doesn't alert about. It still has to be paid for. */
 export const LIVE_ONLY: readonly NewsCategory[] = ["uptime", "speed", "content"];
 
-export const CHANNELS = ["in_app", "email", "telegram"] as const;
+export const CHANNELS = ["in_app", "email", "telegram", "push"] as const;
 export type Channel = (typeof CHANNELS)[number];
-export const CHANNEL_LABELS: Record<Channel, string> = { in_app: "In the app", email: "Email", telegram: "Telegram" };
+export const CHANNEL_LABELS: Record<Channel, string> = { in_app: "In the app", email: "Email", telegram: "Telegram", push: "Push" };
+
+/** Where something critical rings until someone is on it: a site is down, or someone is at the passwords. The rest can wait for a person to look. */
+export const ALARM_CATEGORIES: readonly NewsCategory[] = ["uptime", "vault"];
 
 export const SEVERITIES = ["info", "warning", "critical"] as const;
 export type NewsSeverity = (typeof SEVERITIES)[number];

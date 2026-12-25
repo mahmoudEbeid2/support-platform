@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { tellOver } from "@/core/inbox/signal";
 import { diff, logUserAction } from "@/core/activity/service";
 import { clients } from "@/core/clients/schema";
 import { db, type Executor } from "@/core/db/client";
@@ -288,7 +289,7 @@ export async function acceptChange(user: CurrentUser, siteId: string, kind: Base
       .insert(baselines)
       .values({ workspaceId: user.workspace.id, siteId, kind, ...set })
       .onConflictDoUpdate({ target: [baselines.siteId, baselines.kind], set });
-    await tx
+    const taken = await tx
       .update(events)
       .set({ ackedAt: now, ackedBy: user.id })
       .where(
@@ -296,7 +297,9 @@ export async function acceptChange(user: CurrentUser, siteId: string, kind: Base
           eq(events.siteId, siteId), eq(events.module, "monitoring"), isNull(events.resolvedAt), isNull(events.ackedAt),
           inArray(sql`${events.payload}->>'check'`, kinds),
         ),
-      );
+      )
+      .returning({ id: events.id });
+    await tellOver(tx, user.workspace.id, taken.map((e) => e.id));
     for (const k of kinds) await syncProblem(tx, { id: siteId, workspaceId: user.workspace.id }, k, null, now, { silent: true });
     await logUserAction(tx, user, {
       action: "monitoring.accept_change",

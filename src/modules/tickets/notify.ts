@@ -3,6 +3,7 @@ import type { Tx } from "@/core/db/client";
 import { events, notifications } from "@/core/events/schema";
 import { emitEvent, heldUntil, type Recipient } from "@/core/events/service";
 import { addToInbox } from "@/core/inbox/service";
+import { pushRecipients } from "@/core/push/devices";
 import { emailConfigured } from "@/core/settings/sending";
 import { routeNews, type Routed } from "@/core/notifications/rules/route";
 import { sites } from "@/core/sites/schema";
@@ -59,6 +60,8 @@ export async function notifyPeople(
     const update = { what: title, text: excerpt(o.text) };
     if (await emailConfigured(t.workspaceId)) for (const recipient of to.emails) await sendUpdate(tx, t, site, { channel: "email", recipient }, update, o.group);
     for (const recipient of to.chats) await sendUpdate(tx, t, site, { channel: "telegram", recipient }, update, o.group);
+    // A phone hears about it now. The next message of the ticket takes its place there.
+    for (const device of await pushRecipients(tx, t.workspaceId, to.pushes)) await sendUpdate(tx, t, site, device, update, false);
   };
   for (const { kind, title, ids } of Object.values(groups)) {
     const among = (id: string | null) => (id && ids.includes(id) ? id : null);
@@ -67,7 +70,7 @@ export async function notifyPeople(
   if (!o.about) return;
   const rest = await routeNews(tx, { ...base, kind: `tickets.${o.about.kind}`, only: "general" });
   const has = new Set(people.filter((p) => told.includes(p.id)).map((p) => p.email.toLowerCase()));
-  await send(o.about.kind, o.about.title, { inApp: rest.inApp.filter((p) => !told.includes(p.id)), emails: rest.emails.filter((e) => !has.has(e)), chats: rest.chats });
+  await send(o.about.kind, o.about.title, { inApp: rest.inApp.filter((p) => !told.includes(p.id)), emails: rest.emails.filter((e) => !has.has(e)), chats: rest.chats, pushes: rest.pushes.filter((id) => !told.includes(id)) });
 }
 
 const aboutTicket = (ticketId: string) => and(eq(events.type, "tickets.ticket_update"), sql`${events.payload}->>'ticketId' = ${ticketId}`);

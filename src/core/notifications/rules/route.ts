@@ -30,6 +30,8 @@ export interface Routed {
   inApp: Member[];
   emails: string[];
   chats: string[];
+  /** The people whose devices get it. */
+  pushes: string[];
   escalations: { ruleId: string; minutes: number }[];
 }
 
@@ -52,7 +54,7 @@ export async function routeNews(ex: Executor, n: News): Promise<Routed> {
   const category = kindDefs.get(n.kind)?.category;
   if (!category) throw new Error(`Unknown kind of news: ${n.kind}`);
   const rules = (await ex.select().from(notificationRules).where(and(eq(notificationRules.workspaceId, n.workspaceId), eq(notificationRules.category, category), eq(notificationRules.enabled, true)))).filter((r) => ruleMatches(r, n));
-  if (!rules.length) return { inApp: [], emails: [], chats: [], escalations: [] };
+  if (!rules.length) return { inApp: [], emails: [], chats: [], pushes: [], escalations: [] };
   const [own] = n.siteId ? await ex.select({ targets: notificationRuleOverrides.targets }).from(notificationRuleOverrides).where(and(eq(notificationRuleOverrides.siteId, n.siteId), eq(notificationRuleOverrides.category, category))) : [];
   const reached = await deliverTo(ex, n, rules.map((r) => ({ targets: own?.targets ?? r.targets, channels: r.channels })));
   return { ...reached, escalations: rules.flatMap((r) => (r.escalateMinutes && r.escalateTargets.length ? [{ ruleId: r.id, minutes: r.escalateMinutes }] : [])) };
@@ -65,6 +67,7 @@ export async function deliverTo(ex: Executor, n: News, parts: { targets: Target[
   const emails = new Map<string, string | null>();
   const chats = new Map<string, string | null>();
   const personal = new Set<string>();
+  const pushes = new Set<string>();
 
   for (const { targets: all, channels } of parts) {
     const targets = all.filter((t) => !n.only || isPersonal(t) === (n.only === "personal"));
@@ -76,6 +79,7 @@ export async function deliverTo(ex: Executor, n: News, parts: { targets: Target[
       for (const p of found.people) if (!p.via.every(isList)) emails.set(p.email.toLowerCase(), p.id);
       for (const e of found.emails) if (!emails.has(e)) emails.set(e, null);
     }
+    if (channels.includes("push")) for (const p of found.people) pushes.add(p.id);
     if (channels.includes("telegram")) {
       for (const c of found.chats) chats.set(c, null);
       const withGroup = new Set(found.teams.filter((t) => t.telegramChatId).map((t) => t.via));
@@ -95,7 +99,7 @@ export async function deliverTo(ex: Executor, n: News, parts: { targets: Target[
   }
 
   const category = kindDefs.get(n.kind)!.category;
-  const ids = [...new Set([...inApp.keys(), ...emails.values(), ...chats.values()])].filter((id) => id !== null);
+  const ids = [...new Set([...inApp.keys(), ...emails.values(), ...chats.values(), ...pushes])].filter((id) => id !== null);
   const muted = ids.length && canMute(category, n.severity)
     ? await ex.select({ userId: notificationMutes.userId, channel: notificationMutes.channel }).from(notificationMutes).where(and(eq(notificationMutes.workspaceId, n.workspaceId), eq(notificationMutes.category, category), inArray(notificationMutes.userId, ids)))
     : [];
@@ -104,5 +108,6 @@ export async function deliverTo(ex: Executor, n: News, parts: { targets: Target[
     inApp: [...inApp.values()].filter((p) => wants(p.id, "in_app")),
     emails: [...emails].filter(([, id]) => wants(id, "email")).map(([e]) => e),
     chats: [...chats].filter(([, id]) => wants(id, "telegram")).map(([c]) => c),
+    pushes: [...pushes].filter((id) => wants(id, "push")),
   };
 }

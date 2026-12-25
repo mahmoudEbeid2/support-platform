@@ -9,6 +9,7 @@ import { cn } from "@/ui/cn";
 import { formatDate } from "@/ui/format";
 import { Avatar, Button, Input } from "@/ui/kit";
 import { useLive, useLiveState } from "@/ui/live-feed";
+import { tick } from "@/ui/sound";
 import { Popover } from "@/ui/menu";
 import { Composer, type ComposerHandle } from "./composer";
 import { Message } from "./message";
@@ -143,6 +144,8 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
 
   useLive("typing", (t: { channel: string; id: string; name: string }) => t.channel === c.key && setTyping((all) => ({ ...all, [t.id]: { name: t.name, until: Date.now() + TYPING_FOR } })));
   useLive("chat", (m: MessageView) => setTyping((all) => (all[m.author.id] ? Object.fromEntries(Object.entries(all).filter(([id]) => id !== m.author.id)) : all)));
+  // Changed messages come the same way, so only what is after the last one is new.
+  useLive("chat", (m: MessageView) => m.channel === c.key && m.kind === "message" && !m.mine && m.seq > last && !document.hidden && tick());
   const writing = Object.values(typing);
   useEffect(() => {
     if (!writing.length) return;

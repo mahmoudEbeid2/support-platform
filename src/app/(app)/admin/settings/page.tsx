@@ -2,6 +2,7 @@ import { CircleCheck, CircleOff, CircleX, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { db } from "@/core/db/client";
+import { CHANNEL_LABELS } from "@/core/notifications/categories";
 import { type EmailProvider, emailSetup, providerName } from "@/core/notifications/email/config";
 import { recentNotifications } from "@/core/notifications/service";
 import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/settings/actions";
@@ -88,7 +89,7 @@ export default async function SettingsPage() {
                   <li key={n.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                     <div className="min-w-0">
                       <p className="type-label">{eventName(n.type)}</p>
-                      <p className="type-hint wrap-anywhere text-muted">{n.channel === "telegram" ? "Telegram" : "Email"} to <span className={n.channel === "telegram" ? "num" : undefined}>{n.recipient}</span>{n.provider && ` with ${providerName[n.provider]}`}</p>
+                      <p className="type-hint wrap-anywhere text-muted">{CHANNEL_LABELS[n.channel]} to <span className={n.channel === "telegram" ? "num" : undefined}>{n.recipient}</span>{n.provider && ` with ${providerName[n.provider]}`}</p>
                       {n.status === "sent" && n.failures?.map((f) => <p key={f.provider} className="type-hint mt-1 wrap-anywhere text-warn-text">{providerName[f.provider]} failed: {f.error}</p>)}
                       {n.bundled && <p className="type-hint mt-1 text-hint">In the summary after the quiet hours</p>}
                       {n.status === "pending" && n.heldUntil && <p className="type-hint mt-1 text-hint">Waits for the end of the quiet hours</p>}

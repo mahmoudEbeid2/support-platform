@@ -20,7 +20,7 @@ import { kindDefs, modules } from "@/registry";
 import { createTicket } from "@/modules/tickets/service";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
-const silent: Senders = { email: async () => {}, telegram: async () => {} };
+const silent: Senders = { email: async () => {}, telegram: async () => {}, push: async () => {} };
 beforeEach(async () => {
   while (await dispatchNotifications(silent));
 });

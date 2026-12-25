@@ -1,6 +1,6 @@
 import type { Executor } from "@/core/db/client";
 import type { Target } from "@/core/recipients/targets";
-import type { Channel, NewsCategory } from "../categories";
+import type { Channel, NewsCategory, NewsSeverity } from "../categories";
 import { notificationRules } from "../schema";
 
 interface DefaultRule {
@@ -8,6 +8,7 @@ interface DefaultRule {
   category: NewsCategory;
   name: string;
   kinds?: string[];
+  minSeverity?: NewsSeverity;
   targets: Target[];
   channels: Channel[];
 }
@@ -35,7 +36,19 @@ export const DEFAULT_RULES: DefaultRule[] = [
   { key: "system", category: "system", name: "", targets: alerts, channels: ALL },
 ];
 
+/**
+ * On phones and other devices: what is critical, and what waits for this person. Rules of their
+ * own, so the workspaces that have the ones above get them too, and they can be changed apart.
+ */
+const PUSH_RULES: DefaultRule[] = [
+  ...(["uptime", "renewals", "content", "email", "vault", "system"] as const).map((category): DefaultRule => ({
+    key: `${category}.push`, category, name: "Critical, on their devices", minSeverity: "critical", targets: category === "vault" ? [{ type: "owners" }] : alerts, channels: ["push"],
+  })),
+  { key: "tickets.push", category: "tickets", name: "Assigned to them or mentioned, on their devices", kinds: PERSONAL_TICKET, targets: [{ type: "ticket_assignee" }, { type: "mentioned_user" }], channels: ["push"] },
+  { key: "chat.push", category: "chat", name: "Whoever is mentioned, on their devices", kinds: ["chat.mention"], targets: [{ type: "mentioned_user" }], channels: ["push"] },
+];
+
 /** Adds the default rules a workspace doesn't have yet. What someone changed stays. */
 export async function syncRules(ex: Executor, workspaceId: string) {
-  await ex.insert(notificationRules).values(DEFAULT_RULES.map((r) => ({ ...r, workspaceId }))).onConflictDoNothing();
+  await ex.insert(notificationRules).values([...DEFAULT_RULES, ...PUSH_RULES].map((r) => ({ ...r, workspaceId }))).onConflictDoNothing();
 }
