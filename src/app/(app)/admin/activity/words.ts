@@ -38,6 +38,7 @@ export const ACTIONS: Record<string, string> = {
   "role.create": "added the role",
   "role.update": "changed the role",
   "role.delete": "deleted the role",
+  "settings.email": "changed the settings of",
   "settings.update": "changed the workspace settings",
   "site.create": "added the site",
   "site.update": "changed the site",
@@ -98,7 +99,7 @@ export const AREAS = [
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isChange = (v: unknown): v is { from: unknown; to: unknown } => isObject(v) && "from" in v && "to" in v;
 /** "sitemapUrl" is "Sitemap url". */
-const label = (key: string) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^(.)(.*)$/, (_, a: string, b: string) => a.toUpperCase() + b.toLowerCase()).replace(/ id$/, "");
+const label = (key: string) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^(.)(.*)$/, (_, a: string, b: string) => a.toUpperCase() + b.toLowerCase()).replace(/ id$/, "").replace(/^Smtp\b/, "SMTP");
 
 function show(v: unknown, names: Record<string, string>): string {
   if (v === null || v === undefined || v === "") return "nothing";

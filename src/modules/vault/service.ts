@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
 import { db, type Executor, type Tx } from "@/core/db/client";
-import { ForbiddenError, UserError } from "@/core/errors";
+import { ConfirmError, ForbiddenError, UserError } from "@/core/errors";
 import { authorize, can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { decrypt, encrypt, parseKey } from "@/core/secrets/crypto";
 import { sites } from "@/core/sites/schema";
@@ -107,7 +107,7 @@ export async function reveal(user: CurrentUser, accountId: string, field: Field,
   const text = await db.transaction(async (tx) => {
     const row = await find(tx, user, accountId);
     if (!(await mayOpen(tx, user, "vault.reveal", accountId))) throw new ForbiddenError("You weren't given this account. Ask whoever manages the accounts.");
-    if (!confirmed) throw new UserError("Confirm your password first.");
+    if (!confirmed) throw new ConfirmError();
     const stored = field === "secret" ? row.secretEnc : row.notesEnc;
     if (!stored) throw new UserError(field === "secret" ? "No password is saved." : "There are no notes.");
     const opened = decrypt(stored, place(accountId, field));

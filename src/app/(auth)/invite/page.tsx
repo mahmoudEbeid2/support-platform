@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { acceptInviteAction } from "@/core/auth/actions";
-import { emailConfigured } from "@/core/notifications/email/config";
+import { emailConfigured } from "@/core/settings/sending";
 import { getInvitation } from "@/core/users/service";
 import { ActionForm } from "@/ui/form";
 import { Badge, Field, Input, Notice, textLink } from "@/ui/kit";
@@ -23,7 +23,7 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
     );
   }
   // Without emails there are no sign-in links, so a password is the only way back in.
-  const email = emailConfigured();
+  const email = await emailConfigured();
   return (
     <>
       <AuthTitle title={`Join ${invite.workspace}`}>

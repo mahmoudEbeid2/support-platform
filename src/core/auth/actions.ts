@@ -4,18 +4,19 @@ import { AuthError } from "next-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { errorMessage, formFields, type FormState } from "@/core/actions";
+import { errorMessage, formFields, mutate, type FormState } from "@/core/actions";
 import { logUserAction } from "@/core/activity/service";
 import { db } from "@/core/db/client";
-import { emailConfigured } from "@/core/notifications/email/config";
+import { emailConfigured } from "@/core/settings/sending";
 import { acceptInvitation, requestLoginLink, resetPassword } from "@/core/users/service";
 import { email as emailSchema } from "@/core/validation";
+import { rememberConfirmed } from "./confirm-cookie";
 import { signIn, signOut } from "./index";
 import { clientIp } from "./ip";
 import { loginMessage } from "./login-message";
 import { allowAttempt, loginTries } from "./rate-limit";
 import { safeNext } from "./safe-next";
-import { getUser } from "./session";
+import { getUser, requireUser } from "./session";
 
 const TOO_MANY = "Too many attempts. Wait 15 minutes and try again.";
 const ip = async () => clientIp(await headers());
@@ -40,7 +41,7 @@ export async function passwordLoginAction(_: FormState, fd: FormData): Promise<F
 
 async function requestLink(fd: FormData, kind: "magic" | "reset"): Promise<FormState> {
   // The page doesn't offer it then. This is for a page that was open before.
-  if (!emailConfigured()) return { error: "This isn't available. Ask an admin for help." };
+  if (!(await emailConfigured())) return { error: "This isn't available. Ask an admin for help." };
   const parsed = emailSchema.safeParse(fd.get("email"));
   if (!parsed.success) return { error: "Enter a valid email." };
   if (!(await allowAttempt("email", await ip(), parsed.data))) return { error: TOO_MANY };
@@ -84,6 +85,11 @@ export async function acceptInviteAction(token: string, _: FormState, fd: FormDa
   }
   await trySignIn("magic", { token: magic });
   redirect("/"); // Lands on the login page if the sign-in didn't work.
+}
+
+/** The own password again, before something that matters. Counts for a while. */
+export async function confirmPasswordAction(password: string): Promise<FormState> {
+  return mutate(async () => rememberConfirmed(await requireUser(), String(password)));
 }
 
 export async function logoutAction() {

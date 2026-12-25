@@ -37,6 +37,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { key: "core.sites.internal", label: "View internal notes, links and team", siteScoped: true },
     { key: "core.activity.read", label: "View activity log", siteScoped: false },
     { key: "core.settings.manage", label: "Manage settings", siteScoped: false },
+    { key: "settings.email", label: "Change how emails and Telegram messages are sent", siteScoped: false },
     { key: "teams.manage", label: "Manage teams", siteScoped: false },
     { key: "core.jobs.read", label: "View jobs", siteScoped: false },
     { key: "core.jobs.run", label: "Run jobs now", siteScoped: true },
@@ -46,7 +47,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     admin: [
       "core.users.manage", "core.roles.manage", "core.clients.read", "core.clients.manage",
       "core.sites.read", "core.sites.write", "core.sites.delete", "core.sites.internal",
-      "core.activity.read", "core.settings.manage", "teams.manage", "core.jobs.read", "core.jobs.run", "core.jobs.manage",
+      "core.activity.read", "core.settings.manage", "settings.email", "teams.manage", "core.jobs.read", "core.jobs.run", "core.jobs.manage",
     ],
     developer: [
       "core.clients.read", "core.sites.read", "core.sites.write", "core.sites.internal",
@@ -64,6 +65,8 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { label: "Activity", href: "/admin/activity", icon: "list", permission: "core.activity.read", order: 40, section: "admin", keywords: "log history audit" },
     { label: "Settings", href: "/admin/settings", icon: "settings", permission: "core.settings.manage", order: 50, section: "admin", keywords: "timezone alerts modules" },
     { label: "Teams", href: "/admin/settings/teams", icon: "users", permission: "teams.manage", order: 55, searchOnly: true, keywords: "groups departments design developers" },
+    { label: "Email settings", href: "/admin/settings/email", icon: "settings", permission: "settings.email", order: 55, searchOnly: true, keywords: "smtp resend sender password test" },
+    { label: "Telegram settings", href: "/admin/settings/telegram", icon: "settings", permission: "settings.email", order: 55, searchOnly: true, keywords: "bot token group chat test" },
     { label: "Notification rules", href: "/admin/settings/notifications", icon: "settings", permission: "core.settings.manage", order: 56, searchOnly: true, keywords: "who hears about what alerts quiet hours escalation" },
     { label: "Add site", href: "/sites/new", icon: "plus", permission: "core.sites.write", order: 60, searchOnly: true, everywhere: true, keywords: "new" },
     { label: "Import sites", href: "/sites/import", icon: "plus", permission: "core.sites.write", order: 61, searchOnly: true, everywhere: true, keywords: "csv json" },

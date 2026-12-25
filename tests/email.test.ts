@@ -4,11 +4,12 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/core/db/client";
 import { deliveryLog, notifications } from "@/core/events/schema";
-import { emailConfigured, type EmailProvider, emailSetup, hideSecrets, missingSettings, senderOf } from "@/core/notifications/email/config";
+import { type EmailProvider, emailSetup, fromEnv, hideSecrets, missingSettings, senderOf } from "@/core/notifications/email/config";
 import { deliver } from "@/core/notifications/email/deliver";
 import { EmailError, type FailureKind, type ReadyEmail, realTransports, resendFailure, smtpFailure } from "@/core/notifications/email/providers";
-import { dispatchNotifications, emailStatus, realSenders, recentNotifications, sendTestAlert, type Senders } from "@/core/notifications/service";
-import { setEmailProvider, updateWorkspaceSettings } from "@/core/settings/service";
+import { dispatchNotifications, realSenders, recentNotifications, sendTestAlert, type Senders } from "@/core/notifications/service";
+import { emailConfigured, emailSettings, setPrimary } from "@/core/settings/sending";
+import { updateWorkspaceSettings } from "@/core/settings/service";
 import { inviteUser } from "@/core/users/service";
 import { setupWorkspace, unique } from "./helpers";
 
@@ -31,18 +32,18 @@ describe("which providers are used", () => {
     [{ ...RESEND, SMTP_HOST: "mail.example.com" }, "resend", null],
     // The chosen one isn't ready, so the other one works instead of nothing.
     [{ ...RESEND, EMAIL_PROVIDER: "smtp" }, "resend", null],
-  ])("%#", (env, primary, fallback) => expect(emailSetup(env)).toMatchObject({ primary, fallback }));
+  ])("%#", (env, primary, fallback) => expect(emailSetup(fromEnv(env))).toMatchObject({ primary, fallback }));
 
   it("says when EMAIL_PROVIDER can't be followed", () => {
-    expect(emailSetup({ ...RESEND, EMAIL_PROVIDER: "smtp" }).ignored).toBe("smtp");
-    expect(emailSetup({ ...RESEND, EMAIL_PROVIDER: "resend" }).ignored).toBeNull();
+    expect(emailSetup(fromEnv({ ...RESEND, EMAIL_PROVIDER: "smtp" })).ignored).toBe("smtp");
+    expect(emailSetup(fromEnv({ ...RESEND, EMAIL_PROVIDER: "resend" })).ignored).toBeNull();
   });
 
-  it("email counts as configured with either of them", () => {
+  it("email counts as configured with either of them", async () => {
     setEnv({ RESEND_API_KEY: "", EMAIL_FROM: "" });
-    expect(emailConfigured()).toBe(false);
+    expect(await emailConfigured()).toBe(false);
     setEnv(SMTP);
-    expect(emailConfigured()).toBe(true);
+    expect(await emailConfigured()).toBe(true);
   });
 });
 
@@ -59,13 +60,13 @@ function fakes(fail: Partial<Record<EmailProvider, FailureKind>> = {}) {
 }
 
 it("the choice in the settings wins, and SMTP can have its own sender", () => {
-  expect(emailSetup({ ...RESEND, ...SMTP, EMAIL_PROVIDER: "resend" }, "smtp")).toMatchObject({ primary: "smtp", fallback: "resend", ignored: null });
-  expect(emailSetup(RESEND, "smtp")).toMatchObject({ primary: "resend", ignored: "smtp" });
+  expect(emailSetup({ ...fromEnv({ ...RESEND, ...SMTP, EMAIL_PROVIDER: "resend" }), preferred: "smtp" })).toMatchObject({ primary: "smtp", fallback: "resend", ignored: null });
+  expect(emailSetup({ ...fromEnv(RESEND), preferred: "smtp" })).toMatchObject({ primary: "resend", ignored: "smtp" });
   const env = { ...SMTP, EMAIL_FROM: "", SMTP_FROM: "smtp@support.test" };
-  expect(emailSetup(env)).toMatchObject({ primary: "smtp", fallback: null });
-  expect(senderOf("smtp", { ...env, EMAIL_FROM: "a@support.test" })).toBe("smtp@support.test");
-  expect(senderOf("resend", { ...env, EMAIL_FROM: "a@support.test" })).toBe("a@support.test");
-  expect(missingSettings({ SMTP_HOST: "x", EMAIL_FROM: "a" })).toEqual({ resend: ["RESEND_API_KEY"], smtp: ["SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD"] });
+  expect(emailSetup(fromEnv(env))).toMatchObject({ primary: "smtp", fallback: null });
+  expect(senderOf("smtp", fromEnv({ ...env, EMAIL_FROM: "a@support.test" }))).toBe("smtp@support.test");
+  expect(senderOf("resend", fromEnv({ ...env, EMAIL_FROM: "a@support.test" }))).toBe("a@support.test");
+  expect(missingSettings(fromEnv({ SMTP_HOST: "x", EMAIL_FROM: "a" }))).toEqual({ resend: ["API key"], smtp: ["Port", "Username", "Password"] });
 });
 
 describe("sending alerts", () => {
@@ -83,7 +84,7 @@ describe("sending alerts", () => {
     const row = async () => (await db.select().from(notifications).where(where))[0]!;
     const due = () => db.update(notifications).set({ nextAttemptAt: new Date(0) }).where(where);
     const dispatch = (f: ReturnType<typeof fakes>) => dispatchNotifications({ ...silent, email: (to, m, id, o) => realSenders.email(to, m, id, { ...o, transports: f.transports }) });
-    return { ws, row, due, dispatch, status: () => emailStatus(ws.owner.ctx) };
+    return { ws, row, due, dispatch, status: () => emailSettings(ws.owner.ctx) };
   }
 
   it("with the primary, when it works", async () => {
@@ -91,18 +92,18 @@ describe("sending alerts", () => {
     await a.dispatch(f);
     expect(f.tried).toEqual(["resend"]);
     expect(await a.row()).toMatchObject({ status: "sent", provider: "resend", failures: null, trying: null, error: null });
-    expect(await a.status()).toMatchObject({ primary: "resend", fallback: "smtp", warning: null, lastSent: { provider: "resend" } });
+    expect(await a.status()).toMatchObject({ primary: "resend", fallback: "smtp", resend: { failing: false, failed: null, sentAt: expect.any(Date) }, smtp: { sentAt: null } });
   });
 
   it("with the fallback when the primary fails, and warns until the primary works again", async () => {
     const a = await alert();
     await a.dispatch(fakes({ resend: "provider" }));
     expect(await a.row()).toMatchObject({ status: "sent", provider: "smtp", error: null, failures: [{ provider: "resend", error: "resend is broken" }] });
-    expect((await a.status()).warning).toMatchObject({ provider: "resend", sentWith: "smtp", error: "resend is broken" });
+    expect((await a.status()).resend).toMatchObject({ failing: true, failed: { sentWith: "smtp", error: "resend is broken" } });
     expect((await recentNotifications(a.ws.owner.ctx))[0]).toMatchObject({ provider: "smtp", failures: [{ provider: "resend" }] });
     await sendTestAlert(a.ws.owner.ctx, "resend");
     await a.dispatch(fakes());
-    expect((await a.status()).warning).toBeNull();
+    expect((await a.status()).resend).toMatchObject({ failing: false, failed: { error: "resend is broken" } });
   });
 
   it("writes down both reasons when both fail, and tries again later", async () => {
@@ -120,7 +121,7 @@ describe("sending alerts", () => {
 
   it("follows the choice of the workspace, and writes down every attempt", async () => {
     const a = await alert();
-    await setEmailProvider(a.ws.owner.ctx, "smtp");
+    await setPrimary(a.ws.owner.ctx, "smtp", { confirmed: true });
     const both = fakes({ smtp: "provider", resend: "provider" });
     await a.dispatch(both);
     expect(both.tried).toEqual(["smtp", "resend"]);
@@ -263,7 +264,7 @@ describe("the real clients, against servers on this computer", () => {
     setEnv({ ...SMTP, SMTP_PORT: port });
     return got;
   }
-  const kind = (p: EmailProvider) => realTransports[p](mail).then(() => "sent", (e: EmailError) => e.kind);
+  const kind = (p: EmailProvider) => realTransports[p](mail, fromEnv()).then(() => "sent", (e: EmailError) => e.kind);
 
   it("SMTP sends both versions, with our own id", async () => {
     const got = await smtpServer();
@@ -294,7 +295,7 @@ describe("the real clients, against servers on this computer", () => {
       });
     }));
     setEnv({ ...RESEND, ...SMTP, SMTP_PORT: "1", EMAIL_PROVIDER: "smtp", RESEND_BASE_URL: `http://127.0.0.1:${port}` });
-    expect(await deliver(mail)).toMatchObject({ provider: "resend", failures: [{ provider: "smtp" }] });
+    expect(await deliver(mail, { config: fromEnv() })).toMatchObject({ provider: "resend", failures: [{ provider: "smtp" }] });
     expect(requests).toMatchObject([{ key: "key-1", body: { to: "to@example.com", html: mail.html, text: mail.text } }]);
   });
 
@@ -308,10 +309,10 @@ describe("the real clients, against servers on this computer", () => {
     const plain = Buffer.from(`\0user\0${PASS}`).toString("base64");
     await smtpServer({ auth: `535 5.7.8 refused ${PASS} ${plain}` });
     setEnv({ RESEND_API_KEY: "" });
-    const err = await deliver(mail).catch((e: Error) => e.message);
+    const err = await deliver(mail, { config: fromEnv() }).catch((e: Error) => e.message);
     expect(err).toContain("[hidden]");
     expect(err).not.toContain(PASS);
     expect(err).not.toContain(plain);
-    expect(hideSecrets("no secrets here")).toBe("no secrets here");
+    expect(hideSecrets("no secrets here", fromEnv())).toBe("no secrets here");
   });
 });

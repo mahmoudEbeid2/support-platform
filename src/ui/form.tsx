@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useRef, useState, useTransition, type ReactNode } from "react";
 import type { FormState } from "@/core/actions";
+import { withPassword } from "./confirm-password";
 import { ConfirmDialog, Dialog } from "./dialog";
 import { Button, Notice, type ButtonVariant } from "./kit";
 import { toast } from "./toast";
@@ -26,7 +27,7 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [last, dispatch, pending] = useActionState(async (prev: { state: FormState; about: string | undefined }, fd: FormData) => {
-    const next = await action(prev.state, fd);
+    const next = await withPassword(() => action(prev.state, fd));
     if (clearOnSuccess && next?.ok) form.current?.reset();
     if (next?.ok) onDone?.(next.ok);
     return { state: next, about };
@@ -103,7 +104,7 @@ export function useAction() {
   const [pending, start] = useTransition();
   const run = (action: () => Promise<FormState>, done?: string) =>
     start(async () => {
-      const result = await action();
+      const result = await withPassword(action);
       if (result?.error) toast.error(result.error);
       else if (result?.ok) toast.success(done ?? result.ok);
     });

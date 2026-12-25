@@ -6,9 +6,9 @@ import { consumeAuthToken, createAuthToken, hashToken, newToken, TOKEN_MINUTES }
 import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
-import { emailConfigured } from "@/core/notifications/email/config";
 import { appUrl } from "@/core/notifications/send";
 import { sendDirectEmail } from "@/core/notifications/service";
+import { emailConfigured } from "@/core/settings/sending";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { assertCanGrant, getRole } from "@/core/permissions/service";
@@ -142,7 +142,7 @@ export async function sendPasswordReset(user: CurrentUser, memberId: string) {
   const target = await loadMember(db, user.workspace.id, memberId);
   assertCanGrant(user, target.role);
   if (target.member.status !== "active") throw new UserError("Enable this user first.");
-  if (!emailConfigured()) throw new UserError(NO_EMAIL);
+  if (!(await emailConfigured(user.workspace.id))) throw new UserError(NO_EMAIL);
   try {
     await emailLoginLink(target.user, "reset", user.workspace.id);
   } catch (err) {
@@ -301,7 +301,7 @@ export async function acceptInvitation(token: string, input: z.input<typeof acce
     if (account?.disabledAt) throw new UserError("This account is disabled.");
     // An existing account keeps its name and password.
     if (!account) {
-      if (!passwordHash && !emailConfigured()) throw new UserError("Choose a password. It is the only way to sign in here.");
+      if (!passwordHash && !(await emailConfigured(inv.workspaceId))) throw new UserError("Choose a password. It is the only way to sign in here.");
       [account] = await tx
         .insert(users)
         .values({ email: inv.email, name: data.name, passwordHash, emailVerifiedAt: new Date() })

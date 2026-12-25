@@ -1,4 +1,5 @@
 import type { RenderedEvent } from "@/core/modules/types";
+import { telegramApi } from "@/core/telegram/api";
 import { emailSetup, providerName } from "./email/config";
 import { deliver, type Delivery, type DeliverOptions } from "./email/deliver";
 
@@ -44,8 +45,8 @@ export const emailText = (m: Email) =>
   [m.subject, "", ...m.lines, "", ...(m.pages ? [...pageTexts(m.pages), ""] : []), ...(m.actions ?? []).map((a) => `${a.label}: ${a.href}`)].join("\n");
 
 /** With the primary provider, or the fallback when that one fails. Throws a `DeliveryError` when nobody could send it. */
-export async function sendEmail(m: Email, options: DeliverOptions = {}): Promise<Delivery> {
-  const { primary } = options.setup ?? emailSetup();
+export async function sendEmail(m: Email, options: DeliverOptions): Promise<Delivery> {
+  const { primary } = emailSetup(options.config);
   if (process.env.NODE_ENV === "test" && !options.transports) {
     testOutbox.push(m);
     return { provider: options.only ?? primary ?? "resend", failures: [] };
@@ -63,27 +64,6 @@ export async function sendEmail(m: Email, options: DeliverOptions = {}): Promise
   return sent;
 }
 
-/** One call to the Telegram bot API. */
-export async function callTelegram<T = unknown>(method: string, body: Record<string, unknown> = {}): Promise<T> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
-  let res: Response;
-  try {
-    res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch (err) {
-    // Never surface the URL: it contains the bot token.
-    throw new Error(`Telegram: ${(err as Error).name}`);
-  }
-  const answer = (await res.json().catch(() => null)) as { result?: T; description?: string } | null;
-  if (!res.ok || !answer) throw new Error(`Telegram: ${answer?.description ?? `HTTP ${res.status}`}`);
-  return answer.result as T;
-}
-
 /** Whole rows only: half a tag makes Telegram refuse the message. */
 export function telegramText(m: RenderedEvent) {
   let text = `<b>${esc(m.title.slice(0, 500))}</b>`;
@@ -93,10 +73,10 @@ export function telegramText(m: RenderedEvent) {
   return text;
 }
 
-export async function sendTelegram(chatId: string, m: RenderedEvent) {
+export async function sendTelegram(token: string, chatId: string, m: RenderedEvent) {
   // Telegram rejects buttons that point to non-public URLs such as localhost.
   const buttons = m.actions.filter((a) => a.href.startsWith("https://"));
-  await callTelegram("sendMessage", {
+  await telegramApi(token)("sendMessage", {
     chat_id: chatId,
     text: telegramText(m),
     parse_mode: "HTML",

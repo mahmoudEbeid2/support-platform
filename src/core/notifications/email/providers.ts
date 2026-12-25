@@ -1,10 +1,11 @@
 import { Transform } from "node:stream";
 import { createTransport } from "nodemailer";
 import { Resend } from "resend";
-import type { EmailProvider } from "./config";
+import { type EmailProvider, type MailConfig, securityOf } from "./config";
 
 export interface ReadyEmail {
   from: string;
+  replyTo?: string;
   to: string;
   subject: string;
   html: string;
@@ -27,7 +28,7 @@ export class EmailError extends Error {
   }
 }
 /** Returns when the provider accepted the email. Throws an `EmailError` otherwise. */
-export type Transport = (m: ReadyEmail) => Promise<void>;
+export type Transport = (m: ReadyEmail, config: MailConfig) => Promise<void>;
 
 /* ---------- Resend ---------- */
 
@@ -39,9 +40,9 @@ export function resendFailure(e: { name?: string; statusCode?: number | null; me
   return e.statusCode === 400 || e.statusCode === 422 ? "message" : "provider";
 }
 
-const resend: Transport = async ({ key, ...m }) => {
+const resend: Transport = async ({ key, ...m }, config) => {
   const signal = AbortSignal.timeout(20_000);
-  const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send(m, { idempotencyKey: key, signal }).catch((err: Error) => {
+  const { error } = await new Resend(config.resend.apiKey).emails.send(m, { idempotencyKey: key, signal }).catch((err: Error) => {
     throw new EmailError("provider", signal.aborted ? "No answer in 20 seconds" : err.message);
   });
   if (error) throw new EmailError(resendFailure(error), `${error.message}${error.statusCode ? ` (${error.statusCode})` : ""}`);
@@ -68,16 +69,18 @@ export function smtpFailure(e: SmtpFailure, handedOver: boolean): FailureKind {
 
 const isLocal = (host: string) => ["localhost", "127.0.0.1", "::1"].includes(host);
 
-const smtp: Transport = async ({ key, ...m }) => {
-  const host = process.env.SMTP_HOST!;
-  const port = Number(process.env.SMTP_PORT);
-  const secure = process.env.SMTP_SECURE ? /^(true|1|yes)$/i.test(process.env.SMTP_SECURE.trim()) : port === 465;
+const smtp: Transport = async ({ key, ...m }, { smtp: s }) => {
+  const { host } = s;
+  const security = securityOf(s);
+  const secure = security === "ssl";
   let handedOver = false;
   const transport = createTransport({
-    host, port, secure,
+    host, port: Number(s.port), secure,
     // Without TLS from the start, it must be switched on before the password is sent.
-    requireTLS: !secure && !isLocal(host),
-    auth: { user: process.env.SMTP_USER!, pass: process.env.SMTP_PASSWORD! },
+    requireTLS: security === "starttls" && !isLocal(host),
+    // Only when someone chose it: everything, also the password, is readable on the way.
+    ignoreTLS: security === "none",
+    auth: { user: s.username, pass: s.password },
     connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
     disableFileAccess: true, disableUrlAccess: true,
   });

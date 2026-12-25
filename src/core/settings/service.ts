@@ -33,7 +33,6 @@ export const isTimezone = (tz: string) => {
 const givenSettings = z.object({
   alertEmails: coreSettingsSchema.shape.alertEmails.unwrap().optional(),
   telegramChatId: coreSettingsSchema.shape.telegramChatId.unwrap().optional(),
-  emailProvider: coreSettingsSchema.shape.emailProvider.unwrap().optional(),
   quietFrom: coreSettingsSchema.shape.quietFrom.unwrap().optional(),
   quietTo: coreSettingsSchema.shape.quietTo.unwrap().optional(),
 });
@@ -68,10 +67,6 @@ export async function updateWorkspaceSettings(user: CurrentUser, input: z.input<
     });
   });
 }
-
-/** Which email provider goes first. */
-export const setEmailProvider = (user: CurrentUser, emailProvider: CoreSettings["emailProvider"]) =>
-  updateWorkspaceSettings(user, { name: user.workspace.name, timezone: user.workspace.timezone, settings: { emailProvider } });
 
 /** Settings of a module, checked by the schema in its manifest. */
 export async function updateModuleSettings(user: CurrentUser, module: string, input: unknown) {

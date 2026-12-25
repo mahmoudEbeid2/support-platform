@@ -111,7 +111,7 @@ Once for each server. It needs an x86-64 (amd64) processor, 2 vCPU and 4 GB RAM.
    docker compose run --rm web npm run owner:create -- --email you@example.com --name "Your name" --workspace "Company"
    ```
    It prints a link to choose your password. It works for 24 hours.
-10. In the app, open **Settings**: check the timezone, add the Telegram chat ID, and press **Send test alert**.
+10. In the app, open **Settings**: check the timezone, fill in **Email** and **Telegram**, send a test with each, and then press **Send test alert**.
 
 **A server that already runs the app, set up by hand:** use its folder as `DEPLOY_PATH`, and give it to the deploy user with `sudo chown -R deploy:deploy`, but not the files inside `backups` (they belong to root, and that is fine). The database stays, because the Compose project keeps its name. Skip step 9.
 
@@ -151,7 +151,7 @@ Only if the data itself is broken, see **Restore**, with the `backups/deploy-…
    docker compose up -d
    ```
    `owner:create` prints a link to choose your password. It works for 24 hours.
-6. In the app, open **Settings**: check the timezone, add the Telegram chat ID, and press **Send test alert**.
+6. In the app, open **Settings**: check the timezone, fill in **Email** and **Telegram**, send a test with each, and then press **Send test alert**.
 
 If `HEALTHCHECK_PING_URL` is set, configure that check for a period of 1 minute and a grace time of 5 minutes.
 
@@ -217,14 +217,20 @@ The **Jobs** page shows every run, its duration and its errors.
 
 ## Email
 
-Set `EMAIL_FROM` and at least one provider in `.env`, then run `docker compose up -d`:
+The easy way is in the app: **Settings › Email**, for Resend, SMTP or both. It needs `VAULT_KEY` on the server, because the SMTP password and the Resend key are saved encrypted. Nobody can read them back. Saving asks for your own password again. The web app uses a change at once, and the worker within 10 seconds, so nothing has to be restarted. **Send test email** says in plain words what is wrong.
 
-- **Resend:** `RESEND_API_KEY`.
-- **SMTP:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD`. `SMTP_SECURE` is optional: `true` for port 465, `false` for 587. The connection is always encrypted.
+The values in `.env` stay as a fallback for every field that is empty in the app:
 
-With both, the second one sends when the first one fails. Settings › Email › "Send with this first" chooses which goes first. Until someone chooses there, `EMAIL_PROVIDER` decides (`resend` or `smtp`), and without it Resend goes first. `SMTP_FROM` is only for an SMTP server that needs another sender than `EMAIL_FROM`.
+- **Resend:** `RESEND_API_KEY`, and `EMAIL_FROM` for the sender.
+- **SMTP:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD`. `SMTP_SECURE` is optional: `true` for port 465, `false` for 587. `SMTP_FROM` is only for an SMTP server that needs another sender than `EMAIL_FROM`.
 
-**Settings** shows the two providers, the last email that went out, and a warning when the first one failed. **Send test alert** can test each one alone.
+After changing `.env`, run `docker compose up -d`. The connection to an SMTP server is always encrypted, unless someone chooses the security "None" in the app.
+
+A saved password only goes to the server it was typed for: another host needs the password again.
+
+With both providers, the second one sends when the first one fails. "Send with this first" chooses the order. Until someone chooses there, `EMAIL_PROVIDER` decides (`resend` or `smtp`), and without it Resend goes first.
+
+The Telegram bot works the same way: **Settings › Telegram**, with `TELEGRAM_BOT_TOKEN` as the fallback.
 
 An alert is not sent again when nobody can know whether it arrived, for example when the connection to the SMTP server breaks after it got the whole email. Then it is marked as failed, with that reason.
 
@@ -299,6 +305,6 @@ On a new server, do steps 1 to 4 of **First setup by hand**, put the dump and th
 
 After 10 wrong tries for one email, signing in pauses for 15 minutes. The login page says how long is left.
 
-**Forgot password?** and **Email link** are only on the login page when email is set up in `.env`. If they are there but no email arrives, look for `[auth] email failed` in the `web` logs. See **Email**.
+**Forgot password?** and **Email link** are only on the login page when email is set up, see **Email**. If they are there but no email arrives, look for `[auth] email failed` in the `web` logs. See **Email**.
 
 Without email, set the Owner's password from `.env`: see `--update-password` under **First admin**.

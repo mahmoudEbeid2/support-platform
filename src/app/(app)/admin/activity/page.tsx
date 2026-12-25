@@ -33,6 +33,7 @@ function targetHref(user: CurrentUser, r: Row) {
     case "role": return can(user, "core.roles.manage") ? `/admin/roles/${id}` : null;
     case "team": return can(user, "teams.manage") ? "/admin/settings/teams" : null;
     case "job": return can(user, "core.jobs.read") ? `/admin/jobs/${id}` : null;
+    case "settings": return can(user, "settings.email") ? "/admin/settings/email" : null;
     case "module": return can(user, "core.settings.manage") ? "/admin/settings" : null;
     default: return null;
   }

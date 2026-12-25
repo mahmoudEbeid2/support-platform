@@ -3,7 +3,7 @@ import type { Tx } from "@/core/db/client";
 import { events, notifications } from "@/core/events/schema";
 import { emitEvent, heldUntil, type Recipient } from "@/core/events/service";
 import { addToInbox } from "@/core/inbox/service";
-import { emailConfigured } from "@/core/notifications/email/config";
+import { emailConfigured } from "@/core/settings/sending";
 import { routeNews, type Routed } from "@/core/notifications/rules/route";
 import { sites } from "@/core/sites/schema";
 import { ticketPath } from "./constants";
@@ -57,7 +57,7 @@ export async function notifyPeople(
       title: `${title} #${t.number} ${t.title}`, body: excerpt(o.text, 140), href: ticketPath(t.number), subjectId: t.id,
     })));
     const update = { what: title, text: excerpt(o.text) };
-    if (emailConfigured()) for (const recipient of to.emails) await sendUpdate(tx, t, site, { channel: "email", recipient }, update, o.group);
+    if (await emailConfigured(t.workspaceId)) for (const recipient of to.emails) await sendUpdate(tx, t, site, { channel: "email", recipient }, update, o.group);
     for (const recipient of to.chats) await sendUpdate(tx, t, site, { channel: "telegram", recipient }, update, o.group);
   };
   for (const { kind, title, ids } of Object.values(groups)) {

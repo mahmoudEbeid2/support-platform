@@ -13,7 +13,7 @@ export const vaultManifest: ModuleManifest = {
   ],
   defaultGrants: {
     admin: ["vault.read", "vault.reveal", "vault.totp", "vault.share", "vault.manage"],
-    developer: ["vault.read", "vault.reveal", "vault.totp"],
+    developer: ["vault.read", "vault.reveal"],
     designer: ["vault.read"],
   },
   nav: [],

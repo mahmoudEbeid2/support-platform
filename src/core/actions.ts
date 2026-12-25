@@ -2,10 +2,10 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
-import { UserError } from "./errors";
+import { ConfirmError, UserError } from "./errors";
 import { FLASH } from "./flash";
 
-export type FormState = { error?: string; ok?: string } | null;
+export type FormState = { error?: string; ok?: string; /** Needs the person's own password first. */ confirm?: true } | null;
 
 const label = (path: PropertyKey[]) => {
   const key = path.filter((p) => typeof p === "string").at(-1);
@@ -26,7 +26,7 @@ export async function mutate(fn: () => Promise<string | void>): Promise<FormStat
   try {
     return { ok: (await fn()) ?? "Saved." };
   } catch (err) {
-    return { error: errorMessage(err) };
+    return { error: errorMessage(err), ...(err instanceof ConfirmError && { confirm: true as const }) };
   } finally {
     revalidatePath("/", "layout");
   }

@@ -5,6 +5,8 @@ import { SectionNav, type Section } from "./section-nav";
 
 /** The settings that have a page of their own. */
 const PAGES = [
+  { href: "/admin/settings/email", label: "Email", permission: "settings.email" },
+  { href: "/admin/settings/telegram", label: "Telegram", permission: "settings.email" },
   { href: "/admin/settings/notifications", label: "Notifications", permission: "core.settings.manage" },
   { href: "/admin/settings/teams", label: "Teams", permission: "teams.manage" },
 ];

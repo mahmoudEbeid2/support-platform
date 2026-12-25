@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { db } from "@/core/db/client";
 import { notifications } from "@/core/events/schema";
-import { callTelegram } from "@/core/notifications/send";
-import { createTelegramLink, disconnectTelegram, pollTelegram, telegramStatus, testTelegram, type TelegramApi } from "@/core/telegram/service";
+import { type TelegramApi, telegramApi } from "@/core/telegram/api";
+import { createTelegramLink, disconnectTelegram, pollTelegram, telegramStatus, testTelegram } from "@/core/telegram/service";
 import { authTokens } from "@/core/users/schema";
 import { setupWorkspace } from "./helpers";
 
@@ -23,7 +23,7 @@ function bot(messages: { text: string; type?: string; id?: number }[] = []) {
     if (method === "getMe") return { username: "example_bot" };
     if (method === "getUpdates") return body?.offset ? [] : messages.map((m, i) => ({ update_id: 10 + i, message: { text: m.text, chat: { id: m.id ?? 77, type: m.type ?? "private" } } }));
   }) as TelegramApi;
-  return { api, calls, messages };
+  return { api: () => api, calls, messages };
 }
 
 it("connects with a link that works once, and only in a private chat", async () => {
@@ -61,7 +61,7 @@ it("a new link ends the one before", async () => {
 
 it("never says the token when Telegram can't be reached", async () => {
   vi.stubGlobal("fetch", async (url: string) => { throw new TypeError(`failed ${url}`); });
-  await expect(callTelegram("getMe")).rejects.toThrow(/^Telegram: TypeError$/);
+  await expect(telegramApi("fake-token")("getMe")).rejects.toThrow(/^Telegram: TypeError$/);
   vi.stubEnv("TELEGRAM_BOT_TOKEN", "");
   const { owner } = await setupWorkspace();
   await expect(createTelegramLink(owner.ctx)).rejects.toThrow("isn't set up");

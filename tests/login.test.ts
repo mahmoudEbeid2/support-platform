@@ -13,7 +13,7 @@ import { loginMessage } from "@/core/auth/login-message";
 import { hashPassword } from "@/core/auth/password";
 import { loginTries } from "@/core/auth/rate-limit";
 import { db } from "@/core/db/client";
-import { emailConfigured } from "@/core/notifications/email/config";
+import { emailConfigured } from "@/core/settings/sending";
 import { testOutbox } from "@/core/notifications/send";
 import { loginAttempts, users } from "@/core/users/schema";
 import { acceptInvitation, inviteUser, sendPasswordReset, setMemberStatus } from "@/core/users/service";
@@ -31,13 +31,13 @@ const withoutEmail = () => {
 afterEach(() => void vi.unstubAllEnvs());
 
 describe("without email sending", () => {
-  it("needs both settings", () => {
-    expect(emailConfigured()).toBe(true);
+  it("needs both settings", async () => {
+    expect(await emailConfigured()).toBe(true);
     vi.stubEnv("EMAIL_FROM", "");
-    expect(emailConfigured()).toBe(false);
+    expect(await emailConfigured()).toBe(false);
     vi.stubEnv("EMAIL_FROM", "support@support.test");
     vi.stubEnv("RESEND_API_KEY", "");
-    expect(emailConfigured()).toBe(false);
+    expect(await emailConfigured()).toBe(false);
   });
 
   it("the sign-in page only offers what works", () => {

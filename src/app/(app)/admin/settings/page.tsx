@@ -2,9 +2,10 @@ import { CircleCheck, CircleOff, CircleX, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { db } from "@/core/db/client";
-import { EMAIL_PROVIDERS, type EmailProvider, providerName } from "@/core/notifications/email/config";
-import { emailStatus, recentNotifications } from "@/core/notifications/service";
-import { saveSettingsAction, setModuleAction, testAlertAction, setProviderAction, testProviderAction } from "@/core/settings/actions";
+import { type EmailProvider, emailSetup, providerName } from "@/core/notifications/email/config";
+import { recentNotifications } from "@/core/notifications/service";
+import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/settings/actions";
+import { mailConfig } from "@/core/settings/sending";
 import { getCoreSettings, getSettings, listModules } from "@/core/settings/service";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
 import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
@@ -15,7 +16,7 @@ import { WorklogSettingsCard } from "@/modules/worklog/ui/reminders";
 import { ActionButton, FormDialog, SettingsForm } from "@/ui/form";
 import { eventName, formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
-import { Badge, Card, Field, Input, Notice, Select, Textarea } from "@/ui/kit";
+import { Badge, Card, Field, Input, Select, Textarea } from "@/ui/kit";
 import { SettingsFrame } from "./settings-frame";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -26,13 +27,6 @@ const SENT = {
   pending: { label: "Waiting", tone: "neutral", icon: Clock },
 } as const;
 
-/** "at 14:05", or with the date when it wasn't today. */
-const failedAt = (at: string, timezone: string) => {
-  const full = formatDate(at, timezone);
-  const today = formatDate(new Date(), timezone, false);
-  return full.startsWith(today) ? `at ${full.slice(-5)}` : `on ${full}`;
-};
-
 export default async function SettingsPage() {
   const user = await requirePage("core.settings.manage");
   const { id, name, timezone } = user.workspace;
@@ -40,7 +34,7 @@ export default async function SettingsPage() {
     getCoreSettings(db, id),
     listModules(user),
     recentNotifications(user),
-    emailStatus(user),
+    mailConfig(id).then(emailSetup),
     user.enabledModules.has("monitoring") ? getSettings<MonitoringSettings>(db, id, "monitoring") : null,
     user.enabledModules.has("tickets") ? getSettings<TicketSettings>(db, id, "tickets") : null,
     user.enabledModules.has("worklog") ? getSettings<WorklogSettings>(db, id, "worklog") : null,
@@ -49,7 +43,6 @@ export default async function SettingsPage() {
   const zones = [...new Set([timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
   const sections = [
     { id: "workspace", label: "Workspace and alerts" },
-    { id: "email", label: "Email" },
     ...(monitoring ? [{ id: "monitoring", label: "Monitoring" }] : []),
     ...(tickets ? [{ id: "tickets", label: "Tickets" }] : []),
     ...(worklog ? [{ id: "worklog", label: "Work log" }] : []),
@@ -59,7 +52,7 @@ export default async function SettingsPage() {
   return (
     <SettingsFrame user={user} here="/admin/settings" title="Settings" sub="For everyone in this workspace." sections={sections}>
       <div id="workspace">
-        <Card title="Workspace and alerts" hint="Problems go to these emails and to Telegram">
+        <Card title="Workspace and alerts" hint="Problems go to these emails, and to the group under Telegram">
           <SettingsForm action={saveSettingsAction} submit="Save settings">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Workspace name"><Input name="name" defaultValue={name} maxLength={100} required /></Field>
@@ -69,41 +62,8 @@ export default async function SettingsPage() {
               <Field label="Alert emails" hint="One per line. Empty sends to every active Owner.">
                 <Textarea name="alertEmails" rows={3} defaultValue={settings.alertEmails.join("\n")} />
               </Field>
-              <Field label="Telegram chat ID" hint="Add the bot to your group, then enter the group's ID. It usually starts with -100.">
-                <Input name="telegramChatId" defaultValue={settings.telegramChatId} className="num" />
-              </Field>
             </div>
           </SettingsForm>
-        </Card>
-      </div>
-      <div id="email">
-        <Card title="Email" hint="Who sends our emails. When the first one fails, the other one sends">
-          <div className="space-y-4">
-            {email.warning && (
-              <Notice tone="warn" title={`${providerName[email.warning.provider]} failed ${failedAt(email.warning.at, timezone)}, sent with ${providerName[email.warning.sentWith]}`}>{email.warning.error}</Notice>
-            )}
-            {email.ignored && <Notice tone="warn">{email.chosen ? <>You chose {providerName[email.chosen]}</> : <>EMAIL_PROVIDER is “{email.ignored}”</>}, but that provider isn&apos;t fully set in .env.</Notice>}
-            <ul className="divide-y divide-line rounded-control border border-line">
-              {EMAIL_PROVIDERS.map((p) => {
-                const missing = email.missing[p];
-                return (
-                  <li key={p} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2"><span className="type-label">{providerName[p]}</span> {missing.length ? <Badge tone="off" icon={CircleOff}>Not set up</Badge> : email.primary === p ? <Badge tone="ok" icon={CircleCheck}>Sends first</Badge> : <Badge>Takes over when the other fails</Badge>}</p>
-                      {missing.length > 0 && <p className="type-hint mt-1 wrap-anywhere text-hint">Still empty in .env: {missing.join(", ")}</p>}
-                    </div>
-                    {!missing.length && (
-                      <div className="flex flex-wrap gap-2">
-                        {email.primary !== p && <ActionButton action={setProviderAction.bind(null, p)} done={`${providerName[p]} sends first now.`}>Send with this first</ActionButton>}
-                        <ActionButton action={testProviderAction.bind(null, p)}>Send test email</ActionButton>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="type-hint text-hint">Last sent: {email.lastSent?.at ? <><RelativeTime date={email.lastSent.at} exact={formatDate(email.lastSent.at, timezone)} />{email.lastSent.provider && ` with ${providerName[email.lastSent.provider]}`}</> : "nothing yet"}</p>
-          </div>
         </Card>
       </div>
       {monitoring && <div id="monitoring"><MonitoringSettingsCard settings={monitoring} /></div>}

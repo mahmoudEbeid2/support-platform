@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
-import { logoutAction } from "@/core/auth/actions";
+import { confirmPasswordAction, logoutAction } from "@/core/auth/actions";
 import { requireUser } from "@/core/auth/session";
 import { getInbox } from "@/core/inbox/service";
 import { getLiveStatus, getSystemWarnings } from "@/core/jobs/service";
 import { can } from "@/core/permissions/can";
 import { navFor } from "@/core/permissions/nav";
 import { listSites } from "@/core/sites/service";
+import { PasswordPrompt } from "@/ui/confirm-password";
 import { FlashToast } from "@/ui/flash";
 import { Notice } from "@/ui/kit";
 import { RAIL_COOKIE, railState } from "@/ui/rail";
@@ -36,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       )}
       {children}
       <FlashToast />
+      <PasswordPrompt confirm={confirmPasswordAction} />
     </Shell>
   );
 }

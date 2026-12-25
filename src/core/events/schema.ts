@@ -82,6 +82,8 @@ export const deliveryLog = pgTable(
     about: text().notNull(),
     status: text({ enum: ["sent", "retry", "failed"] }).notNull(),
     error: text(),
+    /** Every provider that was tried and didn't work, also when another one sent it. */
+    failures: jsonb().$type<EmailFailure[]>(),
     /** Which attempt this was. */
     attempts: integer().notNull().default(1),
     createdAt: createdAt(),

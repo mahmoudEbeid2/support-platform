@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { resetPasswordAction } from "@/core/auth/actions";
 import { isTokenValid } from "@/core/auth/tokens";
-import { emailConfigured } from "@/core/notifications/email/config";
+import { emailConfigured } from "@/core/settings/sending";
 import { ActionForm } from "@/ui/form";
 import { Notice, textLink } from "@/ui/kit";
 import { PasswordField } from "@/ui/password-field";
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Choose a password" };
 export default async function ResetPage({ searchParams }: PageProps<"/reset">) {
   const token = String((await searchParams).token ?? "");
   if (!(await isTokenValid(token, "reset"))) {
-    const email = emailConfigured();
+    const email = await emailConfigured();
     return (
       <>
         <AuthTitle title="Choose a password" />

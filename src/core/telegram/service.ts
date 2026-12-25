@@ -4,22 +4,22 @@ import { consumeAuthToken, createAuthToken } from "@/core/auth/tokens";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { emitEvent } from "@/core/events/service";
-import { callTelegram } from "@/core/notifications/send";
 import type { CurrentUser } from "@/core/permissions/can";
+import { telegramToken, telegramTokens } from "@/core/settings/sending";
 import { authTokens, users, workspaceMembers } from "@/core/users/schema";
+import { type TelegramApi, telegramApi } from "./api";
 
-export type TelegramApi = typeof callTelegram;
-export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN);
 
 export async function telegramStatus(user: CurrentUser) {
   const [row] = await db.select({ chatId: users.telegramChatId }).from(users).where(eq(users.id, user.id));
-  return { configured: telegramConfigured(), connected: Boolean(row?.chatId) };
+  return { configured: Boolean(await telegramToken(user.workspace.id)), connected: Boolean(row?.chatId) };
 }
 
 /** A link that opens the bot. It works once, for 15 minutes. */
-export async function createTelegramLink(user: CurrentUser, api: TelegramApi = callTelegram) {
-  if (!telegramConfigured()) throw new UserError("Telegram isn't set up on this server. Ask an admin to set TELEGRAM_BOT_TOKEN.");
-  const bot = await api<{ username: string }>("getMe").catch(() => null);
+export async function createTelegramLink(user: CurrentUser, connectTo = telegramApi) {
+  const token = await telegramToken(user.workspace.id);
+  if (!token) throw new UserError("Telegram isn't set up yet. Ask an admin to add the bot under Settings › Telegram.");
+  const bot = await connectTo(token)<{ username: string }>("getMe").catch(() => null);
   if (!bot) throw new UserError("Telegram doesn't answer now. Try again in a minute.");
   // A new link replaces the one before.
   await db.update(authTokens).set({ usedAt: new Date() }).where(and(eq(authTokens.userId, user.id), eq(authTokens.kind, "telegram"), isNull(authTokens.usedAt)));
@@ -45,10 +45,21 @@ interface Update {
 }
 
 /** Reads what people sent to the bot, but only while someone is connecting. Returns how many were connected. */
-export async function pollTelegram(api: TelegramApi = callTelegram) {
-  if (!telegramConfigured()) return 0;
+export async function pollTelegram(connectTo = telegramApi) {
   const [waiting] = await db.select({ id: authTokens.id }).from(authTokens).where(and(eq(authTokens.kind, "telegram"), isNull(authTokens.usedAt), gt(authTokens.expiresAt, new Date()))).limit(1);
   if (!waiting) return 0;
+  let connected = 0;
+  // One wrong token must not stop the other bots.
+  for (const token of await telegramTokens()) {
+    connected += await readMessages(connectTo(token)).catch((err: Error) => {
+      console.error("[telegram]", err.message);
+      return 0;
+    });
+  }
+  return connected;
+}
+
+async function readMessages(api: TelegramApi) {
   let connected = 0;
   let last = 0;
   for (const u of await api<Update[]>("getUpdates", { timeout: 0, allowed_updates: ["message"] })) {
