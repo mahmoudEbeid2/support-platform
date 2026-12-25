@@ -37,6 +37,18 @@ const host = (text: string | undefined) => {
   return { name: m?.[1]?.toLowerCase() ?? "", port: port(m?.[2]) };
 };
 
+/** What a message says about one login, for the form of an account. */
+export function readLogin(text: string) {
+  const found = [...text.matchAll(LABEL)];
+  const of = (slot: Slot) => {
+    const i = found.findIndex((m) => m.groups![slot] !== undefined);
+    return i < 0 ? "" : text.slice(found[i]!.index + found[i]![0].length, found[i + 1]?.index).trim().split(/\r?\n/)[0]!.trim();
+  };
+  // "User: a, password: b" on one line.
+  const username = (of("username") || EMAIL.exec(of("address") || text)?.[0] || "").replace(/[,;]$/, "");
+  return { username, password: of("password"), loginUrl: /https?:\/\/[^\s<>"']+/i.exec(text)?.[0].replace(/[.,;)]+$/, "") };
+}
+
 /** One or several blocks such as "Username: … Password: … Incoming Server: … Outgoing Server: …", also when each is on one line. */
 export function readMailboxes(text: string): PastedMailbox[] {
   const found = [...text.matchAll(LABEL)].map((m) => ({ slot: LABELS.find(([slot]) => m.groups![slot] !== undefined)![0], label: m[0].toLowerCase(), from: m.index, to: m.index + m[0].length }));

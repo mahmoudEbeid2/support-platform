@@ -37,8 +37,8 @@ export function Saved({ label, name, children }: { label: string; name: string; 
   );
 }
 
-function PasswordInput({ keep }: { keep?: ReactNode }) {
-  const [value, setValue] = useState("");
+function PasswordInput({ keep, start = "" }: { keep?: ReactNode; start?: string }) {
+  const [value, setValue] = useState(start);
   return (
     <PasswordField
       label="Password" name="password" autoComplete="new-password" maxLength={1000} value={value} onChange={(e) => setValue(e.target.value)}
@@ -55,10 +55,10 @@ const Notes = ({ keep }: { keep?: ReactNode }) => (
   </div>
 );
 
-/** The password and the private notes. `true`: one is saved already. */
-export const SecretInputs = ({ password, notes }: { password?: boolean; notes?: boolean }) => (
+/** The password and the private notes. `true`: one is saved already. `start`: a new password that is known. */
+export const SecretInputs = ({ password, notes, start }: { password?: boolean; notes?: boolean; start?: string }) => (
   <>
-    {password ? <Saved label="Password" name="password">{(keep) => <PasswordInput keep={keep} />}</Saved> : <PasswordInput />}
+    {password ? <Saved label="Password" name="password">{(keep) => <PasswordInput keep={keep} />}</Saved> : <PasswordInput start={start} />}
     {notes ? <Saved label="Private notes" name="notes">{(keep) => <Notes keep={keep} />}</Saved> : <Notes />}
   </>
 );

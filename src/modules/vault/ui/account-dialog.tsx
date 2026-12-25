@@ -27,23 +27,33 @@ export interface FormContext {
   problem: string | null;
 }
 
+export interface AccountStart { kind?: AccountKind; provider?: string; username?: string; password?: string; loginUrl?: string }
+
 /** Adds an account, or changes one. `start` fills the form in for a new one. */
-export function AccountDialog({ trigger, account, start, context, stay, open: startOpen = false }: {
-  trigger: ReactNode;
+export function AccountDialog({ trigger, account, start, context, stay, open: startOpen = false, onClose, onSaved }: {
+  /** Without it, it is open from the start. */
+  trigger?: ReactNode;
   account?: AccountView;
-  start?: { kind?: AccountKind; provider?: string };
+  start?: AccountStart;
   context: FormContext;
   /** Doesn't go to the page of the new account. */
   stay?: boolean;
   open?: boolean;
+  onClose?: () => void;
+  onSaved?: () => void;
 }) {
-  const [open, setOpen] = useState(startOpen);
+  const [open, setShown] = useState(startOpen || !trigger);
+  const setOpen = (on: boolean) => {
+    setShown(on);
+    if (!on) onClose?.();
+  };
   const router = useRouter();
   return (
     <Dialog open={open} onOpenChange={setOpen} trigger={trigger} title={account ? "Edit account" : "Add account"} description={account ? undefined : "A login somewhere, such as the hosting company. One account can belong to many sites."} className="max-w-xl">
       <Form
         {...{ account, start, context }}
         onDone={(id) => {
+          onSaved?.();
           setOpen(false);
           toast.success(account ? "Account saved." : "Account added.");
           if (!account && !stay) router.push(`/accounts/${id}`);
@@ -53,10 +63,10 @@ export function AccountDialog({ trigger, account, start, context, stay, open: st
   );
 }
 
-function Form({ account, start, context, onDone }: { account?: AccountView; start?: { kind?: AccountKind; provider?: string }; context: FormContext; onDone: (id: string) => void }) {
+function Form({ account, start, context, onDone }: { account?: AccountView; start?: AccountStart; context: FormContext; onDone: (id: string) => void }) {
   const [kind, setKind] = useState<AccountKind>(account?.kind ?? start?.kind ?? "hosting");
   const [provider, setProvider] = useState(account?.provider ?? start?.provider ?? "");
-  const [url, setUrl] = useState<string | null>(account?.loginUrl ?? null);
+  const [url, setUrl] = useState<string | null>(account?.loginUrl ?? start?.loginUrl ?? null);
   const [off, setOff] = useState(new Set<string>());
   const known = context.providers.find((p) => sameName(p.name, provider));
   const list = suggest({ id: account?.id ?? "", kind, provider }, context.others, context.sites);
@@ -76,10 +86,10 @@ function Form({ account, start, context, onDone }: { account?: AccountView; star
         <Field label="Login page" className="sm:col-span-2">
           <Input name="loginUrl" type="url" placeholder="https://" value={url ?? known?.url ?? ""} onChange={(e) => setUrl(e.target.value)} maxLength={2000} autoComplete="off" />
         </Field>
-        <Field label="Username or email" className="sm:col-span-2"><Input name="username" defaultValue={account?.username} maxLength={320} autoComplete="off" /></Field>
+        <Field label="Username or email" className="sm:col-span-2"><Input name="username" defaultValue={account?.username ?? start?.username} maxLength={320} autoComplete="off" /></Field>
       </div>
       <datalist id="vault-providers">{context.providers.map((p) => <option key={p.name} value={p.name} />)}</datalist>
-      <SecretInputs password={account?.hasPassword} notes={account?.hasNotes} />
+      <SecretInputs password={account?.hasPassword} notes={account?.hasNotes} start={start?.password} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Can we get in?">
           <Select name="accessStatus" defaultValue={account?.accessStatus ?? "have_access"}>{ACCESS_STATUSES.map((s) => <option key={s} value={s}>{ACCESS_LABELS[s]}</option>)}</Select>

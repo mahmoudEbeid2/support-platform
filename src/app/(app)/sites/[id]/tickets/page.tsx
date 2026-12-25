@@ -1,5 +1,6 @@
 import { Plus, Ticket } from "lucide-react";
 import { listTickets, newTicketOptions } from "@/modules/tickets/service";
+import { LiveTickets } from "@/modules/tickets/ui/live-tickets";
 import { NewTicketDialog } from "@/modules/tickets/ui/new-ticket";
 import { TicketItem } from "@/modules/tickets/ui/ticket-list";
 import { Button, Empty, Numbers } from "@/ui/kit";
@@ -19,6 +20,7 @@ export default async function SiteTicketsPage({ params }: PageProps<"/sites/[id]
   );
   return (
     <div className="grid grid-cols-1 gap-4">
+      <LiveTickets />
       <Question
         question="What was asked for this site?" tone={mine ? "warn" : open.length ? "neutral" : "ok"}
         answer={open.length ? `${open.length} open ticket${open.length === 1 ? "" : "s"}` : "Nothing is open"}

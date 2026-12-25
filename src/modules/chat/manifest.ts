@@ -13,8 +13,8 @@ export const chatManifest: ModuleManifest = {
     developer: ["chat.read", "chat.write"],
     designer: ["chat.read", "chat.write"],
   },
-  nav: [],
-  siteTabs: [],
+  nav: [{ label: "Chat", href: "/chat", icon: "chat", permission: "chat.read", order: 17, keywords: "messages talk team" }],
+  siteTabs: [{ key: "chat", label: "Chat", permission: "chat.read", order: 45 }],
   kinds: { "chat.mention": { category: "chat", label: "You were mentioned in the chat" } },
   events: {
     /** Only carries an email to who was mentioned and didn't read it. */

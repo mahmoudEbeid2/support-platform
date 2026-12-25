@@ -3,8 +3,8 @@ import { LIVE_CHANNEL, type Signal } from "./signal";
 
 /** One database connection listens for everyone who has the app open. */
 
-/** `resync`: some signals may be lost, so look again. `online`: someone came or left. */
-export type Heard = Signal | { t: "resync" } | { t: "online"; w: string };
+/** `resync`: some signals may be lost, so look again. `bye`: this server stops. `online`: someone came or left. */
+export type Heard = Signal | { t: "resync" } | { t: "bye" } | { t: "online"; w: string };
 type Listener = (s: Heard) => void;
 
 interface Hub {
@@ -16,6 +16,8 @@ interface Hub {
 }
 // Next.js can load this file more than once in one process.
 const g = globalThis as unknown as { __hub?: Hub };
+// An open page would keep the old server waiting. It connects to the new one by itself.
+if (!g.__hub) process.once("SIGTERM", () => tell({ t: "bye" }));
 const hub = (g.__hub ??= { listeners: new Set(), client: null, starting: false, online: new Map() });
 
 const tell = (s: Heard) => {

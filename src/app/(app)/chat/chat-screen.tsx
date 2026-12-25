@@ -1,0 +1,59 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { MAX_MESSAGE } from "@/modules/chat/constants";
+import type { MessageView } from "@/modules/chat/service";
+import { ChatView, type ChatViewProps } from "@/modules/chat/ui/chat-view";
+import { NewTicketDialog, type TicketStart } from "@/modules/tickets/ui/new-ticket";
+import { readLogin, readMailboxes } from "@/modules/vault/paste";
+import { AccountDialog } from "@/modules/vault/ui/account-dialog";
+import { ImportMailboxes } from "@/modules/vault/ui/mailbox-dialog";
+import { toast } from "@/ui/toast";
+import { prepareTicketAction, saveContextAction, turnIntoTicketAction } from "./actions";
+
+/** The chat together with what it opens from the other modules. */
+export function ChatScreen({ mayTicket, maySave, ...chat }: Omit<ChatViewProps, "ticket" | "save"> & { mayTicket: boolean; maySave: boolean }) {
+  const { siteId } = chat.channel;
+  return (
+    <ChatView
+      {...chat}
+      ticket={mayTicket ? (m, close) => <TurnIntoTicket key={m.id} message={m} siteId={siteId} close={close} /> : null}
+      save={maySave ? (text, close, saved) => <SaveSecret text={text} siteId={siteId} close={close} saved={saved} /> : null}
+    />
+  );
+}
+
+/** Asks the server once, when the dialog is wanted. */
+function useAnswer<T>(ask: () => Promise<{ value?: T; error?: string }>, failed: () => void) {
+  const [value, setValue] = useState<T | null>(null);
+  useEffect(() => {
+    let over = false;
+    void ask().catch(() => ({ value: undefined, error: undefined })).then((a) => {
+      if (over) return;
+      if (a.value) return setValue(a.value);
+      toast.error(a.error ?? "Something went wrong. Try again.");
+      failed();
+    });
+    return () => { over = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
+  }, []);
+  return value;
+}
+
+/** The first line, without the signs of Markdown. */
+const titleOf = (body: string) => (body.split("\n").find((l) => l.trim()) ?? "").replace(/^[\s>#*+-]+/, "").replace(/[*_`~]+/g, "").trim().slice(0, 120);
+
+function TurnIntoTicket({ message: m, siteId, close }: { message: MessageView; siteId: string | null; close: () => void }) {
+  const ready = useAnswer(() => prepareTicketAction(m.id), close);
+  if (!ready) return null;
+  const start: TicketStart = { title: titleOf(m.body), description: m.body.slice(0, MAX_MESSAGE), files: ready.files, action: turnIntoTicketAction.bind(null, m.id) };
+  return <NewTicketDialog options={ready.options} siteId={siteId ?? undefined} start={start} open onOpenChange={(open) => !open && close()} />;
+}
+
+/** A mailbox when the text has one and this is the channel of a site, otherwise an account. */
+function SaveSecret({ text, siteId, close, saved }: { text: string; siteId: string | null; close: () => void; saved: () => void }) {
+  const ready = useAnswer(() => saveContextAction(siteId), close);
+  if (!ready) return null;
+  if (ready.mail && readMailboxes(text).length) return <ImportMailboxes site={ready.mail} problem={ready.problem} text={text} onClose={close} onSaved={saved} />;
+  return ready.account && <AccountDialog start={{ kind: "other", ...readLogin(text) }} context={ready.account} stay onClose={close} onSaved={saved} />;
+}

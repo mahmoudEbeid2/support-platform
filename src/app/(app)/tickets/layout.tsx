@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { listTickets, newTicketOptions } from "@/modules/tickets/service";
+import { LiveTickets } from "@/modules/tickets/ui/live-tickets";
 import { TicketsFrame } from "@/modules/tickets/ui/tickets-frame";
 import { AutoRefresh } from "@/ui/auto-refresh";
 
@@ -11,7 +12,9 @@ export default async function TicketsLayout({ children }: LayoutProps<"/tickets"
   const [tickets, options] = await Promise.all([listTickets(user), newTicketOptions(user)]);
   return (
     <>
-      <AutoRefresh seconds={30} />
+      <LiveTickets />
+      {/* For when the live connection is lost. */}
+      <AutoRefresh seconds={60} />
       <TicketsFrame tickets={tickets} tz={user.workspace.timezone} options={options}>{children}</TicketsFrame>
     </>
   );

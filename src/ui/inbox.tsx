@@ -10,6 +10,7 @@ import { cn } from "./cn";
 import { useAction } from "./form";
 import { Ago } from "./health";
 import { Button } from "./kit";
+import { useLive } from "./live-feed";
 import { Popover } from "./menu";
 import { NewsIcon } from "./news";
 
@@ -22,7 +23,7 @@ const ask = async (tab: InboxTab = "all"): Promise<Inbox | null> => {
   return res?.ok ? res.json() : null;
 };
 
-/** Asks for news every minute while the tab is visible, and when someone comes back to it. */
+/** Asks for news when the server says so, every minute while the tab is visible, and when someone comes back to it. */
 export function InboxProvider({ initial, children }: { initial: Inbox | null; children: ReactNode }) {
   const [inbox, setInbox] = useState(initial);
   // The server sends it again after every action, and that is newer than the last answer here.
@@ -32,6 +33,10 @@ export function InboxProvider({ initial, children }: { initial: Inbox | null; ch
     setInbox(initial);
   }
   const on = initial !== null;
+  useLive("inbox", async () => {
+    const news = on ? await ask() : null;
+    if (news) setInbox(news);
+  });
   useEffect(() => {
     if (!on) return;
     const refresh = async () => {

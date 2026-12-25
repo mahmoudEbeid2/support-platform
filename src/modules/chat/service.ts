@@ -99,18 +99,19 @@ export async function changesAfter(user: CurrentUser, after: number, siteId?: st
 }
 export const currentRev = (user: CurrentUser) => lastRev(db, user.workspace.id);
 
-/** By channel, without those that have none. */
-export async function unreadByChannel(user: CurrentUser): Promise<Record<string, number>> {
+/** By channel, without those that have none: how many, and which one was the first. */
+async function unreadOf(user: CurrentUser) {
   const rows = await db
-    .select({ siteId: chatMessages.siteId, n: sql<number>`count(*)::int` })
+    .select({ siteId: chatMessages.siteId, n: sql<number>`count(*)::int`, first: sql<number>`min(${chatMessages.seq})::int` })
     .from(chatMessages)
     // Someone new doesn't have to catch up on what was said before.
     .innerJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, chatMessages.workspaceId), eq(workspaceMembers.userId, user.id)))
     .leftJoin(chatReads, and(eq(chatReads.workspaceId, chatMessages.workspaceId), eq(chatReads.userId, user.id), eq(chatReads.channel, sql`coalesce(${chatMessages.siteId}::text, ${GENERAL})`)))
     .where(and(messageScope(user), eq(chatMessages.kind, "message"), isNull(chatMessages.deletedAt), sql`${chatMessages.authorId} <> ${user.id}`, gt(chatMessages.createdAt, workspaceMembers.createdAt), sql`${chatMessages.seq} > coalesce(${chatReads.lastReadSeq}, 0)`))
     .groupBy(chatMessages.siteId);
-  return Object.fromEntries(rows.map((r) => [channelKey(r.siteId), r.n]));
+  return rows.map(({ siteId, ...r }) => ({ channel: channelKey(siteId), ...r }));
 }
+export const unreadByChannel = async (user: CurrentUser): Promise<Record<string, number>> => Object.fromEntries((await unreadOf(user)).map((r) => [r.channel, r.n]));
 
 /** General and the sites, the ones with the last message first. */
 export async function listChannels(user: CurrentUser) {
@@ -136,8 +137,8 @@ export const channelPeople = (ex: Executor, workspaceId: string, siteId: string 
 
 export async function getChannel(user: CurrentUser, siteId: string | null) {
   const channel = await findChannel(db, user, siteId);
-  const people = await channelPeople(db, user.workspace.id, siteId);
-  return { ...channel, key: channelKey(siteId), people: people.map(({ id, name }) => ({ id, name })), mayWrite: mayDo(user, "write", siteId) };
+  const [people, unread] = await Promise.all([channelPeople(db, user.workspace.id, siteId), unreadOf(user)]);
+  return { ...channel, key: channelKey(siteId), people: people.map(({ id, name }) => ({ id, name })), mayWrite: mayDo(user, "write", siteId), /** Its number in the conversation. */ firstUnread: unread.find((u) => u.channel === channelKey(siteId))?.first ?? null };
 }
 export type ChannelView = Awaited<ReturnType<typeof getChannel>>;
 
@@ -149,6 +150,22 @@ export async function searchMessages(user: CurrentUser, siteId: string | null, t
   const has = words.map((w) => sql`${chatMessages.body} ilike ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`);
   const rows = await db.select().from(chatMessages).where(and(messageScope(user), ofChannel(siteId), eq(chatMessages.kind, "message"), isNull(chatMessages.deletedAt), ...has)).orderBy(desc(chatMessages.seq)).limit(50);
   return views(db, user, rows);
+}
+
+/** What opens with the channel: a message someone was sent to, or where they stopped reading, or the end. */
+export async function openChannel(user: CurrentUser, siteId: string | null, at?: number) {
+  const channel = await getChannel(user, siteId);
+  let start = await listMessages(user, siteId, at === undefined ? {} : { around: at });
+  if (at === undefined && channel.firstUnread !== null && start.hasOlder && start.messages[0]!.seq > channel.firstUnread) start = await listMessages(user, siteId, { around: channel.firstUnread });
+  return { channel, start };
+}
+
+/** One message with its files, for a ticket that is made from it. */
+export async function getMessage(user: CurrentUser, id: string) {
+  const [m] = await db.select().from(chatMessages).where(and(eq(chatMessages.id, uuid.parse(id)), messageScope(user), isNull(chatMessages.deletedAt), eq(chatMessages.kind, "message")));
+  if (!m) throw new UserError("This message isn't here any more.");
+  const [channel, files] = await Promise.all([findChannel(db, user, m.siteId), db.select().from(chatAttachments).where(eq(chatAttachments.messageId, m.id)).orderBy(asc(chatAttachments.createdAt))]);
+  return { ...m, channel, files };
 }
 
 /* ---------- Writing ---------- */

@@ -116,6 +116,25 @@ export const ticketAttachments = pgTable(
   (t) => [index().on(t.ticketId), index().on(t.uploadedBy)],
 );
 
+/** What a ticket is about besides its site: a chat message, a design. The other modules make them, so only an address is kept. */
+export const ticketLinks = pgTable(
+  "ticket_links",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    ticketId: ticketId(),
+    kind: text().notNull(),
+    /** Its id in the other module. */
+    refId: uuid(),
+    title: text().notNull(),
+    /** A page of this app. */
+    href: text().notNull(),
+    createdBy: userId(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.ticketId, t.kind, t.refId)],
+);
+
 /** What changed, shown between the messages. */
 export const ticketEvents = pgTable(
   "ticket_events",

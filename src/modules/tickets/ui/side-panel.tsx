@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, X } from "lucide-react";
+import { Bell, BellOff, Link as LinkIcon, MessageCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { setWatcherAction, updateTicketAction } from "@/modules/tickets/actions";
@@ -8,7 +8,7 @@ import { PRIORITIES, PRIORITY_LABELS, STATUS_LABELS } from "@/modules/tickets/co
 import type { TicketView } from "@/modules/tickets/service";
 import { useAction } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Avatar, Badge, Button, Input, Numbers, Switch } from "@/ui/kit";
+import { Avatar, Badge, Button, Input, Numbers, Switch, textLink } from "@/ui/kit";
 import { SelectMenu } from "@/ui/menu";
 import { SiteIcon } from "@/ui/site-icon";
 import { LabelInput } from "./label-input";
@@ -79,6 +79,11 @@ export function SidePanel({ ticket: t, me, note }: { ticket: TicketView; me: str
       <Row label="Labels">
         {manage ? <LabelInput value={t.labels} options={t.labelOptions} disabled={pending} onChange={(labels) => change({ labels })} /> : t.labels.length ? <span className="flex flex-wrap gap-1.5">{t.labels.map((l) => <Badge key={l}><bdi>{l}</bdi></Badge>)}</span> : <span className="text-muted">None</span>}
       </Row>
+      {t.links.length > 0 && (
+        <Row label="About">
+          <ul className="space-y-1">{t.links.map((l) => <li key={l.id}><Link href={l.href} prefetch={false} className={`${textLink} inline-flex items-start gap-1.5`}>{l.kind === "chat" ? <MessageCircle size={14} aria-hidden className="mt-0.5 shrink-0" /> : <LinkIcon size={14} aria-hidden className="mt-0.5 shrink-0" />} <span className="wrap-anywhere">{l.title}</span></Link></li>)}</ul>
+        </Row>
+      )}
       <Row label="Following">
         <div className="space-y-2">
           {t.watchers.filter((w) => w.id !== me).map((w) => (

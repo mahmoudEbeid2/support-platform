@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 import { deleteCommentAction, updateTicketAction } from "@/modules/tickets/actions";
 import { PRIORITY_LABELS, STATUS_LABELS, type Priority, type TicketStatus } from "@/modules/tickets/constants";
 import type { TicketView as Ticket } from "@/modules/tickets/service";
+import { Attachments, type Attached } from "@/ui/files";
 import { ActionButton } from "@/ui/form";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Avatar, Badge } from "@/ui/kit";
-import { Attachments, type Attached } from "./files";
+import { Markdown } from "@/ui/markdown";
 import { openedBy, PriorityBadge, TicketStatusBadge, TypeBadge } from "./labels";
 import { BackToList } from "./back-to-list";
-import { Markdown } from "@/ui/markdown";
 import { MarkDone } from "./mark-done";
 import { ReplyBox } from "./reply-box";
 import { SidePanel } from "./side-panel";
@@ -48,7 +48,7 @@ function Message({ author, at, tz, names, body, files, badge, action, deleted }:
         {deleted ? <p className="text-hint">{deleted}</p> : (
           <div className="space-y-3">
             {body && <Markdown text={body} names={names} />}
-            <Attachments files={files} />
+            <Attachments files={files} area="tickets" />
             {!body && !files.length && <p className="text-hint">No description.</p>}
           </div>
         )}

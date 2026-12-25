@@ -2,16 +2,16 @@
 
 import { useRef, useState } from "react";
 import { replyAction } from "@/modules/tickets/actions";
+import { AttachButton, fileEvents, UploadList, useUploads } from "@/ui/files";
 import { useAction } from "@/ui/form";
 import { Button } from "@/ui/kit";
-import { AttachButton, fileEvents, UploadList, useUploads } from "./files";
+import { MessageField } from "@/ui/message-field";
 import { firstName } from "./labels";
-import { MessageField } from "./message-field";
 
 /** `sendBackTo`: whose turn it can be next. Null when there is nobody else, or when the ticket is done. */
 export function ReplyBox({ number, people, sendBackTo }: { number: number; people: { id: string; name: string }[]; sendBackTo: string | null }) {
   const [body, setBody] = useState("");
-  const uploads = useUploads();
+  const uploads = useUploads("tickets");
   const [pending, run] = useAction();
   const box = useRef<HTMLFormElement>(null);
   const ready = !pending && !uploads.busy && (!!body.trim() || uploads.ids.length > 0);

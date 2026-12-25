@@ -1,5 +1,7 @@
 {$APP_DOMAIN} {
-	encode zstd gzip
+	# The live stream has to arrive at once, and compressing would hold it back.
+	@still not path /api/live/stream
+	encode @still zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
 	# Caddy replaces any X-Forwarded-For sent by the visitor, so the app can trust it.
 	reverse_proxy web:3000

@@ -18,14 +18,14 @@ export function messageScope(user: CurrentUser): SQL {
   return user.siteIds.size ? and(tenant, inArray(chatMessages.siteId, [...user.siteIds]))! : sql`false`;
 }
 
-export interface Channel { siteId: string | null; name: string; domain: string | null }
+export interface Channel { siteId: string | null; name: string; domain: string | null; url: string | null }
 
 /** Same answer for "doesn't exist" and "not yours". */
 export async function findChannel(ex: Executor, user: CurrentUser, siteId: string | null, action: "read" | "write" = "read"): Promise<Channel> {
   if (!mayDo(user, "read", siteId)) throw new UserError("Channel not found.");
   if (!mayDo(user, action, siteId)) throw new ForbiddenError();
-  if (!siteId) return { siteId, name: "General", domain: null };
-  const [site] = await ex.select({ name: sites.name, domain: sites.domain }).from(sites).where(and(eq(sites.id, siteId), siteScope(user), isNull(sites.archivedAt)));
+  if (!siteId) return { siteId, name: "General", domain: null, url: null };
+  const [site] = await ex.select({ name: sites.name, domain: sites.domain, url: sites.url }).from(sites).where(and(eq(sites.id, siteId), siteScope(user), isNull(sites.archivedAt)));
   if (!site) throw new UserError("Channel not found.");
   return { siteId, ...site };
 }

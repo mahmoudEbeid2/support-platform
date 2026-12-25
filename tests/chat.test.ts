@@ -4,6 +4,7 @@ import { activityLog } from "@/core/activity/schema";
 import { loadCurrentUser } from "@/core/auth/context";
 import { db } from "@/core/db/client";
 import { events, notifications } from "@/core/events/schema";
+import { readFileStream } from "@/core/files/store";
 import { inboxItems } from "@/core/inbox/schema";
 import { listening, stopListening, listen } from "@/core/live/hub";
 import { signal } from "@/core/live/signal";
@@ -14,12 +15,13 @@ import { siteAccess } from "@/core/sites/schema";
 import { setSiteArchived } from "@/core/sites/service";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { looksSecret } from "@/modules/chat/constants";
-import { getChatFile } from "@/modules/chat/files";
+import { getChatFile, uploadChatFile } from "@/modules/chat/files";
 import { chatLive } from "@/modules/chat/live";
 import { chatAttachments, chatMessages } from "@/modules/chat/schema";
-import { changesAfter, deleteMessage, editMessage, listChannels, listMessages, markChannelRead, react, searchMessages, sendMessage, tellTyping, unreadByChannel } from "@/modules/chat/service";
+import { addNote, changesAfter, deleteMessage, editMessage, getMessage, listChannels, listMessages, markChannelRead, react, searchMessages, sendMessage, tellTyping, unreadByChannel } from "@/modules/chat/service";
 import { mayDo as mayTicket } from "@/modules/tickets/access";
-import { createTicket, replyToTicket } from "@/modules/tickets/service";
+import { copyToTicket, getFile } from "@/modules/tickets/files";
+import { createTicket, getTicket, replyToTicket } from "@/modules/tickets/service";
 import { addSite, reload, setupWorkspace } from "./helpers";
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -133,6 +135,31 @@ describe("messages", () => {
   });
 });
 
+describe("a ticket from a message", () => {
+  it("links back, takes a copy of the files, and is said in the channel", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const up = await uploadChatFile(dev, "logo.png", new Blob([png]).stream() as never);
+    const m = await say(dev, mine!.id, "Please change the logo", { files: [up.id] });
+    await expect(getMessage((await setupWorkspace()).owner.ctx, m.id)).rejects.toThrow("isn't here");
+    const { files } = await getMessage(limited, m.id);
+    const copy = await copyToTicket(owner, files[0]!);
+    const links = [{ kind: "chat", refId: m.id, title: "Chat message in one.example.com", href: `/chat/${mine!.id}?m=${m.seq}` }];
+    // Nothing is left behind when one part fails.
+    await expect(createTicket(owner, { type: "design", title: "Logo", siteId: mine!.id }, { links, also: () => Promise.reject(new Error("no")) })).rejects.toThrow("no");
+    const t = await createTicket(owner, { type: "design", title: "Logo", siteId: mine!.id, files: [copy.id] }, { links, also: (tx, ticket) => addNote(tx, owner, mine!.id, `opened ticket #${ticket.number} from a message`, m.id) });
+    const view = await getTicket(owner, t.number);
+    expect(view.links).toMatchObject([{ kind: "chat", href: links[0]!.href }]);
+    // Deleting the message leaves the ticket whole.
+    await deleteMessage(dev, m.id);
+    const file = await getFile(owner, view.files[0]!.id);
+    expect(await new Response(await readFileStream(file!.storageKey)).arrayBuffer()).toHaveProperty("byteLength", png.length);
+    const last = (await listMessages(dev, mine!.id)).messages.at(-1)!;
+    expect(last).toMatchObject({ kind: "note", body: `opened ticket #${t.number} from a message`, replyTo: { text: null } });
+    // A note is not something to read.
+    expect(await unreadByChannel(dev)).toEqual({});
+  });
+});
+
 describe("unread and mentions", () => {
   it("counts what others wrote since the last time", async () => {
     await say(owner, null, "before");
@@ -159,7 +186,7 @@ describe("unread and mentions", () => {
 
   it("tells who is mentioned at once, and by email only when they didn't read it", async () => {
     const m = await say(owner, mine!.id, "@Rahma Ali can you look?");
-    expect(await inbox(dev)).toMatchObject([{ kind: "mention", severity: "info", href: `/sites/${mine!.id}/chat?m=${m.seq}`, readAt: null }]);
+    expect(await inbox(dev)).toMatchObject([{ kind: "mention", severity: "info", href: `/chat/${mine!.id}?m=${m.seq}`, readAt: null }]);
     const [email] = await waiting();
     expect(email!.to).toBe(dev.email.toLowerCase());
     const minutes = (email!.at!.getTime() - Date.now()) / 60_000;

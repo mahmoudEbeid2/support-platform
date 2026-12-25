@@ -20,7 +20,7 @@ import { findTicket, mayDo, ticketScope } from "./access";
 import { MAX_LABEL, MAX_LABELS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "./constants";
 import { dropWaitingEmails, notifyPeople, turnOf, type NewsKind, type Ticket } from "./notify";
 import { routeTicket, ticketPeople, type Person } from "./people";
-import { ticketAttachments, ticketComments, ticketCounters, ticketEvents, tickets, ticketWatchers } from "./schema";
+import { ticketAttachments, ticketComments, ticketCounters, ticketEvents, ticketLinks, tickets, ticketWatchers } from "./schema";
 
 /* ---------- Reading ---------- */
 
@@ -70,7 +70,7 @@ export async function getTicket(user: CurrentUser, number: number) {
   const t = await findTicket(db, user, number);
   // Internal replies are for the same people as the internal notes of a site.
   const internal = t.siteId ? can(user, "core.sites.internal", { siteId: t.siteId }) : true;
-  const [comments, files, changes, people, [site], unread, watching, labelOptions] = await Promise.all([
+  const [comments, files, changes, people, [site], unread, watching, labelOptions, links] = await Promise.all([
     db.select().from(ticketComments).where(and(eq(ticketComments.ticketId, t.id), internal ? undefined : eq(ticketComments.internal, false))).orderBy(asc(ticketComments.createdAt)),
     db.select().from(ticketAttachments).where(eq(ticketAttachments.ticketId, t.id)).orderBy(asc(ticketAttachments.createdAt)),
     db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, t.id)).orderBy(asc(ticketEvents.createdAt)),
@@ -79,6 +79,7 @@ export async function getTicket(user: CurrentUser, number: number) {
     unreadAbout(user, t.id),
     db.select({ id: ticketWatchers.userId }).from(ticketWatchers).where(eq(ticketWatchers.ticketId, t.id)).orderBy(asc(ticketWatchers.createdAt)),
     usedLabels(db, user),
+    db.select({ id: ticketLinks.id, kind: ticketLinks.kind, title: ticketLinks.title, href: ticketLinks.href }).from(ticketLinks).where(eq(ticketLinks.ticketId, t.id)).orderBy(asc(ticketLinks.createdAt)),
   ]);
   const ids = [t.assigneeId, t.requesterId, t.waitingOnUserId, ...watching.map((w) => w.id), ...comments.flatMap((c) => [c.authorId, c.deletedBy]), ...changes.flatMap((c) => [c.actorId, c.waitingOnUserId, c.kind === "assignee" ? c.value : null])].filter((id) => id !== null);
   // Also the ones who left, so their old replies keep a name.
@@ -96,7 +97,7 @@ export async function getTicket(user: CurrentUser, number: number) {
     requester: personOf(t.requesterId),
     waitingOn: personOf(t.waitingOnUserId),
     files: filesOf(null),
-    labels: t.labels, labelOptions,
+    labels: t.labels, labelOptions, links,
     watchers: watching.map((w) => personOf(w.id)!),
     entries: [
       ...comments.map((c) => ({ kind: "comment" as const, id: c.id, at: c.createdAt, author: nameOf(c.authorId), body: c.body, internal: c.internal, deleted: c.deletedAt ? { by: nameOf(c.deletedBy) } : null, files: filesOf(c.id) })),
@@ -206,7 +207,10 @@ export const ticketInput = z.object({
 type TicketFields = z.input<typeof ticketInput>;
 export type NewTicket = Pick<TicketFields, "type" | "title"> & Partial<TicketFields>;
 
-export async function createTicket(user: CurrentUser, input: NewTicket) {
+export interface TicketLink { kind: string; refId: string; title: string; href: string }
+
+/** `also`: what else has to be saved with it, or not at all. */
+export async function createTicket(user: CurrentUser, input: NewTicket, { links = [], also }: { links?: TicketLink[]; also?: (tx: Tx, ticket: Ticket) => Promise<void> } = {}) {
   const { files, ...data } = ticketInput.parse(input);
   if (!mayDo(user, "create", data.siteId)) throw data.siteId || !can(user, "tickets.create") ? new ForbiddenError() : new UserError("Choose a site.");
   const workspaceId = user.workspace.id;
@@ -217,6 +221,8 @@ export async function createTicket(user: CurrentUser, input: NewTicket) {
     const assigneeId = data.assigneeId ?? (await routeTicket(tx, workspaceId, data.siteId, data.type, people));
     const ticket = await insertTicket(tx, { ...data, labels: await sameSpelling(tx, workspaceId, data.labels), workspaceId, assigneeId, requesterId: user.id }, actorOf(user));
     await attach(tx, user, files, ticket.id, null);
+    if (links.length) await tx.insert(ticketLinks).values(links.map((l) => ({ ...l, workspaceId, ticketId: ticket.id, createdBy: user.id })));
+    await also?.(tx, ticket);
     const me = user.name || user.email;
     await notifyPeople(tx, ticket, people, {
       actorId: user.id, text: ticket.description, group: false, about: { kind: "created", title: `${me} opened` },

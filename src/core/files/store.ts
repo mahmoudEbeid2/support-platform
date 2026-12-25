@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile as copy, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -58,6 +58,14 @@ export async function readFileStream(key: string, range?: { start: number; end: 
   const path = pathOf(key);
   if (!(await stat(/* turbopackIgnore: true */ path).catch(() => null))) return null;
   return Readable.toWeb(createReadStream(/* turbopackIgnore: true */ path, range)) as unknown as BodyInit;
+}
+
+/** A second file with the same content, so each can be deleted by itself. */
+export async function copyFile(workspaceId: string, from: string) {
+  const key = `${workspaceId}/${new Date().toISOString().slice(0, 7)}/${randomUUID()}`;
+  await mkdir(dirname(pathOf(key)), { recursive: true });
+  await copy(/* turbopackIgnore: true */ pathOf(from), pathOf(key));
+  return key;
 }
 
 export async function removeFile(key: string) {

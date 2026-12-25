@@ -1,21 +1,18 @@
 "use server";
 
 import type { z } from "zod";
-import { formJson, mutate, type FormState } from "@/core/actions";
+import { mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { updateModuleSettings } from "@/core/settings/service";
 import { uuid } from "@/core/validation";
-import { createTicket, deleteComment, replyToTicket, setWatcher, ticketChanges, updateTicket, type NewTicket } from "./service";
+import { newTicketOf } from "./form";
+import { createTicket, deleteComment, replyToTicket, setWatcher, ticketChanges, updateTicket } from "./service";
 
 const number = (n: unknown) => (Number.isSafeInteger(n) ? (n as number) : -1);
 
 /** Answers with the number of the new ticket. */
 export async function createTicketAction(_: FormState, fd: FormData) {
-  return mutate(async () => {
-    const field = (name: string) => String(fd.get(name) ?? "");
-    const input = { siteId: field("siteId"), type: field("type"), title: field("title"), description: field("description"), priority: field("priority"), dueAt: field("dueAt"), assigneeId: field("assigneeId"), labels: formJson(fd, "labels") ?? [], files: formJson(fd, "files") ?? [] };
-    return String((await createTicket(await requireUser(), input as NewTicket)).number);
-  });
+  return mutate(async () => String((await createTicket(await requireUser(), newTicketOf(fd))).number));
 }
 
 export async function replyAction(ticket: number, body: string, files: string[], sendBack: boolean) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, List, LogOut, Mail, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, List, LogOut, Mail, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -13,14 +13,15 @@ import { Sheet } from "./dialog";
 import { Avatar, Button } from "./kit";
 import { Count, InboxBell, InboxProvider, useInbox } from "./inbox";
 import { LiveBadge } from "./live";
+import { LiveFeed, useLiveState } from "./live-feed";
 import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
 import { Tooltip } from "./tooltip";
 
-const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound, mail: Mail };
+const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound, mail: Mail, chat: MessageCircle };
 interface Page { label: string; href: string; icon: string; keywords?: string }
 interface Nav { main: Page[]; admin: Page[]; searchOnly: Page[] }
-interface Person { name: string; email: string; role: string }
+interface Person { id: string; name: string; email: string; role: string }
 
 const WIDE = "(min-width: 80rem)";
 const onWide = (change: () => void) => {
@@ -33,7 +34,8 @@ const onWide = (change: () => void) => {
 function NavLinks({ nav, full, tooltips, onNavigate }: { nav: Nav; full?: boolean; tooltips?: boolean; onNavigate?: () => void }) {
   const path = usePathname();
   const label = full ? "" : "hidden rail-open:inline";
-  const unread = useInbox()?.tickets ?? 0;
+  const tickets = useInbox()?.tickets ?? 0;
+  const chat = Object.values(useLiveState().unread).reduce((a, b) => a + b, 0);
   return (
     <nav aria-label="Main" className="space-y-4">
       {[{ title: null, items: nav.main }, { title: "Admin", items: nav.admin }].filter((g) => g.items.length).map((g) => (
@@ -47,7 +49,7 @@ function NavLinks({ nav, full, tooltips, onNavigate }: { nav: Nav; full?: boolea
           {g.items.map((item) => {
             const Icon = icons[item.icon] ?? Circle;
             const active = path === item.href || path.startsWith(`${item.href}/`);
-            const count = item.href === "/tickets" ? unread : 0;
+            const count = item.href === "/tickets" ? tickets : item.href === "/chat" ? chat : 0;
             return (
               <Tooltip key={item.href} side="right" content={tooltips && (count ? `${item.label}, ${count} unread` : item.label)}>
                 <Link
@@ -100,7 +102,7 @@ const Brand = ({ title, full }: { title: string; full?: boolean }) => (
 );
 
 /** The frame around every page: the rail (a sheet on a phone), the top bar and the content. */
-export function Shell({ title, nav, sites, found, person, live, rail, inbox, signOut, children }: {
+export function Shell({ title, nav, sites, found, person, live, rail, inbox, unread, signOut, children }: {
   title: string;
   nav: Nav;
   sites: { id: string; name: string; domain: string }[];
@@ -111,6 +113,8 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, sig
   rail: RailState;
   /** Null for people who never get news. */
   inbox: Inbox | null;
+  /** Chat messages, by channel. */
+  unread: Record<string, number>;
   signOut: () => Promise<void>;
   children: ReactNode;
 }) {
@@ -127,7 +131,7 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, sig
   };
 
   return (
-    <InboxProvider initial={inbox}><CrumbProvider>
+    <LiveFeed userId={person.id} unread={unread}><InboxProvider initial={inbox}><CrumbProvider>
       <div data-rail={state} className="md:flex">
         <a href="#content" className="sr-only z-50 rounded-control bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Skip to content</a>
         <aside className="sticky top-0 hidden h-dvh w-[46px] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-e border-line bg-surface-1 px-1 pb-3 rail-open:w-52 rail-open:px-2 md:flex">
@@ -171,6 +175,6 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, sig
           </main>
         </div>
       </div>
-    </CrumbProvider></InboxProvider>
+    </CrumbProvider></InboxProvider></LiveFeed>
   );
 }

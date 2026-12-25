@@ -83,6 +83,7 @@ export function liveStream({ load, first, after, sources, signal }: { load: () =
 
         const { workspace, id, name, email } = first;
         const hear = (s: Heard) => {
+          if (s.t === "bye") return stop();
           if (s.t === "resync") Object.assign(news, { chat: true, unread: true });
           else if (s.w !== workspace.id) return;
           else if (s.t === "chat") news.chat = true;

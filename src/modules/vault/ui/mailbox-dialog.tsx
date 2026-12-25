@@ -83,15 +83,16 @@ function Form({ site, box, onDone }: { site: MailSite; box?: MailboxView; onDone
 
 const EXAMPLE = "Username: info@example.com\nPassword: …\nIncoming Server: mail.example.com\nOutgoing Server: mail.example.com";
 
-/** Reads what someone pasted, here in the browser. Only the fields are sent, and only when they press Add. */
-export function ImportMailboxes({ site, problem }: { site: MailSite; problem: string | null }) {
-  const [open, setOpen] = useState(false);
-  const [list, setList] = useState<(PastedMailbox & { key: number })[] | null>(null);
+/** Reads what someone pasted, here in the browser. Only the fields are sent, and only when they press Add. `text`: it is open, with this text read already. */
+export function ImportMailboxes({ site, problem, text, onClose, onSaved }: { site: MailSite; problem: string | null; text?: string; onClose?: () => void; onSaved?: () => void }) {
+  const [open, setOpen] = useState(text !== undefined);
+  const [list, setList] = useState<(PastedMailbox & { key: number })[] | null>(() => (text === undefined ? null : readMailboxes(text).map((b, key) => ({ ...b, key }))));
   const [nothing, setNothing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, run] = useAction();
   const reset = (next: boolean) => {
     setOpen(next);
+    if (!next) onClose?.();
     setList(null);
     setNothing(false);
     setError(null);
@@ -110,12 +111,15 @@ export function ImportMailboxes({ site, problem }: { site: MailSite; problem: st
       };
     }));
     setError(result?.error ?? null);
-    if (result?.ok) reset(false);
+    if (result?.ok) {
+      onSaved?.();
+      reset(false);
+    }
     // The error stays in the dialog, next to what has to change.
     return result?.error ? null : result;
   });
   return (
-    <Dialog open={open} onOpenChange={reset} trigger={<Button variant="secondary"><ClipboardPaste /> Paste details</Button>} title="Paste mailbox details" description="One or several at once, the way the hosting company sends them. The text stays in your browser." className="max-w-xl">
+    <Dialog open={open} onOpenChange={reset} trigger={text === undefined && <Button variant="secondary"><ClipboardPaste /> Paste details</Button>} title="Paste mailbox details" description="One or several at once, the way the hosting company sends them. The text stays in your browser." className="max-w-xl">
       {problem ? <Notice tone="warn" title="The vault isn't set up">{problem}</Notice> : !list ? (
         <form
           method="post" className="space-y-4"

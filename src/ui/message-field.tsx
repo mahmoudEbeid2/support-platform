@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
-import { cn } from "@/ui/cn";
-import { Avatar, Textarea } from "@/ui/kit";
-import { plain } from "@/ui/plain";
+import { cn } from "./cn";
+import { Avatar, Textarea } from "./kit";
+import { plain } from "./plain";
 
 const MOST = 6;
 

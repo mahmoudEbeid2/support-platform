@@ -13,10 +13,8 @@ export const PAGE = 50;
 /** Someone who is mentioned gets an email when they didn't read it by then. */
 export const EMAIL_AFTER_MINUTES = 15;
 
-export const messagePath = (siteId: string | null, seq?: number) => {
-  const at = seq === undefined ? "" : `m=${seq}`;
-  return siteId ? `/sites/${siteId}/chat${at && `?${at}`}` : `/chat${at && `?${at}`}`;
-};
+export const messagePath = (siteId: string | null, seq?: number) =>
+  `/chat/${channelKey(siteId)}${seq === undefined ? "" : `?m=${seq}`}`;
 
 const WORDS = "password|passwd|pass ?word|pwd|passcode|passphrase|parola|şifre|sifre|كلمة ?(?:المرور|السر)|كلمه ?(?:المرور|السر)|باسورد|باسوورد|الباسورد";
 const SAID = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${WORDS})\\s*(?:is\\s*)?[:=：]\\s*(\\S+)`, "giu");
