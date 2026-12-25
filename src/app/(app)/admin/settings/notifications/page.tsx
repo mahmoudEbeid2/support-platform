@@ -30,7 +30,7 @@ export default async function NotificationRulesPage() {
   };
   return (
     <SettingsFrame user={user} here="/admin/settings/notifications" title="Who hears about what?" sub="The bell, email and Telegram, for each kind of news." action={<RuleDialog categories={categories} kinds={kinds} options={options} />}>
-      <Table head={["About", { label: "Who", className: "max-sm:hidden" }, ...CHANNELS.map((c) => ({ label: CHANNEL_LABELS[c], className: "max-md:hidden" })), { label: "How bad", className: "max-xl:hidden" }, <span key="on" className="sr-only">Change</span>]}>
+      <Table head={[{ label: "About", className: "md:w-1/3" }, { label: "Who", className: "w-1/4 max-sm:hidden" }, ...CHANNELS.map((c) => ({ label: CHANNEL_LABELS[c], className: "max-md:hidden" })), { label: "How bad", className: "max-xl:hidden" }, <span key="on" className="block text-end">On</span>]}>
         {categories.map((c) => (
           <Fragment key={c}>
             {rules.filter((r) => r.category === c).map((r, i) => (
@@ -46,7 +46,7 @@ export default async function NotificationRulesPage() {
                       {r.maxDays && <Badge>{r.maxDays} days before</Badge>}
                       {r.escalateMinutes && <div className="type-hint flex flex-wrap items-center gap-1.5 text-muted">After {minutes(r.escalateMinutes)}: <TargetChips targets={r.escalateTargets} names={options} /></div>}
                       <div className="space-y-2 sm:hidden"><TargetChips targets={r.targets} names={options} /></div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 md:hidden">{CHANNELS.map((ch) => <span key={ch} className="type-hint flex items-center gap-1.5 text-muted"><ChannelSwitch rule={{ id: r.id, label: label(r) }} channel={ch} on={r.channels.includes(ch)} /> {CHANNEL_LABELS[ch]}</span>)}</div>
+                      <div className="flex gap-4 pt-1 md:hidden">{CHANNELS.map((ch) => <span key={ch} className="type-hint flex flex-col gap-1 whitespace-nowrap text-muted"><ChannelSwitch rule={{ id: r.id, label: label(r) }} channel={ch} on={r.channels.includes(ch)} /> {CHANNEL_LABELS[ch]}</span>)}</div>
                     </div>
                   </div>
                 </td>
@@ -54,7 +54,7 @@ export default async function NotificationRulesPage() {
                 {CHANNELS.map((ch) => <td key={ch} className="max-md:hidden"><ChannelSwitch rule={{ id: r.id, label: label(r) }} channel={ch} on={r.channels.includes(ch)} /></td>)}
                 <td className="text-fg-2 max-xl:hidden">{SEVERITY_LABELS[r.minSeverity]}</td>
                 <td>
-                  <div className="flex items-center justify-end gap-2 max-sm:flex-col max-sm:items-end">
+                  <div className="flex items-center justify-end gap-2 max-sm:flex-col max-sm:items-end sm:-mt-1.5">
                     <RuleDialog rule={r} categories={categories} kinds={kinds} options={options} />
                     <RuleSwitch rule={{ id: r.id, label: label(r) }} on={r.enabled} />
                     {!r.fixed && <ActionButton variant="danger" action={deleteRuleAction.bind(null, r.id)} title="Delete this rule?" confirm={`"${label(r)}" stops. The other rules stay as they are.`}>Delete</ActionButton>}
