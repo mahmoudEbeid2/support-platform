@@ -10,10 +10,14 @@ import { accessOptions } from "@/modules/vault/service";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { ImportMailboxes, MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
 import { Secret } from "@/modules/vault/ui/secret";
+import { CopySetup, MailServers } from "@/modules/vault/ui/setup-card";
+import { ShareDialog } from "@/modules/vault/ui/share-dialog";
+import { Usage } from "@/modules/vault/ui/usage";
 import { SiteAccountLine } from "@/modules/vault/ui/site-account";
 import { CopyButton } from "@/ui/copy-button";
 import { ActionButton } from "@/ui/form";
 import { Button, Card, Details, Notice, textLink } from "@/ui/kit";
+import { canShare, shareList, type ShareView } from "../../../accounts/share-list";
 import { accountsOf } from "../accounts-of";
 import { loadTab } from "../load";
 
@@ -24,6 +28,7 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
   const manage = may("vault.manage");
   const [accounts, boxes, old] = await Promise.all([accountsOf(user, site.id), listMailboxes(user, { siteId: site.id }), manage ? listMailboxes(user, { siteId: site.id, archived: true }) : []]);
   const [options, given] = manage ? await Promise.all([accessOptions(user), accessOf(user, "mailbox", boxes.map((b) => b.id))]) : [null, {}];
+  const shares = Object.fromEntries(await Promise.all(boxes.filter((b) => b.hasPassword && canShare(user, b.canReveal)).map(async (b) => [b.id, await shareList(user, { type: "mailbox", id: b.id })] as const)));
   const { linked, found, manage: choices, accounts: list } = accounts!;
   const problem = vaultProblem();
   const mailSite: MailSite = { id: site.id, domain: site.registrableDomain, provider: found.email_hosting?.[0] ?? "" };
@@ -65,7 +70,7 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
           </div>
         )}
       >
-        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} site={mailSite} problem={problem} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
+        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} site={mailSite} problem={problem} tz={user.workspace.timezone} share={shares[b.id] ?? null} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
           : <p className="text-muted">{manage ? "No mailbox yet. Paste what the hosting company sent, or add one by hand." : "No mailbox yet."}</p>}
         {old.length > 0 && (
           <details className="mt-4 border-t border-line pt-4">
@@ -78,7 +83,7 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
   );
 }
 
-function Mailbox({ box: b, site, problem, who }: { box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
+function Mailbox({ box: b, site, problem, who, share, tz }: { tz: string; /** The links that wait. Null for people who can't share. */ share: ShareView[] | null; box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
   return (
     <li id={b.id} className="scroll-mt-20 space-y-3 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -99,8 +104,17 @@ function Mailbox({ box: b, site, problem, who }: { box: MailboxView; site: MailS
           ["Password", b.hasPassword ? <Secret key="p" item={{ type: "mailbox", id: b.id }} field="secret" canOpen={b.canReveal} /> : <span key="p" className="text-hint">None saved</span>],
           ...(b.hasNotes ? [["Private notes", <Secret key="n" item={{ type: "mailbox", id: b.id }} field="notes" canOpen={b.canReveal} />] as [string, ReactNode]] : []),
           ...(who ? [["Who can see it", <span key="w" className="inline-flex flex-wrap items-center gap-1">{who}</span>] as [string, ReactNode]] : []),
+          ...(b.quotaUsedMb !== null || b.quotaError ? [["Space", <Usage key="q" box={b} tz={tz} />] as [string, ReactNode]] : []),
         ]}
       />
+      <details>
+        <summary className="type-label w-fit rounded-control text-muted">Server settings</summary>
+        <div className="mt-3"><MailServers mail={b} /></div>
+      </details>
+      <div className="flex flex-wrap gap-2">
+        <CopySetup mail={b} />
+        {share && <ShareDialog item={{ type: "mailbox", id: b.id }} name={b.address} open={share} />}
+      </div>
     </li>
   );
 }

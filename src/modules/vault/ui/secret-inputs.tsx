@@ -17,7 +17,7 @@ function newPassword() {
 }
 
 /** Something that is saved already: it can be replaced or removed, never seen here. */
-function Saved({ label, name, children }: { label: string; name: string; children: (keep: ReactNode) => ReactNode }) {
+export function Saved({ label, name, children }: { label: string; name: string; children: (keep: ReactNode) => ReactNode }) {
   const [state, setState] = useState<"keep" | "replace" | "remove">("keep");
   const keep = <button type="button" className="type-hint rounded-control text-muted hover:text-fg" onClick={() => setState("keep")}>Keep the saved one</button>;
   if (state === "replace") return children(keep);

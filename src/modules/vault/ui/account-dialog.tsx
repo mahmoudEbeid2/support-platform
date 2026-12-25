@@ -6,12 +6,13 @@ import { sameName } from "@/core/providers/same";
 import { Dialog } from "@/ui/dialog";
 import { ActionForm } from "@/ui/form";
 import { Field, Input, Notice, Select } from "@/ui/kit";
+import { PasswordField } from "@/ui/password-field";
 import { toast } from "@/ui/toast";
 import { saveAccountAction } from "../actions";
 import { ACCESS_LABELS, ACCESS_STATUSES, ACCOUNT_KINDS, KIND_LABELS, type AccountKind } from "../constants";
 import { suggest, type Candidate, type FoundSite } from "../match";
 import type { AccountView } from "../service";
-import { SecretInputs } from "./secret-inputs";
+import { Saved, SecretInputs } from "./secret-inputs";
 import { pairsOf, sitesWaiting, SuggestionList } from "./suggested-sites";
 
 /** What the form needs to know besides the account. */
@@ -88,6 +89,18 @@ function Form({ account, start, context, onDone }: { account?: AccountView; star
           <Select name="ownerId" defaultValue={account?.ownerId ?? ""}><option value="">Nobody</option>{context.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         </Field>
       </div>
+      {(kind === "hosting" || kind === "email") && (
+        <details open={account?.hasApiToken} className="rounded-control border border-line px-3 py-2">
+          <summary className="type-label w-fit rounded-control text-fg-2">cPanel, to see how full the mailboxes are</summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <Field label="cPanel address" hint="With another address, the token has to be typed again."><Input name="cpanelUrl" type="url" placeholder="https://server.example.com:2083" defaultValue={account?.cpanelUrl ?? ""} maxLength={2000} autoComplete="off" /></Field>
+            <Field label="cPanel username"><Input name="cpanelUser" defaultValue={account?.cpanelUser ?? ""} maxLength={64} autoComplete="off" /></Field>
+            <div className="sm:col-span-2">
+              {account?.hasApiToken ? <Saved label="API token" name="apiToken">{(keep) => <TokenInput keep={keep} />}</Saved> : <TokenInput />}
+            </div>
+          </div>
+        </details>
+      )}
       <label className="flex items-start gap-2 text-fg-2">
         <input type="checkbox" name="isCritical" defaultChecked={account?.isCritical} className="mt-1" />
         <span>Critical <span className="type-hint block text-hint">Losing it would stop our work, such as the main Google or Cloudflare account.</span></span>
@@ -104,3 +117,5 @@ function Form({ account, start, context, onDone }: { account?: AccountView; star
     </ActionForm>
   );
 }
+
+const TokenInput = ({ keep }: { keep?: ReactNode }) => <PasswordField label="API token" name="apiToken" autoComplete="new-password" maxLength={500} action={keep} hint="From cPanel › Security › Manage API Tokens. We only read the mailbox usage with it." />;

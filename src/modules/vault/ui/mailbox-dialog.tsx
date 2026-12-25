@@ -71,6 +71,12 @@ function Form({ site, box, onDone }: { site: MailSite; box?: MailboxView; onDone
           <Field label="Port"><Input name="outgoingPort" type="number" min={1} max={65535} value={outgoing.port} onChange={(e) => setOutgoing({ ...outgoing, port: e.target.value })} /></Field>
         </div>
       </fieldset>
+      {box?.quotaSource !== "cpanel" && (
+        <div className="grid grid-cols-2 gap-2 border-t border-line pt-4">
+          <Field label="Space used (MB)" hint="By hand, until cPanel tells us."><Input name="quotaUsedMb" type="number" min={0} step="any" defaultValue={box?.quotaUsedMb ?? ""} /></Field>
+          <Field label="Limit (MB)"><Input name="quotaLimitMb" type="number" min={0} step="any" defaultValue={box?.quotaLimitMb ?? ""} /></Field>
+        </div>
+      )}
     </ActionForm>
   );
 }

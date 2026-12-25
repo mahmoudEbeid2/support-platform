@@ -134,6 +134,13 @@
       "when": 1798159593989,
       "tag": "0018_mailboxes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798160073092,
+      "tag": "0019_mailbox_extras",
+      "breakpoints": true
     }
   ]
 }

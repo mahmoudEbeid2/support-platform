@@ -14,7 +14,7 @@ export const ACCESS_STATUSES = ["have_access", "no_access", "unknown"] as const;
 export type AccessStatus = (typeof ACCESS_STATUSES)[number];
 export const ACCESS_LABELS: Record<AccessStatus, string> = { have_access: "We have access", no_access: "No access", unknown: "Not known" };
 
-export const VAULT_ACTIONS = ["reveal", "copy", "totp", "share_create", "share_open", "create", "edit", "access", "archive", "restore"] as const;
+export const VAULT_ACTIONS = ["reveal", "copy", "totp", "share_create", "share_open", "share_revoke", "create", "edit", "access", "archive", "restore"] as const;
 export type VaultAction = (typeof VAULT_ACTIONS)[number];
 
 /** Of passwords and codes together, for one person. */
@@ -27,3 +27,10 @@ export type Security = (typeof SECURITIES)[number];
 export const SECURITY_LABELS: Record<Security, string> = { ssl: "SSL/TLS", starttls: "STARTTLS", none: "None" };
 export const INCOMING_TYPES = ["imap", "pop3"] as const;
 export type IncomingType = (typeof INCOMING_TYPES)[number];
+
+export const SHARE_HOURS = [1, 24, 72, 168] as const;
+/** After this many wrong PINs the link is dead. */
+export const PIN_TRIES = 5;
+
+/** When a mailbox is almost full, and when it is urgent. In percent. */
+export const FULL = { warning: 85, critical: 95 } as const;

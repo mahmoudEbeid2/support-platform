@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, doublePrecision, index, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
@@ -28,6 +28,11 @@ export const vaultAccounts = pgTable(
     /** "The client's old agency has it." */
     accessNote: text().notNull().default(""),
     isCritical: boolean().notNull().default(false),
+    /** For how full the mailboxes are: "https://server.example.com:2083". */
+    cpanelUrl: text(),
+    cpanelUser: text(),
+    /** Encrypted. */
+    apiTokenEnc: text(),
     archivedAt: ts(),
     ...timestamps(),
   },
@@ -119,6 +124,14 @@ export const siteMailboxes = pgTable(
     outgoingPort: integer().notNull().default(465),
     outgoingSecurity: text({ enum: SECURITIES }).notNull().default("ssl"),
     passwordChangedAt: ts(),
+    /** Megabytes. No limit: null, with a used value. */
+    quotaUsedMb: doublePrecision(),
+    quotaLimitMb: doublePrecision(),
+    quotaSource: text({ enum: ["manual", "cpanel"] }),
+    quotaCheckedAt: ts(),
+    quotaError: text(),
+    /** What people were told already: 0, 85 or 95. */
+    quotaLevel: integer().notNull().default(0),
     archivedAt: ts(),
     ...timestamps(),
   },
@@ -145,6 +158,30 @@ export const mailboxAccess = pgTable(
     index().on(t.teamId),
     check("mailbox_access_one", sql`num_nonnulls(${t.userId}, ${t.teamId}) = 1`),
   ],
+);
+
+/** A link that shows a login once. The login itself is read when it is opened, so nothing of it is kept here. */
+export const vaultShares = pgTable(
+  "vault_shares",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    itemType: text({ enum: ["account", "mailbox"] }).notNull(),
+    itemId: uuid().notNull(),
+    tokenHash: text().notNull().unique(),
+    /** Of the token and the PIN together, so it can't be guessed from here. */
+    pinHash: text(),
+    pinTries: integer().notNull().default(0),
+    createdBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    expiresAt: ts().notNull(),
+    openedAt: ts(),
+    /** Taken back, or too many wrong PINs. */
+    revokedAt: ts(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.itemId)],
 );
 
 /** Who looked at what. Nothing here is ever changed, and never what was seen. */

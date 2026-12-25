@@ -22,6 +22,7 @@ export const DEFAULT_RULES: DefaultRule[] = [
   { key: "speed", category: "speed", name: "", targets: alerts, channels: ALL },
   { key: "renewals", category: "renewals", name: "", targets: alerts, channels: ALL },
   { key: "content", category: "content", name: "", targets: alerts, channels: ALL },
+  { key: "email", category: "email", name: "", targets: alerts, channels: ALL },
   { key: "tickets", category: "tickets", name: "People on the ticket", kinds: [...PERSONAL_TICKET, "tickets.status"], targets: [{ type: "ticket_assignee" }, { type: "ticket_watchers" }, { type: "mentioned_user" }], channels: ["in_app"] },
   { key: "tickets.turn", category: "tickets", name: "Whoever has to act", kinds: PERSONAL_TICKET, targets: [{ type: "ticket_turn" }, { type: "mentioned_user" }], channels: ["email"] },
   { key: "tickets.urgent", category: "tickets", name: "Urgent tickets", kinds: ["tickets.urgent"], targets: alerts, channels: ["telegram"] },

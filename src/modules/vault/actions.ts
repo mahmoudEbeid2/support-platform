@@ -2,14 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { headers } from "next/headers";
 import { errorMessage, formFields, formJson, mutate, type FormState } from "@/core/actions";
 import { confirmedNow } from "@/core/auth/confirm-cookie";
+import { clientIp } from "@/core/auth/ip";
 import { requireUser } from "@/core/auth/session";
 import { ConfirmError } from "@/core/errors";
 import { uuid } from "@/core/validation";
 import type { SiteRole } from "./constants";
 import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./items";
 import { addMailboxes, saveMailbox, setMailboxArchived, type MailboxInput } from "./mailboxes";
+import { createShare, openShare, revokeShare, type Shared } from "./shares";
 import { confirmLinks, linkSite, linkSites, pair, saveAccount, setAccountArchived, unlinkSite, unlinkSiteRole, type AccountInput, type Pair } from "./service";
 
 export type Revealed = { text?: string; error?: string; confirm?: true };
@@ -42,10 +45,10 @@ const secrets = (fd: FormData, password?: string, notes?: string) => {
 /** Answers with the id. Fields that are missing stay as they are, so the saved password never has to come to the browser. */
 export async function saveAccountAction(accountId: string | null, _: FormState, fd: FormData) {
   return mutate(async () => {
-    const { password, notes, ...fields } = formFields(fd);
+    const { password, notes, apiToken, ...fields } = formFields(fd);
     return saveAccount(
       await requireUser(), accountId && uuid.parse(accountId),
-      { ...fields, isCritical: fd.get("isCritical") === "on", ...secrets(fd, password, notes) } as unknown as AccountInput,
+      { ...fields, isCritical: fd.get("isCritical") === "on", ...secrets(fd, password, notes), apiToken: fd.get("remove-apiToken") ? "" : apiToken || undefined } as unknown as AccountInput,
       { link: pairs.parse(formJson(fd, "link") ?? []), refuse: pairs.parse(formJson(fd, "refuse") ?? []) },
     );
   });
@@ -123,4 +126,32 @@ export async function setMailboxArchivedAction(mailboxId: string, archived: bool
     await setMailboxArchived(await requireUser(), uuid.parse(mailboxId), archived === true);
     return archived ? "Archived. Who opened it stays in the log." : "Restored.";
   });
+}
+
+/** The link and the PIN go to the screen of who made them, once. */
+export async function createShareAction(ref: ItemRef, options: { hours: number; pin: boolean }): Promise<Revealed & { link?: { url: string; pin: string | null } }> {
+  try {
+    const user = await requireUser();
+    const link = await createShare(user, ref, options, await confirmedNow(user));
+    revalidatePath("/", "layout");
+    return { link };
+  } catch (err) {
+    return { error: errorMessage(err), ...(err instanceof ConfirmError && { confirm: true as const }) };
+  }
+}
+
+export async function revokeShareAction(shareId: string) {
+  return mutate(async () => {
+    await revokeShare(await requireUser(), String(shareId));
+    return "The link doesn't work any more.";
+  });
+}
+
+/** Without signing in: the link is the key. */
+export async function openShareAction(token: string, pin: string): Promise<{ error?: string; pin?: "missing" | "wrong"; shared?: Shared }> {
+  try {
+    return await openShare(z.string().max(200).parse(token), z.string().max(20).parse(pin), clientIp(await headers()));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
 }

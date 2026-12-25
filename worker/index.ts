@@ -12,12 +12,13 @@ import { coreWorker } from "@/core/worker";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
 import { monitoringWorker } from "@/modules/monitoring/worker";
 import { ticketsWorker } from "@/modules/tickets/worker";
+import { vaultWorker } from "@/modules/vault/worker";
 import { worklogWorker } from "@/modules/worklog/worker";
 import { jobDefs } from "@/registry";
 
 const startedAt = new Date();
 const stopping = new AbortController();
-const workers = [coreWorker(startedAt), monitoringWorker, ticketsWorker, worklogWorker];
+const workers = [coreWorker(startedAt), monitoringWorker, ticketsWorker, worklogWorker, vaultWorker];
 const handlers = Object.assign({}, ...workers.map((w) => w.handlers)) as (typeof monitoringWorker)["handlers"];
 const boss = createBoss("worker");
 

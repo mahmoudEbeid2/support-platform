@@ -12,6 +12,7 @@ import { email, optionalHttpUrl } from "@/core/validation";
 import { logVault } from "./audit";
 import { INCOMING_TYPES, SECURITIES } from "./constants";
 import { activityTarget, findMailbox, given, giveItem, sealed, secretsChanged, visibleMailboxes } from "./items";
+import { noteQuota } from "./quota";
 import { siteMailboxes } from "./schema";
 
 const m = siteMailboxes;
@@ -20,6 +21,7 @@ const COLUMNS = {
   hasPassword: sql<boolean>`${m.secretEnc} is not null`, hasNotes: sql<boolean>`${m.notesEnc} is not null`,
   incomingType: m.incomingType, incomingHost: m.incomingHost, incomingPort: m.incomingPort, incomingSecurity: m.incomingSecurity,
   outgoingHost: m.outgoingHost, outgoingPort: m.outgoingPort, outgoingSecurity: m.outgoingSecurity,
+  quotaUsedMb: m.quotaUsedMb, quotaLimitMb: m.quotaLimitMb, quotaSource: m.quotaSource, quotaCheckedAt: m.quotaCheckedAt, quotaError: m.quotaError,
   passwordChangedAt: m.passwordChangedAt, archivedAt: m.archivedAt,
 };
 
@@ -38,6 +40,8 @@ export type MailboxView = Awaited<ReturnType<typeof listMailboxes>>[number];
 const host = z.string().trim().toLowerCase().max(253).regex(/^([a-z0-9-]+(\.[a-z0-9-]+)*)?$/, "Enter only the name of the server, such as mail.example.com").default("");
 const port = (fallback: number) => z.preprocess((v) => (v === "" || v === undefined || v === null ? fallback : v), z.coerce.number().int().min(1).max(65_535));
 
+const megabytes = z.preprocess((v) => (v === "" ? null : v), z.coerce.number().min(0).max(100_000_000).nullable().optional());
+
 export const mailboxInput = z.object({
   address: email,
   provider: z.string().trim().max(120).default(""),
@@ -52,10 +56,14 @@ export const mailboxInput = z.object({
   outgoingHost: host,
   outgoingPort: port(465),
   outgoingSecurity: z.enum(SECURITIES).default("ssl"),
+  /** Undefined: it comes from cPanel. */
+  quotaUsedMb: megabytes,
+  quotaLimitMb: megabytes,
 });
+type Ports = "incomingPort" | "outgoingPort" | "quotaUsedMb" | "quotaLimitMb";
 type Raw = z.input<typeof mailboxInput>;
 /** Without a port, the usual one. */
-export type MailboxInput = Omit<Raw, "incomingPort" | "outgoingPort"> & Partial<Pick<Raw, "incomingPort" | "outgoingPort">>;
+export type MailboxInput = Omit<Raw, Ports> & Partial<Pick<Raw, Ports>>;
 
 async function assertFree(tx: Tx, user: CurrentUser, address: string, except?: string) {
   const [taken] = await tx.select({ site: sites.name }).from(m).innerJoin(sites, eq(sites.id, m.siteId)).where(and(eq(m.workspaceId, user.workspace.id), eq(m.address, address), isNull(m.archivedAt), except ? ne(m.id, except) : undefined));
@@ -71,10 +79,11 @@ export async function addMailboxes(user: CurrentUser, siteId: string, inputs: Ma
   await db.transaction(async (tx) => {
     const [site] = await tx.select({ id: sites.id, domain: sites.domain }).from(sites).where(and(eq(sites.id, siteId), eq(sites.workspaceId, user.workspace.id)));
     if (!site) throw new UserError("Site not found.");
-    for (const { password, notes, ...fields } of list) {
+    for (const { password, notes, quotaUsedMb, quotaLimitMb, ...fields } of list) {
       await assertFree(tx, user, fields.address);
       const item = { type: "mailbox" as const, id: randomUUID() };
-      await tx.insert(m).values({ id: item.id, workspaceId: user.workspace.id, siteId, ...fields, provider: tidyName(fields.provider), username: fields.username || fields.address, ...sealed(item, { password, notes }) });
+      const [box] = await tx.insert(m).values({ id: item.id, workspaceId: user.workspace.id, siteId, ...fields, provider: tidyName(fields.provider), username: fields.username || fields.address, ...sealed(item, { password, notes }) }).returning();
+      if (quotaUsedMb != null) await noteQuota(tx, box!, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
       if (!user.isOwner) await giveItem(tx, user.workspace.id, item, [{ userId: user.id, teamId: null }]);
       await logUserAction(tx, user, { action: "mailbox.create", target: activityTarget("mailbox", item.id, fields.address), data: { site: site.domain } });
       await logVault(tx, user, "create", { ...item, name: fields.address });
@@ -87,13 +96,14 @@ export async function addMailboxes(user: CurrentUser, siteId: string, inputs: Ma
 export async function saveMailbox(user: CurrentUser, id: string, input: MailboxInput) {
   authorize(user, "vault.manage");
   parseKey(process.env.VAULT_KEY);
-  const { password, notes, ...rest } = mailboxInput.parse(input);
+  const { password, notes, quotaUsedMb, quotaLimitMb, ...rest } = mailboxInput.parse(input);
   const fields = { ...rest, provider: tidyName(rest.provider), username: rest.username || rest.address };
   await db.transaction(async (tx) => {
     const before = await findMailbox(tx, user, id);
     if (before.archivedAt) throw new UserError("Restore the mailbox first.");
     await assertFree(tx, user, fields.address, id);
     await tx.update(m).set({ ...fields, ...sealed({ type: "mailbox", id }, { password, notes }) }).where(eq(m.id, id));
+    if (quotaUsedMb !== undefined && (quotaUsedMb !== before.quotaUsedMb || (quotaLimitMb ?? null) !== before.quotaLimitMb)) await noteQuota(tx, { ...before, address: fields.address }, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
     await logUserAction(tx, user, { action: "mailbox.update", target: activityTarget("mailbox", id, fields.address), data: { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }) } });
     await logVault(tx, user, "edit", { type: "mailbox", id, name: fields.address });
   });

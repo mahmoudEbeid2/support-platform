@@ -7,14 +7,14 @@ import { UserError } from "@/core/errors";
 import { authorize, can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { tidyName } from "@/core/providers/providers";
-import { parseKey } from "@/core/secrets/crypto";
+import { encrypt, parseKey } from "@/core/secrets/crypto";
 import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
-import { optionalHttpUrl, optionalUuid, uuid } from "@/core/validation";
+import { emptyToNull, httpUrl, optionalHttpUrl, optionalUuid, uuid } from "@/core/validation";
 import { logVault } from "./audit";
 import { ACCESS_STATUSES, ACCOUNT_KINDS, SITE_ROLES } from "./constants";
-import { activityTarget, assertPeople, findAccount, given, giveItem, sealed, secretsChanged, visibleAccounts } from "./items";
+import { activityTarget, assertPeople, findAccount, given, giveItem, place, sealed, secretsChanged, visibleAccounts } from "./items";
 import type { FoundSite } from "./match";
 import { vaultAccounts, vaultAccountSites, vaultLinkRefusals } from "./schema";
 
@@ -25,7 +25,7 @@ const COLUMNS = {
   id: vaultAccounts.id, kind: vaultAccounts.kind, name: vaultAccounts.name, provider: vaultAccounts.provider, loginUrl: vaultAccounts.loginUrl, username: vaultAccounts.username,
   hasPassword: sql<boolean>`${vaultAccounts.secretEnc} is not null`, hasNotes: sql<boolean>`${vaultAccounts.notesEnc} is not null`,
   ownerId: vaultAccounts.ownerId, passwordChangedAt: vaultAccounts.passwordChangedAt, accessStatus: vaultAccounts.accessStatus, accessNote: vaultAccounts.accessNote,
-  isCritical: vaultAccounts.isCritical, archivedAt: vaultAccounts.archivedAt, createdAt: vaultAccounts.createdAt,
+  isCritical: vaultAccounts.isCritical, cpanelUrl: vaultAccounts.cpanelUrl, cpanelUser: vaultAccounts.cpanelUser, hasApiToken: sql<boolean>`${vaultAccounts.apiTokenEnc} is not null`, archivedAt: vaultAccounts.archivedAt, createdAt: vaultAccounts.createdAt,
 };
 
 export async function listAccounts(user: CurrentUser, f: { id?: string; siteId?: string; archived?: boolean } = {}) {
@@ -101,6 +101,10 @@ export const accountInput = z.object({
   accessStatus: z.enum(ACCESS_STATUSES).default("unknown"),
   accessNote: z.string().trim().max(300).default(""),
   isCritical: z.boolean().default(false),
+  /** For how full the mailboxes are. Undefined: it stays. */
+  cpanelUrl: z.preprocess((v) => (v === undefined ? v : emptyToNull(v)), httpUrl.refine((u) => u.startsWith("https://"), "Enter an address that starts with https://").nullable().optional()),
+  cpanelUser: z.string().trim().max(64).optional(),
+  apiToken: z.string().trim().max(500).optional(),
 });
 export type AccountInput = z.input<typeof accountInput>;
 
@@ -110,17 +114,20 @@ export async function saveAccount(user: CurrentUser, accountId: string | null, i
   authorize(user, "vault.manage");
   // Nothing is saved without the key, so nobody finds out later that the password is missing.
   parseKey(process.env.VAULT_KEY);
-  const { password, notes, ...rest } = accountInput.parse(input);
+  const { password, notes, apiToken, ...rest } = accountInput.parse(input);
   const fields = { ...rest, provider: tidyName(rest.provider) };
   const id = accountId ?? randomUUID();
   await db.transaction(async (tx) => {
     const before = accountId ? await findAccount(tx, user, accountId) : null;
     if (before?.archivedAt) throw new UserError("Restore the account first.");
     await assertPeople(tx, user.workspace.id, fields.ownerId ? [fields.ownerId] : [], []);
-    const secrets = sealed({ type: "account", id }, { password, notes });
+    // A token is only for the server it was typed for.
+    const moved = before && fields.cpanelUrl !== undefined && fields.cpanelUrl !== before.cpanelUrl && !apiToken;
+    const token = moved ? "" : apiToken;
+    const secrets = { ...sealed({ type: "account", id }, { password, notes }), ...(token !== undefined && { apiTokenEnc: token ? encrypt(token, place({ type: "account", id }, "api_token")) : null }) };
     if (before) await tx.update(vaultAccounts).set({ ...fields, ...secrets }).where(eq(vaultAccounts.id, id));
     else await tx.insert(vaultAccounts).values({ id, workspaceId: user.workspace.id, ...fields, ...secrets });
-    await logUserAction(tx, user, { action: before ? "vault.update" : "vault.create", target: target(id, fields.name), data: before ? { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }) } : undefined });
+    await logUserAction(tx, user, { action: before ? "vault.update" : "vault.create", target: target(id, fields.name), data: before ? { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }), ...(token !== undefined && { apiToken: "changed" }) } : undefined });
     await logVault(tx, user, before ? "edit" : "create", { type: "account", id, name: fields.name });
     // Who wrote the password down can look at it. Owners always can.
     if (!before && !user.isOwner) await giveItem(tx, user.workspace.id, { type: "account", id }, [{ userId: user.id, teamId: null }]);

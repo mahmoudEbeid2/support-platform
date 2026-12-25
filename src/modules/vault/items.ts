@@ -23,7 +23,7 @@ export type Field = "secret" | "notes";
 export const itemRef = z.object({ type: z.enum(["account", "mailbox"]), id: uuid });
 
 const TABLES = { account: "vault_accounts", mailbox: "site_mailboxes" } as const;
-const place = (item: ItemRef, field: Field) => ({ table: TABLES[item.type], column: `${field}_enc`, id: item.id });
+export const place = (item: ItemRef, field: Field | "api_token") => ({ table: TABLES[item.type], column: `${field}_enc`, id: item.id });
 
 /** Undefined: leave it as it is. Empty: remove it. */
 export const sealed = (item: ItemRef, { password, notes }: { password?: string; notes?: string }) => ({
@@ -71,7 +71,7 @@ export async function findMailbox(ex: Executor, user: CurrentUser, id: string) {
   return row;
 }
 
-async function findItem(ex: Executor, user: CurrentUser, item: ItemRef) {
+export async function findItem(ex: Executor, user: CurrentUser, item: ItemRef) {
   if (item.type === "account") return findAccount(ex, user, item.id);
   const row = await findMailbox(ex, user, item.id);
   return { ...row, name: row.address };

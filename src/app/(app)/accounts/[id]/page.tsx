@@ -19,6 +19,7 @@ import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { AccessBadge } from "@/modules/vault/ui/labels";
 import { LinkedSites } from "@/modules/vault/ui/linked-sites";
 import { Secret } from "@/modules/vault/ui/secret";
+import { ShareDialog } from "@/modules/vault/ui/share-dialog";
 import { SuggestedSites } from "@/modules/vault/ui/suggested-sites";
 import { CopyButton } from "@/ui/copy-button";
 import { Crumb } from "@/ui/crumbs";
@@ -27,6 +28,7 @@ import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Badge, Button, Card, Details, Notice, PageHeader, textLink } from "@/ui/kit";
 import { formContext } from "../context";
+import { canShare, shareList } from "../share-list";
 import { EventLine } from "../log/event-line";
 
 const load = cache(async (id: string) => {
@@ -53,6 +55,7 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
     context ? listAccounts(user) : [],
     context && opensSites ? listSites(user) : [],
   ]);
+  const share = a.hasPassword && !a.archivedAt && canShare(user, a.canReveal) ? await shareList(user, { type: "account", id }) : null;
   const tz = user.workspace.timezone;
   const suggested = context && !a.archivedAt ? suggest(a, context.others, context.sites) : [];
   const responsible = context?.people.find((p) => p.id === a.ownerId)?.name;
@@ -72,7 +75,7 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
       </PageHeader>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 gap-4">
-          <Card title="Signing in">
+          <Card title="Signing in" actions={share && <ShareDialog item={{ type: "account", id }} name={a.name} open={share} />}>
             {a.canReveal && !user.twoFactor.on && <div className="mb-4"><Notice tone="warn">Set up 2FA for your own account to open passwords. <Link href="/account#2fa" className={textLink}>Set up 2FA</Link></Notice></div>}
             <Details
               items={[

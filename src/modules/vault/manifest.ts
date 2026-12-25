@@ -1,5 +1,5 @@
 import type { ModuleManifest } from "@/core/modules/types";
-import { REVEALS_PER_HOUR } from "./constants";
+import { FULL, REVEALS_PER_HOUR } from "./constants";
 
 export const vaultManifest: ModuleManifest = {
   key: "vault",
@@ -22,8 +22,17 @@ export const vaultManifest: ModuleManifest = {
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
   ],
   siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
-  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" } },
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" } },
   events: {
+    "vault.mailbox_full": {
+      severity: (p) => (Number(p.percent) >= FULL.critical ? "critical" : "warning"),
+      readPermission: "vault.read", ackPermission: "vault.read", closeOnAck: true, kind: "vault.mailbox_full", path: (e) => `/sites/${e.siteId}/accounts#${e.payload.mailboxId}`,
+      render: (e, { link }) => ({
+        title: `${Number(e.payload.percent) >= FULL.critical ? "🔴" : "🟡"} ${e.payload.address} is ${e.payload.percent}% full`,
+        lines: [`${Math.round(Number(e.payload.used)).toLocaleString("en")} of ${Math.round(Number(e.payload.limit)).toLocaleString("en")} MB used.`, "When it is full, new emails are sent back. Empty it, or give it more space."],
+        actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) }],
+      }),
+    },
     "vault.limit": {
       severity: "critical", readPermission: "vault.manage", kind: "vault.limit", path: () => "/accounts/log", history: false,
       render: (e, { link, date }) => ({
@@ -33,5 +42,5 @@ export const vaultManifest: ModuleManifest = {
       }),
     },
   },
-  jobs: [],
+  jobs: [{ key: "vault.quotas", label: "Mailbox usage", cron: "40 5 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 600, retries: 1 }],
 };
