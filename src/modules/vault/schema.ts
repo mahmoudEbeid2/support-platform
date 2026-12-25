@@ -5,7 +5,7 @@ import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
-import { ACCESS_STATUSES, ACCOUNT_KINDS, INCOMING_TYPES, SECURITIES, SITE_ROLES, VAULT_ACTIONS } from "./constants";
+import { ACCESS_STATUSES, ACCOUNT_KINDS, INCOMING_TYPES, SECURITIES, SITE_ROLES, VAULT_ACTIONS, TOTP_ALGORITHMS } from "./constants";
 
 /** A login somewhere, such as one Hetzner account for eleven sites. */
 export const vaultAccounts = pgTable(
@@ -159,6 +159,27 @@ export const mailboxAccess = pgTable(
     check("mailbox_access_one", sql`num_nonnulls(${t.userId}, ${t.teamId}) = 1`),
   ],
 );
+
+/** The second factor of an account somewhere else: what an authenticator app would keep. */
+export const vaultTotp = pgTable("vault_totp", {
+  id: id(),
+  workspaceId: workspaceId(),
+  accountId: uuid()
+    .notNull()
+    .unique()
+    .references(() => vaultAccounts.id),
+  issuer: text().notNull().default(""),
+  label: text().notNull().default(""),
+  /** Base32, encrypted. */
+  secretEnc: text().notNull(),
+  algorithm: text({ enum: TOTP_ALGORITHMS }).notNull().default("sha1"),
+  digits: integer().notNull().default(6),
+  period: integer().notNull().default(30),
+  /** Encrypted, as they were typed. */
+  backupCodesEnc: text(),
+  notifyOwnerOnView: boolean().notNull().default(false),
+  ...timestamps(),
+});
 
 /** A link that shows a login once. The login itself is read when it is opened, so nothing of it is kept here. */
 export const vaultShares = pgTable(

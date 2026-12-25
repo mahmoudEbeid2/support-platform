@@ -5,16 +5,18 @@ import { useEffect, useState, useTransition } from "react";
 import { withPassword } from "@/ui/confirm-password";
 import { Button } from "@/ui/kit";
 import { toast } from "@/ui/toast";
-import { logCopyAction, revealAction, type Revealed } from "../actions";
+import { backupCodesAction, logCopyAction, revealAction, type Revealed } from "../actions";
 import type { ItemRef } from "../items";
 import { SHOWN_SECONDS } from "../constants";
 
+const WHAT = { secret: "password", notes: "notes", backup_codes: "backup codes" } as const;
+
 /** Closed until someone asks. It is fetched then, shown for a short time, and forgotten. */
-export function Secret({ item, field, canOpen }: { item: ItemRef; field: "secret" | "notes"; canOpen: boolean }) {
+export function Secret({ item, field, canOpen }: { item: ItemRef; field: "secret" | "notes" | "backup_codes"; canOpen: boolean }) {
   const [text, setText] = useState<string | null>(null);
   const [left, setLeft] = useState(0);
   const [pending, start] = useTransition();
-  const what = field === "secret" ? "password" : "notes";
+  const what = WHAT[field];
   const shown = text !== null;
   useEffect(() => {
     if (!shown) return;
@@ -28,7 +30,7 @@ export function Secret({ item, field, canOpen }: { item: ItemRef; field: "secret
   }, [shown]);
 
   const open = async () => {
-    const result = (await withPassword(() => revealAction(item, field))) as Revealed | null;
+    const result = (await withPassword(() => (field === "backup_codes" ? backupCodesAction(item.id) : revealAction(item, field)))) as Revealed | null;
     if (result?.text === undefined) toast.error(result?.error ?? "Something went wrong. Try again.");
     return result?.text ?? null;
   };
@@ -46,13 +48,14 @@ export function Secret({ item, field, canOpen }: { item: ItemRef; field: "secret
       toast.error("Your browser didn't allow copying. Press Reveal and copy it yourself.");
       return;
     }
-    toast.success(`The ${what} is copied.`);
-    await logCopyAction(item);
+    toast.success(`The ${what} ${field === "secret" ? "is" : "are"} copied.`);
+    // The codes were written down when they were opened.
+    if (field !== "backup_codes") await logCopyAction(item);
   });
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {field === "notes" && shown
+      {field !== "secret" && shown
         ? <p dir="auto" className="w-full rounded-control border border-line bg-surface-2 p-3 break-words whitespace-pre-wrap text-fg">{text}</p>
         : <code className="num min-w-32 wrap-anywhere text-fg">{shown ? text : "••••••••••••"}</code>}
       {canOpen ? (

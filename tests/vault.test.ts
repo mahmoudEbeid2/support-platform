@@ -18,6 +18,7 @@ import { listVaultEvents } from "@/modules/vault/audit";
 import { vaultAccounts, vaultEvents } from "@/modules/vault/schema";
 import { logItemCopy, openItem, setItemAccess } from "@/modules/vault/items";
 import { linkSite, listAccounts, saveAccount, setAccountArchived, type AccountInput } from "@/modules/vault/service";
+import { openBackupCodes, openCode, saveTotp, saveTotpSettings } from "@/modules/vault/totp";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
 const KEY = parseKey(process.env.VAULT_KEY);
@@ -195,12 +196,18 @@ describe("a new key", () => {
     const { ctx: owner } = ws.owner;
     const id = await saveAccount(owner, null, account());
     const mine = () => db.select({ s: vaultAccounts.secretEnc, n: vaultAccounts.notesEnc }).from(vaultAccounts).where(eq(vaultAccounts.id, id));
+    await saveTotp(owner, id, { secret: "JBSWY3DPEHPK3PXP" });
+    await saveTotpSettings(owner, id, { notifyOwnerOnView: false, backupCodes: "fake-backup" });
+    const at = Date.now();
+    const { code: before } = await openCode(withCode(owner), id, { confirmed: true, now: at });
     // Accounts of the tests before are in the same database.
     const first = await rotateSecrets(KEY, OTHER);
-    expect(first.map((r) => r.place)).toEqual(expect.arrayContaining(["vault_accounts.notes_enc", "vault_accounts.secret_enc"]));
+    expect(first.map((r) => r.place)).toEqual(expect.arrayContaining(["vault_accounts.notes_enc", "vault_accounts.secret_enc", "vault_totp.backup_codes_enc", "vault_totp.secret_enc"]));
     expect(await code(reveal(owner, id, "secret", yes))).toContain("another VAULT_KEY");
     process.env.VAULT_KEY = OTHER.toString("base64");
     expect([await reveal(owner, id, "secret", yes), await reveal(owner, id, "notes", yes)]).toEqual([PASSWORD, NOTES]);
+    expect((await openCode(withCode(owner), id, { confirmed: true, now: at })).code).toBe(before);
+    expect(await openBackupCodes(withCode(owner), id, { confirmed: true })).toBe("fake-backup");
     const after = await mine();
     expect((await rotateSecrets(KEY, OTHER)).every((r) => r.changed === 0)).toBe(true);
     expect(await mine()).toEqual(after);

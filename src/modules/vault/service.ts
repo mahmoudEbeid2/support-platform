@@ -16,7 +16,7 @@ import { logVault } from "./audit";
 import { ACCESS_STATUSES, ACCOUNT_KINDS, SITE_ROLES } from "./constants";
 import { activityTarget, assertPeople, findAccount, given, giveItem, place, sealed, secretsChanged, visibleAccounts } from "./items";
 import type { FoundSite } from "./match";
-import { vaultAccounts, vaultAccountSites, vaultLinkRefusals } from "./schema";
+import { vaultAccounts, vaultAccountSites, vaultLinkRefusals, vaultTotp } from "./schema";
 
 /* ---------- Reading ---------- */
 
@@ -26,6 +26,7 @@ const COLUMNS = {
   hasPassword: sql<boolean>`${vaultAccounts.secretEnc} is not null`, hasNotes: sql<boolean>`${vaultAccounts.notesEnc} is not null`,
   ownerId: vaultAccounts.ownerId, passwordChangedAt: vaultAccounts.passwordChangedAt, accessStatus: vaultAccounts.accessStatus, accessNote: vaultAccounts.accessNote,
   isCritical: vaultAccounts.isCritical, cpanelUrl: vaultAccounts.cpanelUrl, cpanelUser: vaultAccounts.cpanelUser, hasApiToken: sql<boolean>`${vaultAccounts.apiTokenEnc} is not null`, archivedAt: vaultAccounts.archivedAt, createdAt: vaultAccounts.createdAt,
+  hasTotp: sql<boolean>`exists (select 1 from ${vaultTotp} t where t."account_id" = "vault_accounts"."id")`,
 };
 
 export async function listAccounts(user: CurrentUser, f: { id?: string; siteId?: string; archived?: boolean } = {}) {
@@ -50,6 +51,7 @@ export async function listAccounts(user: CurrentUser, f: { id?: string; siteId?:
     // Sites someone doesn't see are not named here either.
     sites: links.filter((l) => l.accountId === r.id && (everywhere || user.siteIds.has(l.siteId))),
     canReveal: user.isOwner || (can(user, "vault.reveal") && own.has(r.id)),
+    canSeeCodes: can(user, "vault.totp") && (user.isOwner || own.has(r.id)),
   }));
 }
 export type AccountView = Awaited<ReturnType<typeof listAccounts>>[number];
@@ -110,32 +112,36 @@ export type AccountInput = z.input<typeof accountInput>;
 
 const target = (id: string, name: string) => activityTarget("account", id, name);
 
-export async function saveAccount(user: CurrentUser, accountId: string | null, input: AccountInput, sites?: { link: Pair[]; refuse: Pair[] }) {
+type NewLinks = { link: Pair[]; refuse: Pair[] };
+export async function saveAccount(user: CurrentUser, accountId: string | null, input: AccountInput, sites?: NewLinks) {
+  authorize(user, "vault.manage");
+  return db.transaction((tx) => writeAccount(tx, user, accountId, input, sites));
+}
+
+export async function writeAccount(tx: Tx, user: CurrentUser, accountId: string | null, input: AccountInput, sites?: NewLinks) {
   authorize(user, "vault.manage");
   // Nothing is saved without the key, so nobody finds out later that the password is missing.
   parseKey(process.env.VAULT_KEY);
   const { password, notes, apiToken, ...rest } = accountInput.parse(input);
   const fields = { ...rest, provider: tidyName(rest.provider) };
   const id = accountId ?? randomUUID();
-  await db.transaction(async (tx) => {
-    const before = accountId ? await findAccount(tx, user, accountId) : null;
-    if (before?.archivedAt) throw new UserError("Restore the account first.");
-    await assertPeople(tx, user.workspace.id, fields.ownerId ? [fields.ownerId] : [], []);
-    // A token is only for the server it was typed for.
-    const moved = before && fields.cpanelUrl !== undefined && fields.cpanelUrl !== before.cpanelUrl && !apiToken;
-    const token = moved ? "" : apiToken;
-    const secrets = { ...sealed({ type: "account", id }, { password, notes }), ...(token !== undefined && { apiTokenEnc: token ? encrypt(token, place({ type: "account", id }, "api_token")) : null }) };
-    if (before) await tx.update(vaultAccounts).set({ ...fields, ...secrets }).where(eq(vaultAccounts.id, id));
-    else await tx.insert(vaultAccounts).values({ id, workspaceId: user.workspace.id, ...fields, ...secrets });
-    await logUserAction(tx, user, { action: before ? "vault.update" : "vault.create", target: target(id, fields.name), data: before ? { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }), ...(token !== undefined && { apiToken: "changed" }) } : undefined });
-    await logVault(tx, user, before ? "edit" : "create", { type: "account", id, name: fields.name });
-    // Who wrote the password down can look at it. Owners always can.
-    if (!before && !user.isOwner) await giveItem(tx, user.workspace.id, { type: "account", id }, [{ userId: user.id, teamId: null }]);
-    if (sites) {
-      await linkPairs(tx, user, { id, name: fields.name }, sites.link);
-      await refusePairs(tx, user.workspace.id, id, sites.refuse);
-    }
-  });
+  const before = accountId ? await findAccount(tx, user, accountId) : null;
+  if (before?.archivedAt) throw new UserError("Restore the account first.");
+  await assertPeople(tx, user.workspace.id, fields.ownerId ? [fields.ownerId] : [], []);
+  // A token is only for the server it was typed for.
+  const moved = before && fields.cpanelUrl !== undefined && fields.cpanelUrl !== before.cpanelUrl && !apiToken;
+  const token = moved ? "" : apiToken;
+  const secrets = { ...sealed({ type: "account", id }, { password, notes }), ...(token !== undefined && { apiTokenEnc: token ? encrypt(token, place({ type: "account", id }, "api_token")) : null }) };
+  if (before) await tx.update(vaultAccounts).set({ ...fields, ...secrets }).where(eq(vaultAccounts.id, id));
+  else await tx.insert(vaultAccounts).values({ id, workspaceId: user.workspace.id, ...fields, ...secrets });
+  await logUserAction(tx, user, { action: before ? "vault.update" : "vault.create", target: target(id, fields.name), data: before ? { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }), ...(token !== undefined && { apiToken: "changed" }) } : undefined });
+  await logVault(tx, user, before ? "edit" : "create", { type: "account", id, name: fields.name });
+  // Who wrote the password down can look at it. Owners always can.
+  if (!before && !user.isOwner) await giveItem(tx, user.workspace.id, { type: "account", id }, [{ userId: user.id, teamId: null }]);
+  if (sites) {
+    await linkPairs(tx, user, { id, name: fields.name }, sites.link);
+    await refusePairs(tx, user.workspace.id, id, sites.refuse);
+  }
   return id;
 }
 

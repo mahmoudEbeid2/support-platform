@@ -6,7 +6,7 @@ import { RelativeTime } from "@/ui/health";
 export type VaultEvent = Awaited<ReturnType<typeof listVaultEvents>>[number];
 
 export const VAULT_WORDS: Record<VaultAction, string> = {
-  reveal: "opened the password or notes of", copy: "copied from", totp: "saw a 2FA code of", share_create: "made a share link for", share_open: "opened a share link of", share_revoke: "took back a share link of",
+  reveal: "opened the password or notes of", copy: "copied from", totp: "saw 2FA codes of", backup_codes: "opened the 2FA backup codes of", totp_edit: "changed the 2FA of", share_create: "made a share link for", share_open: "opened a share link of", share_revoke: "took back a share link of",
   create: "added", edit: "changed", access: "changed who can see", archive: "archived", restore: "restored",
 };
 

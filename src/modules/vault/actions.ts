@@ -13,6 +13,7 @@ import type { SiteRole } from "./constants";
 import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./items";
 import { addMailboxes, saveMailbox, setMailboxArchived, type MailboxInput } from "./mailboxes";
 import { createShare, openShare, revokeShare, type Shared } from "./shares";
+import { importTotp, openBackupCodes, openCode, removeTotp, saveTotp, saveTotpSettings, type TotpInput } from "./totp";
 import { confirmLinks, linkSite, linkSites, pair, saveAccount, setAccountArchived, unlinkSite, unlinkSiteRole, type AccountInput, type Pair } from "./service";
 
 export type Revealed = { text?: string; error?: string; confirm?: true };
@@ -154,4 +155,55 @@ export async function openShareAction(token: string, pin: string): Promise<{ err
   } catch (err) {
     return { error: errorMessage(err) };
   }
+}
+
+export type Code = { code: string; leftMs: number; period: number };
+export async function codeAction(accountId: string): Promise<{ code?: Code; error?: string; confirm?: true }> {
+  try {
+    const user = await requireUser();
+    const code = await openCode(user, uuid.parse(accountId), await confirmedNow(user));
+    // The access log on the page.
+    revalidatePath("/accounts/[id]", "page");
+    return { code };
+  } catch (err) {
+    return { error: errorMessage(err), ...(err instanceof ConfirmError && { confirm: true as const }) };
+  }
+}
+
+export async function backupCodesAction(accountId: string): Promise<Revealed> {
+  try {
+    const user = await requireUser();
+    return { text: await openBackupCodes(user, uuid.parse(accountId), await confirmedNow(user)) };
+  } catch (err) {
+    return { error: errorMessage(err), ...(err instanceof ConfirmError && { confirm: true as const }) };
+  }
+}
+
+export async function saveTotpAction(accountId: string, input: TotpInput, replace: boolean) {
+  return mutate(async () => {
+    await saveTotp(await requireUser(), uuid.parse(accountId), input, { replace: replace === true });
+    return "2FA saved. Compare one code with your phone.";
+  });
+}
+
+export async function importTotpAction(list: Parameters<typeof importTotp>[1]) {
+  return mutate(async () => {
+    const n = await importTotp(await requireUser(), list);
+    return `2FA saved for ${n} account${n === 1 ? "" : "s"}.`;
+  });
+}
+
+export async function saveTotpSettingsAction(accountId: string, _: FormState, fd: FormData) {
+  return mutate(async () => {
+    const typed = String(fd.get("backupCodes") ?? "");
+    await saveTotpSettings(await requireUser(), uuid.parse(accountId), { notifyOwnerOnView: fd.get("notifyOwnerOnView") === "on", backupCodes: fd.get("remove-backupCodes") ? "" : typed || undefined });
+    return "Saved.";
+  });
+}
+
+export async function removeTotpAction(accountId: string) {
+  return mutate(async () => {
+    await removeTotp(await requireUser(), uuid.parse(accountId));
+    return "2FA removed from here. It still works on the phone.";
+  });
 }

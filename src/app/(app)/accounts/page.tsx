@@ -5,6 +5,7 @@ import { ACCOUNT_KINDS, type AccountKind } from "@/modules/vault/constants";
 import { listAccounts } from "@/modules/vault/service";
 import { AccountDialog } from "@/modules/vault/ui/account-dialog";
 import { AccountsList } from "@/modules/vault/ui/accounts-list";
+import { ImportTotp } from "@/modules/vault/ui/totp-dialogs";
 import { Button, Empty, LinkButton, Notice, PageHeader } from "@/ui/kit";
 import { formContext } from "./context";
 
@@ -27,6 +28,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
   return (
     <>
       <PageHeader title="Accounts" sub="Where the domains, the hosting and everything else is, and who can get in.">
+        {context && <ImportTotp accounts={accounts.map(({ id, name, provider, username, hasTotp }) => ({ id, name, provider, username, hasTotp }))} />}
         {context && <LinkButton href="/accounts/log" variant="secondary">Access log</LinkButton>}
         {context && <LinkButton href="/accounts?status=archived" variant="secondary">Archived</LinkButton>}
         {add()}

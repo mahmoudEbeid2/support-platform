@@ -9,6 +9,7 @@ import { listMailboxes, type MailboxView } from "@/modules/vault/mailboxes";
 import { accessOptions } from "@/modules/vault/service";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { ImportMailboxes, MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
+import { LiveCode } from "@/modules/vault/ui/live-code";
 import { Secret } from "@/modules/vault/ui/secret";
 import { CopySetup, MailServers } from "@/modules/vault/ui/setup-card";
 import { ShareDialog } from "@/modules/vault/ui/share-dialog";
@@ -43,6 +44,7 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
           <div className="min-w-0 space-y-1">
             {a.username && <p className="flex items-center gap-1 wrap-anywhere text-fg-2">{a.username} <CopyButton text={a.username} what="Username" /></p>}
             {a.hasPassword && <Secret item={{ type: "account", id: a.id }} field="secret" canOpen={a.canReveal} />}
+            {a.hasTotp && a.canSeeCodes && <LiveCode accountId={a.id} canOpen />}
             {a.loginUrl && <p>{out("Login page", a.loginUrl)}</p>}
           </div>
         )}

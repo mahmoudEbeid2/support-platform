@@ -18,10 +18,10 @@ export const logVault = (ex: Executor, user: CurrentUser, action: VaultAction, i
 const HOUR = 3_600_000;
 
 /** Writes down that a password or code was opened. False: too many this hour, so it must stay closed. The Owners hear about that once an hour. */
-export async function countReveal(tx: Tx, user: CurrentUser, action: "reveal" | "totp" | "share_create", item: Item, now = new Date()) {
+export async function countReveal(tx: Tx, user: CurrentUser, action: "reveal" | "totp" | "backup_codes" | "share_create", item: Item, now = new Date()) {
   // Ten at the same time are ten, not one.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vault:${user.id}`}))`);
-  const [seen] = await tx.select({ n: count() }).from(vaultEvents).where(and(eq(vaultEvents.userId, user.id), inArray(vaultEvents.action, ["reveal", "totp", "share_create"]), gt(vaultEvents.createdAt, new Date(now.getTime() - HOUR))));
+  const [seen] = await tx.select({ n: count() }).from(vaultEvents).where(and(eq(vaultEvents.userId, user.id), inArray(vaultEvents.action, ["reveal", "totp", "backup_codes", "share_create"]), gt(vaultEvents.createdAt, new Date(now.getTime() - HOUR))));
   if (seen!.n >= REVEALS_PER_HOUR) {
     await emitEvent(tx, {
       workspaceId: user.workspace.id, module: "vault", type: "vault.limit", dedupeKey: `vault.limit:${user.id}:${Math.floor(now.getTime() / HOUR)}`,
@@ -56,7 +56,7 @@ export async function openedBy(user: CurrentUser, userId: string) {
     .from(vaultEvents)
     .leftJoin(vaultAccounts, eq(vaultAccounts.id, vaultEvents.itemId))
     .leftJoin(siteMailboxes, eq(siteMailboxes.id, vaultEvents.itemId))
-    .where(and(eq(vaultEvents.workspaceId, user.workspace.id), eq(vaultEvents.userId, userId), inArray(vaultEvents.action, ["reveal", "copy", "totp", "share_create"])))
+    .where(and(eq(vaultEvents.workspaceId, user.workspace.id), eq(vaultEvents.userId, userId), inArray(vaultEvents.action, ["reveal", "copy", "totp", "backup_codes", "share_create"])))
     .groupBy(vaultEvents.itemId, vaultEvents.itemType, vaultAccounts.id, siteMailboxes.id)
     .orderBy(desc(max(vaultEvents.createdAt)));
   return rows.map(({ changedAt, hasPassword, ...r }) => ({ ...r, last: r.last!, sameSince: hasPassword && (!changedAt || changedAt <= r.last!) }));

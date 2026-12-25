@@ -2,25 +2,28 @@ import { ExternalLink, Pencil, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import { requirePage } from "@/core/auth/session";
 import { UserError } from "@/core/errors";
 import { can } from "@/core/permissions/can";
 import { listSites } from "@/core/sites/service";
 import { isUuid } from "@/core/validation";
-import { setAccountArchivedAction } from "@/modules/vault/actions";
+import { removeTotpAction, setAccountArchivedAction } from "@/modules/vault/actions";
 import { listVaultEvents } from "@/modules/vault/audit";
 import { KIND_LABELS } from "@/modules/vault/constants";
 import { accessOf } from "@/modules/vault/items";
 import { suggest } from "@/modules/vault/match";
 import { accessOptions, getAccount, listAccounts } from "@/modules/vault/service";
+import { getTotp } from "@/modules/vault/totp";
 import { AccountDialog } from "@/modules/vault/ui/account-dialog";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { AccessBadge } from "@/modules/vault/ui/labels";
 import { LinkedSites } from "@/modules/vault/ui/linked-sites";
+import { LiveCode } from "@/modules/vault/ui/live-code";
 import { Secret } from "@/modules/vault/ui/secret";
 import { ShareDialog } from "@/modules/vault/ui/share-dialog";
 import { SuggestedSites } from "@/modules/vault/ui/suggested-sites";
+import { AddTotp, TotpSettings } from "@/modules/vault/ui/totp-dialogs";
 import { CopyButton } from "@/ui/copy-button";
 import { Crumb } from "@/ui/crumbs";
 import { ActionButton } from "@/ui/form";
@@ -56,6 +59,7 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
     context && opensSites ? listSites(user) : [],
   ]);
   const share = a.hasPassword && !a.archivedAt && canShare(user, a.canReveal) ? await shareList(user, { type: "account", id }) : null;
+  const totp = a.hasTotp ? await getTotp(user, id) : null;
   const tz = user.workspace.timezone;
   const suggested = context && !a.archivedAt ? suggest(a, context.others, context.sites) : [];
   const responsible = context?.people.find((p) => p.id === a.ownerId)?.name;
@@ -91,6 +95,29 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
               ]}
             />
           </Card>
+          {(totp || (context && !a.archivedAt)) && (
+            <Card title="2FA code" hint={totp ? [totp.issuer, totp.label].filter(Boolean).join(" · ") : "The code that changes every 30 seconds, for whoever may see it"} actions={totp && context && !a.archivedAt && <TotpSettings accountId={id} totp={totp} />}>
+              {a.isCritical && <div className="mb-4"><Notice tone="warn">Keep this 2FA on a phone too – if this system is down you&apos;ll need it.</Notice></div>}
+              {totp ? (
+                <div className="space-y-4">
+                  {a.canSeeCodes && !user.twoFactor.on && <Notice tone="warn">Set up 2FA for your own account to see codes. <Link href="/account#2fa" className={textLink}>Set up 2FA</Link></Notice>}
+                  <Details
+                    items={[
+                      ["Code now", <LiveCode key="c" accountId={id} canOpen={a.canSeeCodes && !a.archivedAt} />],
+                      ["Backup codes", totp.hasBackupCodes ? <Secret key="b" item={{ type: "account", id }} field="backup_codes" canOpen={a.canSeeCodes} /> : <span key="b" className="text-hint">None saved</span>],
+                      ...(totp.notifyOwnerOnView ? [["Owners", "Are told about every look"] as [string, ReactNode]] : []),
+                    ]}
+                  />
+                  {context && !a.archivedAt && (
+                    <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+                      <AddTotp account={a} replace trigger={<Button variant="secondary">Replace</Button>} />
+                      <ActionButton variant="danger" title={`Remove the 2FA of ${a.name}?`} action={removeTotpAction.bind(null, id)} confirm="The key and the backup codes are deleted from here and can't be brought back. Be sure that a phone still has it.">Remove</ActionButton>
+                    </div>
+                  )}
+                </div>
+              ) : <AddTotp account={a} />}
+            </Card>
+          )}
           {suggested.length > 0 && <SuggestedSites key={suggested.map((s) => s.site.id).join()} accountId={id} provider={a.provider} list={suggested} />}
           <LinkedSites account={a} opensSites={opensSites} manage={context && !a.archivedAt ? { others: accounts.filter((x) => x.id !== id).map(({ id, name, provider }) => ({ id, name, provider })), sites: sites.map(({ id, name }) => ({ id, name })) } : null} />
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, TriangleAlert } from "lucide-react";
+import { Search, ShieldCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { FilterChips, ListCount, useFilters } from "@/ui/filters";
 import { Badge, Button, Empty, Input, Table } from "@/ui/kit";
@@ -15,6 +15,7 @@ export const sitesOf = (a: AccountView) => [...new Map(a.sites.map((s) => [s.sit
 const SHOWS: { value: string; label: string; has: (a: AccountView) => boolean }[] = [
   { value: "", label: "All", has: () => true },
   ...ACCOUNT_KINDS.filter((k) => k !== "other").map((k) => ({ value: k as string, label: KIND_LABELS[k], has: (a: AccountView) => a.kind === k || a.sites.some((s) => s.role === (k === "email" ? "email_hosting" : k)) })),
+  { value: "2fa", label: "Has 2FA", has: (a) => a.hasTotp },
   { value: "not_linked", label: "Not linked", has: (a) => !a.sites.length },
   { value: "no_access", label: "No access", has: (a) => a.accessStatus === "no_access" },
 ];
@@ -45,7 +46,7 @@ export function AccountsList({ accounts }: { accounts: AccountView[] }) {
               <tr key={a.id} className="relative">
                 <td className="min-w-40">
                   <Link href={`/accounts/${a.id}`} prefetch={false} className="type-label wrap-anywhere after:absolute after:inset-0">{a.name}</Link>
-                  <div className="type-hint flex flex-wrap items-center gap-x-2 text-muted">{a.provider}{a.isCritical && <span className="inline-flex items-center gap-1 text-warn-text"><TriangleAlert size={12} aria-hidden /> Critical</span>}</div>
+                  <div className="type-hint flex flex-wrap items-center gap-x-2 text-muted">{a.provider}{a.hasTotp && <span className="inline-flex items-center gap-1"><ShieldCheck size={12} aria-hidden /> 2FA</span>}{a.isCritical && <span className="inline-flex items-center gap-1 text-warn-text"><TriangleAlert size={12} aria-hidden /> Critical</span>}</div>
                   {a.accessStatus !== "have_access" && <div className="mt-1 sm:hidden"><AccessBadge status={a.accessStatus} /></div>}
                 </td>
                 <td className="max-lg:hidden"><Badge>{KIND_LABELS[a.kind]}</Badge></td>

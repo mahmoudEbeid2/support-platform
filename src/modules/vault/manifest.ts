@@ -22,7 +22,7 @@ export const vaultManifest: ModuleManifest = {
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
   ],
   siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
-  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" } },
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" } },
   events: {
     "vault.mailbox_full": {
       severity: (p) => (Number(p.percent) >= FULL.critical ? "critical" : "warning"),
@@ -31,6 +31,14 @@ export const vaultManifest: ModuleManifest = {
         title: `${Number(e.payload.percent) >= FULL.critical ? "🔴" : "🟡"} ${e.payload.address} is ${e.payload.percent}% full`,
         lines: [`${Math.round(Number(e.payload.used)).toLocaleString("en")} of ${Math.round(Number(e.payload.limit)).toLocaleString("en")} MB used.`, "When it is full, new emails are sent back. Empty it, or give it more space."],
         actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) }],
+      }),
+    },
+    "vault.totp_viewed": {
+      severity: "warning", readPermission: "vault.manage", kind: "vault.totp_viewed", path: (e) => `/accounts/${e.payload.accountId}`, history: false,
+      render: (e, { link, date }) => ({
+        title: `🔑 2FA code viewed: ${e.payload.account}`,
+        lines: [`${e.payload.who} looked at ${e.payload.backup ? "the backup codes" : "the code"}.`, `At: ${date(e.createdAt)}`],
+        actions: [{ label: "Open the account", href: link(`/accounts/${e.payload.accountId}`) }],
       }),
     },
     "vault.limit": {

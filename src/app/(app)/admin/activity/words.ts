@@ -73,6 +73,7 @@ export const ACTIONS: Record<string, string> = {
   "vault.unlink": "unlinked a site from the account",
   "vault.archive": "archived the account",
   "vault.restore": "restored the account",
+  "vault.totp": "changed the 2FA of",
   "vault.share": "made a share link for",
   "vault.share_revoke": "took back a share link of",
   "mailbox.create": "added the mailbox",
