@@ -1,3 +1,4 @@
+import { ShieldCheck, ShieldOff } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requirePage } from "@/core/auth/session";
@@ -6,7 +7,7 @@ import { UserError } from "@/core/errors";
 import { can, canEverywhere } from "@/core/permissions/can";
 import { listRoles } from "@/core/permissions/service";
 import { getUserSiteIds, listSites } from "@/core/sites/service";
-import { sendResetAction, setMemberStatusAction, setUserSitesAction, updateMemberAction } from "@/core/users/actions";
+import { resetTwoFactorAction, sendResetAction, setExtraPermissionsAction, setMemberStatusAction, setUserSitesAction, updateMemberAction } from "@/core/users/actions";
 import { getMember } from "@/core/users/service";
 import { isUuid } from "@/core/validation";
 import { Crumb } from "@/ui/crumbs";
@@ -67,6 +68,25 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
               </Field>
             </SettingsForm>
           )}
+        </Card>
+        <Card title="Signing in and extra permissions">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="flex items-center gap-2">2FA {member.twoFactor ? <Badge tone="ok" icon={ShieldCheck}>On</Badge> : <Badge tone="off" icon={ShieldOff}>Off</Badge>}</span>
+              {member.twoFactor && !self && <ActionButton variant="danger" action={resetTwoFactorAction.bind(null, id)} title="Reset their 2FA?" confirm={`Only when ${member.email} lost their phone and their backup codes. Make sure it is really them who asks.`}>Reset 2FA</ActionButton>}
+            </div>
+            <SettingsForm action={setExtraPermissionsAction.bind(null, id)} submit="Save permissions" variant="secondary">
+              <fieldset className="space-y-2">
+                <legend className="type-hint mb-2 text-hint">For this person only, on top of their role</legend>
+                {member.extras.map((x) => (
+                  <label key={x.key} className="flex items-start gap-2 text-fg-2">
+                    <input type="checkbox" name="extra" value={x.key} defaultChecked={x.fromRole || x.given} disabled={x.fromRole} className="mt-1" />
+                    <span>{x.label}{x.fromRole && <span className="type-hint text-hint"> · from the role</span>}</span>
+                  </label>
+                ))}
+              </fieldset>
+            </SettingsForm>
+          </div>
         </Card>
         {seesSites && (
           <Card title="Assigned sites">

@@ -17,6 +17,10 @@ export interface PermissionDef {
    * `assigned` site scope can only hold site-scoped permissions.
    */
   siteScoped: boolean;
+  /** Whoever holds it must sign in with a second step. */
+  needsTwoFactor?: boolean;
+  /** Can also be given to one person, on top of their role. */
+  perPerson?: boolean;
 }
 
 export interface NavItem {

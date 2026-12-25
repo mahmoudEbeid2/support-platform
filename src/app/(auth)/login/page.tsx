@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/core/auth/safe-next";
-import { getUser } from "@/core/auth/session";
+import { getSignedIn } from "@/core/auth/session";
 import { emailConfigured } from "@/core/settings/sending";
 import { Notice } from "@/ui/kit";
 import { AuthTitle } from "../title";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next, reset } = await searchParams;
-  if (await getUser()) redirect(safeNext(next));
+  if (await getSignedIn()) redirect(safeNext(next));
   return (
     <>
       <AuthTitle title="Welcome back">Sign in to your team&apos;s workspace.</AuthTitle>

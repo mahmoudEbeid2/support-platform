@@ -6,7 +6,7 @@ import { authTokens } from "@/core/users/schema";
 export const newToken = () => randomBytes(32).toString("base64url");
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export const TOKEN_MINUTES = { magic: 15, reset: 60, telegram: 15 } as const;
+export const TOKEN_MINUTES = { magic: 15, reset: 60, telegram: 15, /** The password was right, the code is still missing. */ code: 10, /** Everything was right. */ session: 1 } as const;
 type Kind = keyof typeof TOKEN_MINUTES;
 
 export async function createAuthToken(ex: Executor, userId: string, kind: Kind, minutes: number = TOKEN_MINUTES[kind]) {
@@ -37,9 +37,10 @@ export async function consumeAuthToken(ex: Executor, token: string, kind: Kind) 
   return row?.userId ?? null;
 }
 
-export async function isTokenValid(token: string, kind: Kind) {
+/** Whose token it is, without using it. */
+export async function tokenOwner(token: string, kind: Kind) {
   const [row] = await db
-    .select({ id: authTokens.id })
+    .select({ userId: authTokens.userId })
     .from(authTokens)
     .where(
       and(
@@ -49,5 +50,7 @@ export async function isTokenValid(token: string, kind: Kind) {
         gt(authTokens.expiresAt, new Date()),
       ),
     );
-  return Boolean(row);
+  return row?.userId ?? null;
 }
+
+export const isTokenValid = async (token: string, kind: Kind) => (await tokenOwner(token, kind)) !== null;

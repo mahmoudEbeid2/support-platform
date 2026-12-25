@@ -7,6 +7,7 @@ import { db } from "@/core/db/client";
 import { events, notifications } from "@/core/events/schema";
 import { inboxItems } from "@/core/inbox/schema";
 import type { SystemRoleKey } from "@/core/modules/types";
+import type { CurrentUser } from "@/core/permissions/can";
 import { rolePermissions, roles } from "@/core/permissions/schema";
 import { decrypt, encrypt, keyId, parseKey, vaultProblem } from "@/core/secrets/crypto";
 import { rotateSecrets } from "@/core/secrets/rotate";
@@ -28,14 +29,17 @@ const yes = { confirmed: true };
 const account = (extra: Partial<AccountInput> = {}): AccountInput => ({ kind: "hosting", name: "Hetzner main", provider: "Hetzner", loginUrl: "https://accounts.example.com", username: "ops@example.com", password: PASSWORD, notes: NOTES, ownerId: null, ...extra });
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
+/** People here have 2FA on, except where a test says otherwise. */
+const withCode = <T extends CurrentUser>(u: T): T => ({ ...u, twoFactor: { on: true, required: true } });
 beforeEach(async () => {
   ws = await setupWorkspace();
+  ws.owner.ctx = withCode(ws.owner.ctx);
 });
 afterEach(() => {
   process.env.VAULT_KEY = KEY.toString("base64");
   vi.restoreAllMocks();
 });
-const person = async (role: SystemRoleKey) => (await ws.add(role)).ctx;
+const person = async (role: SystemRoleKey) => withCode((await ws.add(role)).ctx);
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
 
 describe("encryption", () => {
@@ -120,8 +124,11 @@ describe("accounts", () => {
     expect(await code(reveal(admin, id, "secret", yes))).toContain("weren't given");
     expect(await code(logCopy(admin, id))).not.toBe("ok");
 
+    // Without 2FA nothing opens, whatever else is right.
+    expect(await code(reveal({ ...owner, twoFactor: { on: false, required: true } }, id, "secret", yes))).toContain("Set up 2FA");
+
     // Someone of another workspace.
-    const stranger = (await setupWorkspace()).owner.ctx;
+    const stranger = withCode((await setupWorkspace()).owner.ctx);
     expect(await code(reveal(stranger, id, "secret", yes))).toBe("Account not found.");
     for (const p of [saveAccount(dev, id, account()), setAccountAccess(dev, id, { userIds: [dev.id], teamIds: [] }), listVaultEvents(dev, {})]) expect(await code(p)).toContain("don't have permission");
   });

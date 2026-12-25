@@ -1,6 +1,5 @@
 "use server";
 
-import { AuthError } from "next-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -11,32 +10,34 @@ import { emailConfigured } from "@/core/settings/sending";
 import { acceptInvitation, requestLoginLink, resetPassword } from "@/core/users/service";
 import { email as emailSchema } from "@/core/validation";
 import { rememberConfirmed } from "./confirm-cookie";
-import { signIn, signOut } from "./index";
+import { firstStep, forgetFirstStep, rememberFirstStep } from "./first-step";
+import { signOut, startSession } from "./index";
 import { clientIp } from "./ip";
+import { signInWithCode, signInWithMagicToken, signInWithPassword, type SignedIn } from "./login";
 import { loginMessage } from "./login-message";
 import { allowAttempt, loginTries } from "./rate-limit";
 import { safeNext } from "./safe-next";
-import { getUser, requireUser } from "./session";
+import { getSignedIn, requireUser } from "./session";
+import { createAuthToken } from "./tokens";
 
 const TOO_MANY = "Too many attempts. Wait 15 minutes and try again.";
 const ip = async () => clientIp(await headers());
 
-async function trySignIn(provider: "password" | "magic", data: Record<string, string>, remember = false) {
-  try {
-    await signIn(provider, data, remember);
-    return true;
-  } catch (err) {
-    if (err instanceof AuthError) return false;
-    throw err;
+/** The person's email and password, or the link, were right. Signs in, or asks for the code first. */
+async function goOn(user: SignedIn, remember: boolean, next = "/"): Promise<never> {
+  if (!user.needsCode) {
+    await startSession(user.id, remember);
+    redirect(safeNext(next));
   }
+  await rememberFirstStep({ token: await createAuthToken(db, user.id, "code"), remember, next: safeNext(next) });
+  redirect("/login/code");
 }
 
 export async function passwordLoginAction(_: FormState, fd: FormData): Promise<FormState> {
   const { email = "", password = "", next, remember } = formFields(fd);
-  if (!(await trySignIn("password", { email, password }, remember === "on"))) {
-    return { error: loginMessage(await loginTries(await ip(), emailSchema.safeParse(email).data)) };
-  }
-  redirect(safeNext(next));
+  const user = await signInWithPassword(email, password, await ip());
+  if (!user) return { error: loginMessage(await loginTries(await ip(), emailSchema.safeParse(email).data)) };
+  return goOn(user, remember === "on", next);
 }
 
 async function requestLink(fd: FormData, kind: "magic" | "reset"): Promise<FormState> {
@@ -59,8 +60,27 @@ export async function requestResetAction(_: FormState, fd: FormData) {
 }
 
 export async function magicLoginAction(token: string, _: FormState, fd: FormData): Promise<FormState> {
-  if (!(await trySignIn("magic", { token: String(token) }, fd.get("remember") === "on"))) return { error: "This link is no longer valid. Ask for a new one." };
-  redirect("/");
+  const user = await signInWithMagicToken(String(token), await ip());
+  if (!user) return { error: "This link is no longer valid. Ask for a new one." };
+  return goOn(user, fd.get("remember") === "on");
+}
+
+/** The second step of signing in. */
+export async function codeLoginAction(_: FormState, fd: FormData): Promise<FormState> {
+  const first = await firstStep();
+  let user: Awaited<ReturnType<typeof signInWithCode>>;
+  try {
+    user = first ? await signInWithCode(first.token, String(fd.get("code") ?? ""), await ip()) : "expired";
+  } catch (err) {
+    // Such as another VAULT_KEY on the server. Backup codes still work then.
+    return { error: `${errorMessage(err)} You can still use a backup code.` };
+  }
+  if (user === "expired") return { error: "That took too long. Go back and sign in again." };
+  if (user === "limited") return { error: TOO_MANY };
+  if (!user) return { error: "That code isn't right. Each code works once: wait for the next one, or use a backup code." };
+  await forgetFirstStep();
+  await startSession(user.id, first!.remember);
+  redirect(safeNext(first!.next));
 }
 
 export async function resetPasswordAction(token: string, _: FormState, fd: FormData): Promise<FormState> {
@@ -83,8 +103,9 @@ export async function acceptInviteAction(token: string, _: FormState, fd: FormDa
   } catch (err) {
     return { error: errorMessage(err) };
   }
-  await trySignIn("magic", { token: magic });
-  redirect("/"); // Lands on the login page if the sign-in didn't work.
+  const user = await signInWithMagicToken(magic, await ip());
+  if (!user) redirect("/login");
+  return goOn(user, false);
 }
 
 /** The own password again, before something that matters. Counts for a while. */
@@ -93,7 +114,7 @@ export async function confirmPasswordAction(password: string): Promise<FormState
 }
 
 export async function logoutAction() {
-  const user = await getUser();
+  const user = await getSignedIn();
   if (user) await logUserAction(db, user, { action: "auth.logout", target: { type: "user", id: user.id, name: user.email } });
   await signOut({ redirect: false });
   redirect("/login");

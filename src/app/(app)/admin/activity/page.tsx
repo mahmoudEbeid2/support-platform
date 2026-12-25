@@ -66,7 +66,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
               const target = showsTarget ? (r.targetType === "event" && r.targetName ? eventName(r.targetName) : (r.targetName ?? r.targetType)) : null;
               const href = target && targetHref(user, r);
               const details = r.action === "auth.login" ? [] : describeData(r.data, names);
-              const how = r.action === "auth.login" && (r.data?.method === "password" ? "with a password" : "with an email link");
+              const how = r.action === "auth.login" && ({ password: "with a password", app: "with a password or link, and a code", backup: "with a backup code" }[String(r.data?.method)] ?? "with an email link");
               return (
                 <li key={r.id} className="flex items-start gap-3 p-4">
                   <Avatar name={r.actorLabel} />

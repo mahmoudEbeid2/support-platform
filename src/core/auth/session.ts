@@ -6,16 +6,26 @@ import { auth } from "./index";
 import { loadCurrentUser } from "./context";
 import { clientIp } from "./ip";
 
-/** Reads the DB on every request, so a disabled user or changed role applies at once. */
-export const getUser = cache(async (): Promise<CurrentUser | null> => {
+/** Who signed in, also when they still have to set up 2FA. Nearly everything needs `getUser` instead. */
+export const getSignedIn = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
   const user = await loadCurrentUser(session.user.id, session.user.sessionVersion);
   return user && { ...user, ip: clientIp(await headers()) };
 });
 
-export async function requireUser(): Promise<CurrentUser> {
-  const user = await getUser();
+const mustSetUp = (user: CurrentUser) => user.twoFactor.required && !user.twoFactor.on;
+
+/** Reads the DB on every request, so a disabled user or changed role applies at once. Null for someone who must set up 2FA first. */
+export async function getUser(): Promise<CurrentUser | null> {
+  const user = await getSignedIn();
+  return user && !mustSetUp(user) ? user : null;
+}
+
+/** `settingUp`: only for the page where 2FA is set up. */
+export async function requireUser({ settingUp = false } = {}): Promise<CurrentUser> {
+  const user = await getSignedIn();
+  if (user && mustSetUp(user) && !settingUp) redirect("/two-factor");
   if (user) return user;
   const path = (await headers()).get("x-path") ?? "/";
   redirect(path === "/" ? "/login" : `/login?next=${encodeURIComponent(path)}`);

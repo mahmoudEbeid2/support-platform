@@ -63,7 +63,7 @@ export const authTokens = pgTable("auth_tokens", {
   userId: uuid()
     .notNull()
     .references(() => users.id),
-  kind: text({ enum: ["magic", "reset", "telegram"] }).notNull(),
+  kind: text({ enum: ["magic", "reset", "telegram", "code", "session"] }).notNull(),
   tokenHash: text().notNull().unique(),
   expiresAt: ts().notNull(),
   usedAt: ts(),

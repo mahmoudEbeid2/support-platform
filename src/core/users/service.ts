@@ -1,23 +1,26 @@
-import { and, asc, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { logActivity, logUserAction } from "@/core/activity/service";
 import { hashPassword } from "@/core/auth/password";
 import { consumeAuthToken, createAuthToken, hashToken, newToken, TOKEN_MINUTES } from "@/core/auth/tokens";
 import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
-import { ForbiddenError, UserError } from "@/core/errors";
+import { ConfirmError, ForbiddenError, UserError } from "@/core/errors";
 import { appUrl } from "@/core/notifications/send";
 import { sendDirectEmail } from "@/core/notifications/service";
 import { emailConfigured } from "@/core/settings/sending";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { assertCanGrant, getRole } from "@/core/permissions/service";
+import { memberPermissions } from "@/core/two-factor/schema";
+import { resetTwoFactor, twoFactorOn } from "@/core/two-factor/service";
+import { permissionDefs } from "@/registry";
 import { email, optionalUuid, password, uuid } from "@/core/validation";
 import { workspaces } from "@/core/workspaces/schema";
 import { invitations, users, workspaceMembers } from "./schema";
 
 const INVITE_DAYS = 7;
-const NO_EMAIL = "Email sending isn't set up on this server, so no email was sent. Set EMAIL_FROM and a provider (Resend or SMTP) in .env first.";
+const NO_EMAIL = "Email sending isn't set up yet, so no email was sent. Set it up under Settings › Email first.";
 
 /* ---------- Members ---------- */
 
@@ -54,6 +57,7 @@ async function loadMember(ex: Executor, workspaceId: string, memberId: string) {
 export async function getMember(user: CurrentUser, memberId: string) {
   authorize(user, "core.users.manage");
   const { member, user: account, role } = await loadMember(db, user.workspace.id, memberId);
+  const extra = await db.select({ p: memberPermissions.permission }).from(memberPermissions).where(and(eq(memberPermissions.userId, account.id), eq(memberPermissions.workspaceId, user.workspace.id)));
   return {
     id: member.id,
     userId: account.id,
@@ -64,7 +68,45 @@ export async function getMember(user: CurrentUser, memberId: string) {
     roleId: role.id,
     role: role.name,
     siteScope: role.siteScope,
+    twoFactor: await twoFactorOn(db, account.id),
+    /** What can be given to one person, and whether they have it from the role or on their own. */
+    extras: extraDefs().map((p) => ({ key: p.key, label: p.label, fromRole: role.isOwner || role.permissions.includes(p.key), given: extra.some((e) => e.p === p.key) })),
   };
+}
+
+const extraDefs = () => [...permissionDefs.values()].filter((p) => p.perPerson);
+
+/** What this person may do on top of their role. The list replaces the one before. */
+export async function setExtraPermissions(user: CurrentUser, memberId: string, given: string[]) {
+  authorize(user, "core.users.manage");
+  const workspaceId = user.workspace.id;
+  const wanted = extraDefs().filter((p) => given.includes(p.key)).map((p) => p.key);
+  await db.transaction(async (tx) => {
+    const target = await loadMember(tx, workspaceId, memberId);
+    if (target.member.userId === user.id && !user.isOwner) throw new ForbiddenError("You can't change your own permissions.");
+    assertCanGrant(user, target.role);
+    const mine = and(eq(memberPermissions.userId, target.user.id), eq(memberPermissions.workspaceId, workspaceId));
+    const before = (await tx.select({ p: memberPermissions.permission }).from(memberPermissions).where(mine).for("update")).map((r) => r.p);
+    const [added, removed] = [wanted.filter((p) => !before.includes(p)), before.filter((p) => !wanted.includes(p as never))];
+    if (!added.length && !removed.length) return;
+    assertCanGrant(user, { isOwner: false, permissions: [...added, ...removed] });
+    if (removed.length) await tx.delete(memberPermissions).where(and(mine, inArray(memberPermissions.permission, removed)));
+    if (added.length) await tx.insert(memberPermissions).values(added.map((permission) => ({ workspaceId, userId: target.user.id, permission, grantedBy: user.id })));
+    await logUserAction(tx, user, { action: "user.permissions", target: { type: "user", id: target.user.id, name: target.user.email }, data: { added, removed } });
+  });
+}
+
+/** For someone who lost their phone and their backup codes. */
+export async function resetMemberTwoFactor(user: CurrentUser, memberId: string, { confirmed }: { confirmed: boolean }) {
+  authorize(user, "core.users.manage");
+  if (!confirmed) throw new ConfirmError();
+  await db.transaction(async (tx) => {
+    const target = await loadMember(tx, user.workspace.id, memberId);
+    if (target.member.userId === user.id) throw new ForbiddenError("Change your own 2FA under Your account.");
+    assertCanGrant(user, target.role);
+    if (!(await resetTwoFactor(tx, target.user.id))) throw new UserError("They don't have 2FA.");
+    await logUserAction(tx, user, { action: "user.2fa_reset", target: { type: "user", id: target.user.id, name: target.user.email } });
+  });
 }
 
 async function assertClient(ex: Executor, workspaceId: string, clientId: string | null) {

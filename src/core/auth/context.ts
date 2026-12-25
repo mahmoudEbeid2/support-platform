@@ -1,10 +1,16 @@
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/core/db/client";
-import type { CurrentUser } from "@/core/permissions/can";
+import { can, type CurrentUser } from "@/core/permissions/can";
 import { rolePermissions, roles } from "@/core/permissions/schema";
+import { vaultProblem } from "@/core/secrets/crypto";
 import { siteAccess, sites } from "@/core/sites/schema";
+import { memberPermissions } from "@/core/two-factor/schema";
+import { twoFactorOn } from "@/core/two-factor/service";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
+import { permissionDefs } from "@/registry";
+
+const PROTECTED = [...permissionDefs.values()].filter((p) => p.needsTwoFactor).map((p) => p.key);
 
 /**
  * Loads the user behind a session. Null when the user or membership is
@@ -24,8 +30,10 @@ export async function loadCurrentUser(userId: string, sessionVersion?: number): 
   if (sessionVersion !== undefined && row.user.sessionVersion !== sessionVersion) return null;
 
   const { user, member, role, workspace } = row;
-  const [perms, mods, siteRows] = await Promise.all([
+  const [perms, extra, on, mods, siteRows] = await Promise.all([
     db.select({ p: rolePermissions.permission }).from(rolePermissions).where(eq(rolePermissions.roleId, role.id)),
+    db.select({ p: memberPermissions.permission }).from(memberPermissions).where(and(eq(memberPermissions.userId, user.id), eq(memberPermissions.workspaceId, workspace.id))),
+    twoFactorOn(db, user.id),
     db
       .select({ m: workspaceModules.module })
       .from(workspaceModules)
@@ -48,7 +56,7 @@ export async function loadCurrentUser(userId: string, sessionVersion?: number): 
           ),
   ]);
 
-  return {
+  const current: CurrentUser = {
     id: user.id,
     email: user.email,
     name: user.name,
@@ -57,8 +65,12 @@ export async function loadCurrentUser(userId: string, sessionVersion?: number): 
     role: { id: role.id, name: role.name },
     isOwner: role.isOwner,
     siteScope: role.isOwner ? "all" : role.siteScope,
-    permissions: new Set(perms.map((r) => r.p)),
+    permissions: new Set([...perms, ...extra].map((r) => r.p)),
     enabledModules: new Set(["core", ...mods.map((r) => r.m)]),
     siteIds: new Set(siteRows.map((r) => r.id)),
+    twoFactor: { on, required: false },
   };
+  // Without the key of the vault nobody can set it up, and there is nothing to protect yet.
+  current.twoFactor.required = !vaultProblem() && PROTECTED.some((p) => can(current, p));
+  return current;
 }

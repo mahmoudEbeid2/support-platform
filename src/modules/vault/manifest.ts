@@ -6,8 +6,8 @@ export const vaultManifest: ModuleManifest = {
   name: "Accounts",
   permissions: [
     { key: "vault.read", label: "View accounts: names, providers and their sites", siteScoped: true },
-    { key: "vault.reveal", label: "See passwords, of the accounts they were given", siteScoped: true },
-    { key: "vault.totp", label: "See 2FA codes, of the accounts they were given", siteScoped: true },
+    { key: "vault.reveal", label: "See passwords, of the accounts they were given", siteScoped: true, needsTwoFactor: true },
+    { key: "vault.totp", label: "See 2FA codes, of the accounts they were given", siteScoped: true, needsTwoFactor: true, perPerson: true },
     { key: "vault.share", label: "Share a password with a link that works once", siteScoped: true },
     { key: "vault.manage", label: "Add and change accounts, and who can see them", siteScoped: false },
   ],

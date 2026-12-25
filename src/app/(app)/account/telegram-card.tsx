@@ -30,7 +30,7 @@ export function TelegramCard({ configured, connected }: { configured: boolean; c
           <ActionButton action={testTelegramAction}>Send test</ActionButton>
           <ActionButton variant="danger" action={disconnectTelegramAction} done="Disconnected." title="Disconnect Telegram?" confirm="Your own notifications don't go to Telegram any more. You can connect it again.">Disconnect</ActionButton>
         </div>
-      ) : !configured ? <p className="text-muted">Not set up on this server. An admin has to set TELEGRAM_BOT_TOKEN in .env.</p>
+      ) : !configured ? <p className="text-muted">Not set up yet. An admin can add the bot under Settings › Telegram.</p>
         : link ? (
           <div className="space-y-3">
             <p className="text-fg-2">Open the bot and press Start. This page changes by itself when it worked. The link works once, for 15 minutes.</p>

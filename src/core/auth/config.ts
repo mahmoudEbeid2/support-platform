@@ -1,7 +1,6 @@
 import { CredentialsSignin, type DefaultSession, type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { clientIp } from "./ip";
-import { signInWithMagicToken, signInWithPassword, type SignedIn } from "./login";
+import { openSession, type SignedIn } from "./login";
 
 declare module "next-auth" {
   interface Session {
@@ -25,15 +24,11 @@ export const authConfig = (days: number): NextAuthConfig => ({
   // A wrong password is not a server error: it's in the activity log.
   logger: { error: (err) => (err instanceof CredentialsSignin ? undefined : console.error("[auth]", err)) },
   providers: [
+    // The checks are in `login.ts`. They end in a token that works once, right away: see `startSession`.
     Credentials({
-      id: "password",
-      credentials: { email: {}, password: {} },
-      authorize: async (c, req) => toUser(await signInWithPassword(String(c.email ?? ""), String(c.password ?? ""), clientIp(req.headers))),
-    }),
-    Credentials({
-      id: "magic",
+      id: "session",
       credentials: { token: {} },
-      authorize: async (c, req) => toUser(await signInWithMagicToken(String(c.token ?? ""), clientIp(req.headers))),
+      authorize: async (c) => toUser(await openSession(String(c.token ?? ""))),
     }),
   ],
   callbacks: {

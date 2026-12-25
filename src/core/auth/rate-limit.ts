@@ -8,6 +8,8 @@ const LIMITS = {
   // Emails we send on request: reset and magic links.
   email: { ip: 20, email: 4 },
   token: { ip: 50, email: Infinity },
+  /** Six digits can be guessed, so only a few tries. */
+  code: { ip: 50, email: 5 },
 } as const;
 
 export interface LoginTries {

@@ -12,6 +12,7 @@ import { signInWithPassword } from "@/core/auth/login";
 import { loginMessage } from "@/core/auth/login-message";
 import { hashPassword } from "@/core/auth/password";
 import { loginTries } from "@/core/auth/rate-limit";
+import { createAuthToken } from "@/core/auth/tokens";
 import { db } from "@/core/db/client";
 import { emailConfigured } from "@/core/settings/sending";
 import { testOutbox } from "@/core/notifications/send";
@@ -112,9 +113,10 @@ describe("keep me signed in", () => {
   const secret = randomBytes(32).toString("hex");
   /** The real sign-in, up to the cookie. */
   async function session(days: number, email: string) {
-    const url = "https://support.test/api/auth/callback/password";
+    const url = "https://support.test/api/auth/callback/session";
+    const { id } = (await signInWithPassword(email, PASS, unique("ip")))!;
     const res = await Auth(
-      new Request(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email, password: PASS }) }),
+      new Request(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: await createAuthToken(db, id, "session") }) }),
       { ...authConfig(days), secret, basePath: "/api/auth", raw, skipCSRFCheck } as never,
     ) as unknown as { cookies: { name: string; value: string; options: { expires: Date } }[] };
     const cookie = res.cookies.find((c) => c.name.endsWith("session-token"))!;

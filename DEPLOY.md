@@ -258,6 +258,17 @@ To change the key, for example when someone who knew it leaves:
 4. In `.env`, move the new key to `VAULT_KEY` and empty `VAULT_KEY_NEW`. Run `docker compose up -d`.
 5. Keep the old key as long as you keep backups from before.
 
+## 2FA for signing in
+
+Once `VAULT_KEY` is set, everyone who may see passwords or 2FA codes (by default Owners, Admins and Developers) needs a second step to sign in. They set it up at the next page they open: a QR code for an authenticator app, and ten backup codes.
+
+- **Lost phone:** sign in with a backup code, then **Your account › New phone**.
+- **No backup codes either:** an Admin or Owner opens the user under **Users** and presses **Reset 2FA**.
+- **The only Owner is locked out:** run this on the server:
+  ```sh
+  docker compose run --rm web npm run 2fa:reset -- --email you@example.com
+  ```
+
 ## Backups
 
 A compressed dump is written to `./backups` every day and kept for 14 days. The files attached to tickets are in the Docker volume `uploads`, not in the database. They are copied to `./backups/uploads` at the same time: only new ones, and one that was deleted in the app goes 14 days later. To make both now:

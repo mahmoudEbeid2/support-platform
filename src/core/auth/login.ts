@@ -1,16 +1,19 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { logActivity } from "@/core/activity/service";
 import { db } from "@/core/db/client";
+import { checkSecondStep, twoFactorOn } from "@/core/two-factor/service";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { email as emailSchema } from "@/core/validation";
 import { verifyPassword } from "./password";
 import { allowAttempt } from "./rate-limit";
-import { consumeAuthToken } from "./tokens";
+import { consumeAuthToken, tokenOwner } from "./tokens";
 
 export interface SignedIn {
   id: string;
   email: string;
   sessionVersion: number;
+  /** The password or the link was right, and now the code of the authenticator app is needed. */
+  needsCode: boolean;
 }
 
 async function findAccount(where: ReturnType<typeof eq>) {
@@ -39,6 +42,10 @@ async function logFailure(reason: string, method: string, label: string, account
 }
 
 async function logSuccess(method: string, { user, workspaceId }: Account, ip: string): Promise<SignedIn> {
+  const needsCode = !["app", "backup"].includes(method) && (await twoFactorOn(db, user.id));
+  const signedIn = { id: user.id, email: user.email, sessionVersion: user.sessionVersion, needsCode };
+  // Not signed in yet.
+  if (needsCode) return signedIn;
   await logActivity(db, {
     workspaceId,
     actor: { id: user.id, label: user.email },
@@ -47,7 +54,7 @@ async function logSuccess(method: string, { user, workspaceId }: Account, ip: st
     ip,
     data: { method },
   });
-  return { id: user.id, email: user.email, sessionVersion: user.sessionVersion };
+  return signedIn;
 }
 
 /** Returns null for every kind of failure; the reason is only in the log. */
@@ -76,4 +83,27 @@ export async function signInWithMagicToken(token: string, ip: string): Promise<S
     .set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` })
     .where(eq(users.id, account.user.id));
   return logSuccess("magic", account, ip);
+}
+
+/** The second step. `token` says that the first one was right. It stays valid for another try. */
+export async function signInWithCode(token: string, code: string, ip: string): Promise<SignedIn | "expired" | "limited" | null> {
+  const userId = token.length <= 200 ? await tokenOwner(token, "code") : null;
+  const account = userId ? await findAccount(eq(users.id, userId)) : null;
+  if (!account || account.status !== "active") return "expired";
+  const { email } = account.user;
+  if (!(await allowAttempt("code", ip, email))) {
+    await logFailure("rate_limited", "code", email, account, ip);
+    return "limited";
+  }
+  const how = code.length <= 100 ? await checkSecondStep(account.user.id, code) : null;
+  if (!how) return logFailure("wrong_code", "code", email, account, ip);
+  if (!(await consumeAuthToken(db, token, "code"))) return "expired";
+  return logSuccess(how, account, ip);
+}
+
+/** Who a new session is for. */
+export async function openSession(token: string): Promise<SignedIn | null> {
+  const userId = token && token.length <= 200 ? await consumeAuthToken(db, token, "session") : null;
+  const account = userId ? await findAccount(eq(users.id, userId)) : null;
+  return account?.status === "active" ? { id: account.user.id, email: account.user.email, sessionVersion: account.user.sessionVersion, needsCode: false } : null;
 }
