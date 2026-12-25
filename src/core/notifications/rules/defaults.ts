@@ -24,7 +24,7 @@ export const DEFAULT_RULES: DefaultRule[] = [
   { key: "content", category: "content", name: "", targets: alerts, channels: ALL },
   { key: "design", category: "design", name: "Everyone who sees the site", kinds: ["links.new_version", "links.review_requested", "links.review_done", "links.archived"], targets: [{ type: "everyone" }], channels: ["in_app"] },
   { key: "design.review", category: "design", name: "Whoever looks after the design", kinds: ["links.review_requested", "links.review_done"], targets: [{ type: "site_responsible", responsibility: "design" }], channels: ["email"] },
-  { key: "design.broken", category: "design", name: "Links that stopped opening", kinds: ["links.stopped_opening"], targets: alerts, channels: ALL },
+  { key: "design.broken", category: "design", name: "Links and staging sites that stopped opening", kinds: ["links.stopped_opening", "links.staging_down"], targets: alerts, channels: ALL },
   { key: "email", category: "email", name: "", targets: alerts, channels: ALL },
   { key: "tickets", category: "tickets", name: "People on the ticket", kinds: [...PERSONAL_TICKET, "tickets.status"], targets: [{ type: "ticket_assignee" }, { type: "ticket_watchers" }, { type: "mentioned_user" }], channels: ["in_app"] },
   { key: "tickets.turn", category: "tickets", name: "Whoever has to act", kinds: PERSONAL_TICKET, targets: [{ type: "ticket_turn" }, { type: "mentioned_user" }], channels: ["email"] },

@@ -1,12 +1,15 @@
 "use server";
 
+import { after } from "next/server";
 import { errorMessage, formFields, mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import type { CurrentUser } from "@/core/permissions/can";
+import { checkOne } from "@/modules/links/health";
 import { linkPath } from "@/modules/links/constants";
 import { addLink, addVersion, updateLink, type About } from "@/modules/links/service";
+import { probeAddresses } from "@/modules/monitoring/uptime";
 import { findTicket } from "@/modules/tickets/access";
 import { linkToTicket } from "@/modules/tickets/service";
 import { accountNames, linkContext, type LinkContext } from "./context";
@@ -31,12 +34,16 @@ async function accountOf(user: CurrentUser, fd: FormData) {
 }
 type Input<F extends (u: CurrentUser, ...rest: never[]) => unknown> = Parameters<F> extends [unknown, ...infer R] ? R : never;
 
+const checkSoon = (user: CurrentUser, id: string) => after(() => checkOne(user.workspace.id, id, probeAddresses).catch((err: Error) => console.error("[links] first check:", err.message)));
+
 /** Answers with the id of the new link. */
 export async function addLinkAction(_: FormState, fd: FormData) {
   return mutate(async () => {
     const user = await requireUser();
     const input = { ...formFields(fd), isPinned: fd.has("isPinned"), private: fd.has("private"), logWork: fd.has("logWork"), sourceAccountId: await accountOf(user, fd) };
-    return (await addLink(user, input as unknown as Input<typeof addLink>[0], await ticketOf(user, fd))).link.id;
+    const { link } = await addLink(user, input as unknown as Input<typeof addLink>[0], await ticketOf(user, fd));
+    checkSoon(user, link.id);
+    return link.id;
   });
 }
 
@@ -45,6 +52,7 @@ export async function addVersionAction(linkId: string, _: FormState, fd: FormDat
     const user = await requireUser();
     const input = { ...formFields(fd), makeCurrent: fd.has("makeCurrent"), review: fd.has("review"), logWork: fd.has("logWork") };
     const { version } = await addVersion(user, linkId, input as unknown as Input<typeof addVersion>[1], await ticketOf(user, fd));
+    if (version.isCurrent || input.makeCurrent) checkSoon(user, linkId);
     return `v${version.number} is saved.`;
   });
 }

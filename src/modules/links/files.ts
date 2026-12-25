@@ -11,11 +11,11 @@ import { linkFiles, links } from "./schema";
 const MAX_MB = 20;
 const MAX_WAITING = 40;
 
-async function store(o: { workspaceId: string; userId: string | null; role: FileRole; name: string; body: ReadableStream; linkId?: string }) {
+async function store(o: { workspaceId: string; userId: string | null; role: FileRole; name: string; body: ReadableStream; linkId?: string; versionId?: string }) {
   const file = await saveFile({ workspaceId: o.workspaceId, name: o.name, body: o.body, maxMb: MAX_MB });
   try {
     if (!file.mime.startsWith("image/")) throw new UserError("Choose a picture.");
-    const [row] = await db.insert(linkFiles).values({ workspaceId: o.workspaceId, role: o.role, linkId: o.linkId, fileName: file.name, mime: file.mime, size: file.size, storageKey: file.key, uploadedBy: o.userId }).returning();
+    const [row] = await db.insert(linkFiles).values({ workspaceId: o.workspaceId, role: o.role, linkId: o.linkId, versionId: o.versionId, fileName: file.name, mime: file.mime, size: file.size, storageKey: file.key, uploadedBy: o.userId }).returning();
     return row!;
   } catch (err) {
     await removeFile(file.key);
@@ -31,8 +31,8 @@ export async function uploadLinkFile(user: CurrentUser, role: FileRole, name: st
   return { id, fileName, mime, size };
 }
 
-export const savePicture = async (workspaceId: string, userId: string | null, webp: Buffer, linkId?: string) =>
-  (await store({ workspaceId, userId, role: "thumb", name: "preview.webp", body: new Blob([new Uint8Array(webp)]).stream() as ReadableStream, linkId })).id;
+export const savePicture = async (workspaceId: string, userId: string | null, webp: Buffer, of: { linkId?: string; versionId?: string } = {}) =>
+  (await store({ workspaceId, userId, role: "thumb", name: "preview.webp", body: new Blob([new Uint8Array(webp)]).stream() as ReadableStream, ...of })).id;
 
 /** Gives pictures of this person their place. */
 export async function placeFiles(tx: Tx, user: CurrentUser, linkId: string, versionId: string, files: Partial<Record<FileRole, string | null>>) {

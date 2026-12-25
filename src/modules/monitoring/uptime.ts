@@ -210,6 +210,36 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
   return { processed, errors };
 }
 
+const ADDRESS_CHECKS: ReadonlySet<CheckKey> = new Set(["dns", "http", "wp_error"]);
+
+/** Any address the way a site is checked, with the same settings and the same second look before it counts as down. Nothing is saved. */
+export async function probeAddresses(workspaceId: string, urls: string[], signal: AbortSignal, deps: UptimeDeps = realDeps) {
+  const settings = await getSettings<MonitoringSettings>(db, workspaceId, "monitoring");
+  const config = mergeConfig(settings, []);
+  const limit = pLimit(settings.concurrency);
+  const seen = new Map<string, { state: "up" | "blocked" | "down" | "unsure"; reason: string; answered: boolean }>();
+  let pending = urls;
+  for (let attempt = 1; pending.length; attempt++) {
+    await Promise.all(pending.map((url) => limit(async () => {
+      signal.throwIfAborted();
+      const results = await probeSite({ id: "", workspaceId, domain: new URL(url).hostname, url }, { ...deps, config, active: ADDRESS_CHECKS, previous: {}, signal });
+      const bad = Object.values(results).find((r) => r.status === "fail");
+      const answered = !!results.http?.httpStatus;
+      // A staging site behind a password answers, and that is all we want to know.
+      if (results.http?.httpStatus === 401) seen.set(url, { state: "up", reason: "It asks for a password", answered });
+      else if (bad) seen.set(url, { state: "down", reason: bad.details, answered });
+      else seen.set(url, results.http?.status === "blocked" ? { state: "blocked", reason: results.http.error ?? "", answered } : { state: "up", reason: "", answered });
+    })));
+    pending = pending.filter((url) => seen.get(url)!.state === "down");
+    if (!pending.length || attempt > settings.retries) break;
+    await sleep(deps.retryDelayMs, undefined, { signal });
+  }
+  if (pending.some((url) => !seen.get(url)!.answered) && !(await networkWorks(settings.controlUrls, deps.get, signal))) {
+    for (const url of pending) if (!seen.get(url)!.answered) seen.set(url, { state: "unsure", reason: "", answered: false });
+  }
+  return new Map([...seen].map(([url, { state, reason }]) => [url, { state, reason }]));
+}
+
 const KEEP_DAYS = LOAD_DAYS;
 
 /** `check_results` only. Incidents and events are the history. */

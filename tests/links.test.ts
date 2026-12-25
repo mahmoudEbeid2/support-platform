@@ -12,12 +12,14 @@ import { siteAccess } from "@/core/sites/schema";
 import { teamMembers, teams } from "@/core/teams/schema";
 import { importFigmaVersions } from "@/modules/links/figma";
 import { cleanupLinkFiles, getLinkFile, uploadLinkFile } from "@/modules/links/files";
+import { checkLinks, checkStaging } from "@/modules/links/health";
 import { accountsFor } from "@/modules/links/match";
 import { look, nextHealth, readAnswer } from "@/modules/links/preview";
 import { linkFiles, links, linkVersions } from "@/modules/links/schema";
 import { addLink, addVersion, approve, getLink, listLinks, makeCurrent, previewLink, requestReview, setLinkAccess, setLinkStatus, setPinned, updateLink } from "@/modules/links/service";
 import { knownLinks } from "@/modules/links/ui/link-card";
 import { detectSource, kindOf, nameFromAddress, type SourceKey, type SourceMeta } from "@/modules/links/source";
+import { probeAddresses } from "@/modules/monitoring/uptime";
 import { createTicket, getTicket, linkToTicket, ticketChoices } from "@/modules/tickets/service";
 import { workLogEntries } from "@/modules/worklog/schema";
 import { addSite, reload, setupWorkspace } from "./helpers";
@@ -276,6 +278,65 @@ describe("saved links", () => {
     const stranger = (await setupWorkspace()).owner.ctx;
     await expect(getLink(stranger, here.link.id)).rejects.toThrow("not found");
     await expect(addLink(stranger, { siteId: site.id, type: "other", name: "X", url })).rejects.toThrow();
+  });
+
+  const never = new AbortController().signal;
+  it("looks once a day: broken after two days, back again, and quiet about what is private or when our network fails", async () => {
+    const page = "https://brand.example.com/kit";
+    const { link } = await add(designer, { type: "brand", name: "Kit", url: page });
+    const { link: figma } = await add(designer);
+    const ctx = { workspaceId: ws.workspace.id, signal: never };
+    const day = (answer: Answer | Error) => checkLinks(ctx, { get: web({ [page]: answer, "https://www.figma.com/api/oembed": { status: 404 } }) });
+    const health = async (id: string) => (await db.select().from(links).where(eq(links.id, id)))[0]!;
+    await day({ body: "<title>Kit</title>" });
+    expect([(await health(link.id)).health, (await health(figma.id)).health]).toEqual(["ok", "private"]);
+    await day({ status: 404 });
+    expect(await news("stopped_opening")).toHaveLength(0);
+    await day({ status: 404 });
+    await day({ status: 404 });
+    expect(await health(link.id)).toMatchObject({ health: "broken", updatedAt: link.updatedAt });
+    expect((await news("stopped_opening")).map((e) => [e.payload.name, e.resolvedAt])).toEqual([["Kit", null]]);
+    await day({});
+    expect((await news("stopped_opening"))[0]!.resolvedAt).not.toBeNull();
+    expect(await news("opens_again")).toHaveLength(1);
+    expect((await health(figma.id)).health).toBe("private");
+    // A third link, and nothing answers at all.
+    await add(designer, { type: "brand", name: "Third", url: "https://third.example.com" });
+    await db.update(links).set({ source: "web", health: "ok" }).where(eq(links.id, figma.id));
+    await db.update(linkVersions).set({ url: "https://second.example.com" }).where(eq(linkVersions.linkId, figma.id));
+    const before = (await health(link.id)).healthCheckedAt;
+    expect((await checkLinks(ctx, { get: web({}) })).errors[0]!.message).toContain("network of the server");
+    expect((await health(link.id)).healthCheckedAt).toEqual(before);
+  });
+
+  it("checks staging sites like the sites, and says so when one is down and when it is back", async () => {
+    const page = "https://staging.one.example.com/";
+    const { link } = await add(designer, { type: "staging", name: "Staging", url: page });
+    const deps = (answer: Answer | Error, network = true) => ({ get: web({ [page]: answer, ...(network && { "https://www.": {} }) }), resolve: async () => ["1.2.3.4"], retryDelayMs: 0, now: () => new Date() });
+    const ctx = { workspaceId: ws.workspace.id, signal: never };
+    const run = (answer: Answer | Error, network?: boolean) => checkStaging(ctx, (w, urls, signal) => probeAddresses(w, urls, signal, deps(answer, network)));
+    const health = async () => (await getLink(dev, link.id)).health;
+    // The daily check leaves it alone.
+    expect((await checkLinks(ctx, { get: web({}) })).processed).toBe(0);
+    await run({ status: 401 });
+    expect(await health()).toBe("ok");
+    await run(new Error("connect"), false);
+    expect(await health()).toBe("ok");
+    await run({ status: 503 });
+    await run({ status: 503 });
+    expect(await health()).toBe("broken");
+    expect(await news("staging_down")).toHaveLength(1);
+    expect((await db.select().from(inboxItems).where(and(mineOnly(inboxItems), eq(inboxItems.kind, "links.staging_down"))))[0]!.title).toContain("Staging is down");
+    await run({ status: 200 });
+    expect(await news("staging_up")).toHaveLength(1);
+    expect((await news("staging_down"))[0]!.resolvedAt).not.toBeNull();
+    // A new address is a new start, and archived ones are left alone.
+    await run({ status: 503 });
+    await addVersion(designer, link.id, { url: "https://staging2.one.example.com/" });
+    expect(await health()).toBe("unknown");
+    expect((await news("staging_down")).every((e) => e.resolvedAt)).toBe(true);
+    await setLinkStatus(designer, link.id, "archived");
+    expect((await run({ status: 200 })).processed).toBe(0);
   });
 
   const png = async () => new Blob([new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "red" } }).png().toBuffer())]).stream() as never;

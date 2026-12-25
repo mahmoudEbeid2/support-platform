@@ -28,6 +28,7 @@ export const linksManifest: ModuleManifest = {
     "links.review_requested": { category: "design", label: "Waiting for review" },
     "links.review_done": { category: "design", label: "Review done" },
     "links.stopped_opening": { category: "design", label: "Link stopped opening" },
+    "links.staging_down": { category: "design", label: "Staging down" },
     "links.archived": { category: "design", label: "Link archived" },
   },
   events: {
@@ -37,6 +38,12 @@ export const linksManifest: ModuleManifest = {
     "links.archived": news("links.archived", "📦", (p) => `${p.name} was archived`, (p) => [`By ${p.who}.`]),
     "links.stopped_opening": news("links.stopped_opening", "🟡", (p) => `${p.name} stopped opening`, (p) => [String(p.reason), "It was deleted, moved or made private. Replace it with a new version, or archive it."], { severity: "warning", ackPermission: "links.manage", closeOnAck: true }),
     "links.opens_again": news("links.stopped_opening", "🟢", (p) => `${p.name} opens again`, () => [], { weight: "warning" }),
+    "links.staging_down": news("links.staging_down", "🟡", (p) => `${p.name} is down`, (p) => [`Reason: ${p.reason}`, "It is a staging site, so visitors don't notice."], { severity: "warning", ackPermission: "links.manage", closeOnAck: false }),
+    "links.staging_up": news("links.staging_down", "🟢", (p) => `${p.name} is back`, () => ["The staging site answers again."], { weight: "warning" }),
   },
-  jobs: [{ key: "links.cleanup", label: "Unsaved link pictures cleanup", cron: "0 4 * * *", timeoutSeconds: 300, retries: 2 }],
+  jobs: [
+    { key: "links.staging", label: "Staging checks", cron: "*/5 * * * *", perSite: true, timeoutSeconds: 600, retries: 0 },
+    { key: "links.health", label: "Link checks", cron: "30 5 * * *", perSite: true, timeoutSeconds: 1800, retries: 1 },
+    { key: "links.cleanup", label: "Unsaved link pictures cleanup", cron: "0 4 * * *", timeoutSeconds: 300, retries: 2 },
+  ],
 };

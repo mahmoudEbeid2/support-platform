@@ -9,7 +9,7 @@ import { linkPath } from "./constants";
 import { linkAccess, type links } from "./schema";
 
 export type Link = typeof links.$inferSelect;
-export type LinkNews = "new_version" | "review_requested" | "review_done" | "archived" | "stopped_opening" | "opens_again";
+export type LinkNews = "new_version" | "review_requested" | "review_done" | "archived" | "stopped_opening" | "opens_again" | "staging_down" | "staging_up";
 
 /** The people who may see a private link. */
 export async function peopleOf(tx: Tx, link: Link) {
@@ -26,7 +26,7 @@ export async function tell(tx: Tx, link: Link, type: LinkNews, o: { actorId: str
   }
   const people = (await peopleOf(tx, link)).filter((p) => p.id !== o.actorId);
   await addToInbox(tx, people.map((p) => ({
-    workspaceId: link.workspaceId, userId: p.id, permission: "links.read", siteId: link.siteId, kind: `links.${type}`, category: "design" as const, severity: type === "stopped_opening" ? "warning" as const : "info" as const,
+    workspaceId: link.workspaceId, userId: p.id, permission: "links.read", siteId: link.siteId, kind: `links.${type}`, category: "design" as const, severity: type === "stopped_opening" || type === "staging_down" ? "warning" as const : "info" as const,
     title: o.title, body: "Private link", href: linkPath(link.siteId, link.id), subjectId: link.id,
   })));
 }

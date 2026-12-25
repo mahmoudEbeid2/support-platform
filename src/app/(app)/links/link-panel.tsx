@@ -71,7 +71,7 @@ function Content({ link: l, context, accounts, accountForm, tz, mayTickets, site
         <SourceBadge source={l.source} meta={l.sourceMeta} /><StatusBadge status={l.status} waiting={l.waiting} />{l.private && <PrivateBadge />}{!archived && <HealthBadge health={l.health} />}
       </div>
       {!siteId && (l.site ? <Link href={`/sites/${l.site.id}/links`} className="flex w-fit items-center gap-2 rounded-control hover:text-brand"><SiteIcon name={l.site.name} src={l.site.icon} /> <span className="wrap-anywhere">{l.site.name}</span></Link> : <p className="text-muted">For all sites</p>)}
-      {l.health === "broken" && <Notice tone="error" title="It doesn't open any more">{`${l.healthNote ? `${l.healthNote}. ` : ""}Add a new version with the right address, or archive it.`}</Notice>}
+      {l.health === "broken" && <Notice tone="error" title={l.type === "staging" ? "The staging site is down" : "It doesn't open any more"}>{`${l.healthNote ? `${l.healthNote.replace(/\.$/, "")}. ` : ""}${l.type === "staging" ? "If it moved, add" : "Add"} a new version with the right address, or archive it.`}</Notice>}
       {l.thumb && (
         <a href={l.url} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden className="block overflow-hidden rounded-control border border-line-strong bg-surface-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- behind the login */}
@@ -136,7 +136,7 @@ function Content({ link: l, context, accounts, accountForm, tz, mayTickets, site
           ...(accounts && (l.source !== "web" || l.sourceAccountId) ? [["Account", <Account key="a" link={l} accounts={accounts} form={accountForm} edit={manage ? () => setDialog("edit") : null} />] as [string, ReactNode]] : []),
           ["Address", <span key="u" className="type-hint wrap-anywhere text-muted">{l.url}</span>],
           ["Added", `${formatDate(l.createdAt, tz, false)}${l.createdBy ? ` by ${l.createdBy}` : ""}`],
-          ["Last check", l.healthCheckedAt ? <span key="h"><RelativeTime date={l.healthCheckedAt} exact={formatDate(l.healthCheckedAt, tz)} />{l.healthNote && l.health !== "broken" && <span className="type-hint block text-hint">{l.healthNote}</span>}</span> : "Not yet. We look once a day."],
+          ["Last check", l.healthCheckedAt ? <span key="h"><RelativeTime date={l.healthCheckedAt} exact={formatDate(l.healthCheckedAt, tz)} />{l.healthNote && l.health !== "broken" && <span className="type-hint block text-hint">{l.healthNote}</span>}</span> : l.type === "staging" ? "Not yet. We look every 5 minutes." : "Not yet. We look once a day."],
         ]} />
       </Section>
       {manage && dialog === "edit" && <EditLinkDialog link={l} context={context} fixed={!!siteId} open onClose={close} />}

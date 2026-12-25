@@ -15,6 +15,7 @@ import { httpUrl, optionalUuid, uuid } from "@/core/validation";
 import { findLink, linkScope, mayDo } from "./access";
 import { LINK_KINDS, LINK_STATUSES, MAX_NOTE, type FileRole, type LinkStatus } from "./constants";
 import { placeFiles, savePicture } from "./files";
+import { closeLinkEvents } from "./health";
 import { tell, type Link } from "./news";
 import { fetchPicture, look } from "./preview";
 import { linkAccess, linkFiles, links, linkVersions } from "./schema";
@@ -219,6 +220,7 @@ async function setCurrent(tx: Tx, user: CurrentUser, link: Link, v: Version): Pr
   await tx.update(linkVersions).set({ isCurrent: false }).where(and(eq(linkVersions.linkId, link.id), eq(linkVersions.isCurrent, true)));
   await tx.update(linkVersions).set({ isCurrent: true }).where(eq(linkVersions.id, v.id));
   const source = detectSource(v.url)!;
+  await closeLinkEvents(tx, link);
   // An account at Figma says nothing about a file on Drive.
   const moved = SOURCE_INFO[source.key].company[0] !== SOURCE_INFO[link.source].company[0];
   // It is another address, so what we knew about the old one doesn't count.
@@ -275,6 +277,7 @@ export async function setLinkStatus(user: CurrentUser, id: string, to: Extract<L
     if (to === "current") await makeRoom(tx, user, link);
     await tx.update(links).set({ status: to, archivedAt: to === "archived" ? new Date() : null }).where(eq(links.id, id));
     await logUserAction(tx, user, { action: to === "archived" ? "link.archive" : "link.restore", target: target(link), data: at(link) });
+    if (to === "archived") await closeLinkEvents(tx, link);
     if (to === "archived") await tell(tx, link, "archived", { actorId: user.id, title: `${me(user)} archived ${link.name}`, payload: { who: me(user) } });
   });
 }
