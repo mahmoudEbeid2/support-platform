@@ -4,14 +4,17 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { requirePage } from "@/core/auth/session";
 import { UserError } from "@/core/errors";
+import { runJobAction } from "@/core/jobs/actions";
 import { can } from "@/core/permissions/can";
 import { localDay } from "@/core/validation";
+import { ReallyDown } from "@/modules/monitoring/ui/really-down";
 import { getTicket } from "@/modules/tickets/service";
 import { MarkRead } from "@/modules/tickets/ui/mark-read";
 import { TicketDetails } from "@/modules/tickets/ui/ticket-view";
 import { workOfTicket } from "@/modules/worklog/service";
 import { WorkDialog } from "@/modules/worklog/ui/work-dialog";
 import { minutesText } from "@/modules/worklog/words";
+import { attachTicketAction, lookNowAction } from "../../sites/[id]/really-down";
 import { Crumb } from "@/ui/crumbs";
 import { formatDate } from "@/ui/format";
 import { Button, Numbers, textLink } from "@/ui/kit";
@@ -46,6 +49,12 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[number
       <MarkRead ticketId={ticket.id} unread={ticket.unread} />
       <TicketDetails ticket={ticket} me={user.id} tz={user.workspace.timezone}
         askTime={asks}
+        tools={site && ticket.status !== "done" && can(user, "monitoring.reach", { siteId: site.id }) && (
+          <ReallyDown
+            siteId={site.id} from={ticket.number} look={lookNowAction.bind(null, site.id, ticket.number)} attach={ticket.may.reply ? attachTicketAction.bind(null, site.id, ticket.number) : undefined}
+            report={can(user, "core.jobs.run", { siteId: site.id }) ? runJobAction.bind(null, "monitoring.uptime", site.id) : undefined}
+          />
+        )}
         note={logs && ticket.status !== "done" && `When done, it's added to the site's work log as ${kind === "other" ? "other work" : `a ${kind} update`}.`}
         extra={entry && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface-1 px-4 py-3">

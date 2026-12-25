@@ -58,11 +58,13 @@ function Message({ author, at, tz, names, body, files, badge, action, deleted }:
 }
 
 /** A ticket: its conversation, and everything about it on the side. */
-export function TicketDetails({ ticket: t, me, tz, note, extra, askTime }: {
+export function TicketDetails({ ticket: t, me, tz, note, extra, tools, askTime }: {
   ticket: Ticket; me: string; tz: string;
   /** About the work log, which is another module. */
   note?: ReactNode;
   extra?: ReactNode;
+  /** More buttons at the top. */
+  tools?: ReactNode;
   /** After "Mark done": opens the entry in the work log. */
   askTime: boolean;
 }) {
@@ -83,6 +85,7 @@ export function TicketDetails({ ticket: t, me, tz, note, extra, askTime }: {
           <h1 dir="auto" className="type-title text-start wrap-anywhere">{t.title}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          {tools}
           {t.may.manage && (done
             ? <ActionButton action={updateTicketAction.bind(null, t.number, { status: "in_progress" })} done="Opened again."><RotateCcw /> Reopen</ActionButton>
             : <MarkDone number={t.number} askTime={askTime}><CircleCheck /> Mark done</MarkDone>)}

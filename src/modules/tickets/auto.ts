@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { emitEvent } from "@/core/events/service";
+import { UserError } from "@/core/errors";
 import type { EventFacts, ProblemInfo } from "@/core/modules/types";
 import type { CurrentUser } from "@/core/permissions/can";
 import { getSettings } from "@/core/settings/service";
@@ -13,7 +14,8 @@ import type { TicketSettings } from "./config";
 import { notifyPeople } from "./notify";
 import { routeTicket, ticketPeople } from "./people";
 import { ticketComments, ticketEvents, tickets } from "./schema";
-import { insertTicket, logTicket, setStatus, watchersOf } from "./service";
+import { findTicket } from "./access";
+import { insertTicket, linkToTicket, logTicket, setStatus, watchersOf } from "./service";
 
 /** Alerts about problems that can open a ticket. */
 const TYPES = modules.flatMap((m) => Object.entries(m.events).filter(([, def]) => def.problem).map(([type]) => ({ module: m.key, type })));
@@ -144,6 +146,28 @@ export async function takeTicket(tx: Tx, user: CurrentUser, event: EventFacts) {
     await logTicket(tx, t, { id: user.id, label: user.email, ip: user.ip }, "ticket.assign", { assignee: { from: t.assigneeId, to: user.id } });
   }
   if (t.status === "new") await setStatus(tx, { ...t, assigneeId: user.id }, user, "in_progress");
+}
+
+/** Someone's ticket is about a problem that is open: from now on it is the ticket of that problem, and ends with it. When the problem has one already, they point at each other. */
+export async function attachToProblem(user: CurrentUser, number: number, eventId: string) {
+  return db.transaction(async (tx) => {
+    const t = await findTicket(tx, user, number, { may: "reply", lock: true });
+    const [event] = await tx.select().from(events).where(and(eq(events.id, eventId), eq(events.workspaceId, t.workspaceId), isNull(events.resolvedAt))).for("update");
+    const info = event && event.siteId === t.siteId ? infoOf(event, new Date()) : null;
+    if (!info) throw new UserError("This problem is over.");
+    if (t.sourceEventId === event!.id) return `Ticket #${t.number} is about it already.`;
+    const [other] = await tx.select({ id: tickets.id, number: tickets.number, title: tickets.title }).from(tickets).where(and(eq(tickets.workspaceId, t.workspaceId), eq(tickets.sourceKey, keyOf(info))));
+    if (other || t.sourceKey || t.status === "done") {
+      if (!other) throw new UserError("This ticket is about something else.");
+      await linkToTicket(tx, user, t.id, { kind: "ticket", refId: other.id, title: `#${other.number} ${other.title}`, href: `/tickets/${other.number}` });
+      await linkToTicket(tx, user, other.id, { kind: "ticket", refId: t.id, title: `#${t.number} ${t.title}`, href: `/tickets/${t.number}` });
+      await logTicket(tx, t, { id: user.id, label: user.email, ip: user.ip }, "ticket.attach", { ticket: other.number });
+      return `Tied to ticket #${other.number}, which is about this problem.`;
+    }
+    await tx.update(tickets).set({ sourceKey: keyOf(info), sourceEventId: event!.id }).where(eq(tickets.id, t.id));
+    await logTicket(tx, t, { id: user.id, label: user.email, ip: user.ip }, "ticket.attach", { problem: info.short });
+    return "Tied. The ticket closes by itself when the problem is over.";
+  });
 }
 
 /** The number of the ticket of each of these alerts, for the problem cards. */

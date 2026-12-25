@@ -36,6 +36,8 @@ export const monitoringSettingsSchema = z.object({
     .max(12)
     .transform((days) => [...new Set(days)].sort((a, b) => b - a)),
   controlUrls: z.array(httpUrl).min(1, "Enter at least one URL").max(5),
+  /** "Is it really down?" also asks a public service that looks from other countries. It gets the address of the site. */
+  externalCheck: z.boolean(),
   /** Points each problem takes off the overall health. See `healthScore`. */
   scoreCritical: points,
   scoreWarning: points,
@@ -55,6 +57,7 @@ export const monitoringDefaults: MonitoringSettings = {
   concurrency: 10,
   expiryDays: [60, 30, 14, 7, 3, 1],
   controlUrls: ["https://www.cloudflare.com", "https://www.google.com", "https://www.wikipedia.org"],
+  externalCheck: false,
   scoreCritical: 4,
   scoreWarning: 0.5,
 };

@@ -91,7 +91,7 @@ const noAnswer = ({ results: { dns, http } }: Target) => dns?.status === "fail" 
 const needsRetry = (t: Target) => failed(t).some((c) => CHECKS[c].failAfter === 1 && !t.failing.has(c));
 
 /** Any answer counts: we only want to know whether we can reach the internet. */
-async function networkWorks(urls: string[], get: Fetcher, signal: AbortSignal) {
+export async function networkWorks(urls: string[], get: Fetcher, signal: AbortSignal) {
   try {
     await Promise.any(urls.map((url) => get(url, { timeoutMs: 10_000, maxBytes: 1024, signal })));
     return true;

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { runJobAction } from "@/core/jobs/actions";
 import { lifecycleOf } from "@/core/sites/constants";
 import { can } from "@/core/permissions/can";
+import { ReallyDown } from "@/modules/monitoring/ui/really-down";
 import { SiteBadge } from "@/modules/monitoring/ui/status";
 import { modules } from "@/registry";
 import { AutoRefresh } from "@/ui/auto-refresh";
@@ -16,6 +17,7 @@ import { Tabs } from "@/ui/nav";
 import { platformName } from "@/ui/platform";
 import { SiteIcon } from "@/ui/site-icon";
 import { loadSite, loadSummary } from "./load";
+import { lookNowAction } from "./really-down";
 import { SiteMenu } from "./site-menu";
 
 export async function generateMetadata({ params }: LayoutProps<"/sites/[id]">): Promise<Metadata> {
@@ -64,6 +66,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
             siteId={id} status={site.status} stage={site.stage} archived={!!site.archivedAt} canRun={run}
             canWrite={can(user, "core.sites.write", resource)} canArchive={can(user, "core.sites.delete", resource)}
           />
+          {!site.archivedAt && can(user, "monitoring.reach", resource) && <ReallyDown siteId={id} look={lookNowAction.bind(null, id, null)} report={run ? runJobAction.bind(null, "monitoring.uptime", id) : undefined} />}
           {run && <ActionButton variant="primary" action={runJobAction.bind(null, "monitoring.uptime", id)} done="Queued. The new result shows here in a moment.">Check now</ActionButton>}
         </div>
       </header>

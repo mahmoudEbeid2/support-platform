@@ -4,6 +4,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { PageFinding } from "@/core/pages/findings";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
+import type { ReachResult } from "./reach/words";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
@@ -255,3 +256,20 @@ export const contactProfiles = pgTable("contact_profiles", {
   updatedBy: uuid().references(() => users.id),
   ...timestamps(),
 });
+
+/** Every "Is it really down?". */
+export const reachChecks = pgTable(
+  "reach_checks",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: siteId(),
+    /** The ticket it was asked from. Another module's, so only its id. */
+    ticketId: uuid(),
+    userId: uuid().references(() => users.id),
+    verdict: text({ enum: ["up", "partly", "down", "unsure"] }).notNull(),
+    result: jsonb().$type<ReachResult>().notNull(),
+    at: createdAt(),
+  },
+  (t) => [index().on(t.siteId, t.at)],
+);

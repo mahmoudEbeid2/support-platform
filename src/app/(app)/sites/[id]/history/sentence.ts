@@ -34,6 +34,7 @@ function ticketHint(data: NonNullable<HistoryAction["data"]>) {
 function hintOf(action: string, data: HistoryAction["data"]) {
   if (action === "event.ack" || !data) return null;
   if (action === "monitoring.accept_change") return ACCEPTED[String(data.kind)] ?? null;
+  if (action === "monitoring.reach") return typeof data.result === "string" ? data.result : null;
   if (action === "monitoring.accept_page_size") return "The homepage is meant to be this small";
   if (action === "monitoring.false_alarm" || action === "monitoring.false_alarm_undo") return sentence(data.cause || data.check);
   if (action === "monitoring.settings_change") {

@@ -289,6 +289,15 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
   });
 }
 
+/** Something the app found out, for the team: the client doesn't see it, and nobody is told. */
+export async function addSystemNote(user: CurrentUser, number: number, body: string) {
+  await db.transaction(async (tx) => {
+    const t = await findTicket(tx, user, number);
+    await tx.insert(ticketComments).values({ workspaceId: t.workspaceId, ticketId: t.id, body, internal: true });
+    await tellPages(tx, t);
+  });
+}
+
 export const watchersOf = async (ex: Executor, ticketId: string) => (await ex.select({ id: ticketWatchers.userId }).from(ticketWatchers).where(eq(ticketWatchers.ticketId, ticketId))).map((w) => w.id);
 
 /** Follow a ticket, or stop. Everyone who reads it may do that; for someone else it takes the right to manage it. */

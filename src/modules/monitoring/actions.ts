@@ -28,6 +28,7 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       concurrency: fd.get("concurrency"),
       expiryDays: lines(fd.get("expiryDays")),
       controlUrls: lines(fd.get("controlUrls")),
+      externalCheck: fd.get("externalCheck") === "on",
       scoreCritical: fd.get("scoreCritical"),
       scoreWarning: fd.get("scoreWarning"),
     }),

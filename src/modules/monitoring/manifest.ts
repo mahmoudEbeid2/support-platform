@@ -97,11 +97,12 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     { key: "monitoring.settings", label: "Change check settings", siteScoped: true },
     { key: "monitoring.ack", label: "Acknowledge events and set baselines", siteScoped: true },
     { key: "monitoring.renewals.manage", label: "Manage renewals", siteScoped: true },
+    { key: "monitoring.reach", label: "Use \"Is it really down?\"", siteScoped: true },
   ],
   defaultGrants: {
-    admin: ["monitoring.read", "monitoring.settings", "monitoring.ack", "monitoring.renewals.manage"],
-    developer: ["monitoring.read", "monitoring.settings", "monitoring.ack", "monitoring.renewals.manage"],
-    designer: ["monitoring.read"],
+    admin: ["monitoring.read", "monitoring.settings", "monitoring.ack", "monitoring.renewals.manage", "monitoring.reach"],
+    developer: ["monitoring.read", "monitoring.settings", "monitoring.ack", "monitoring.renewals.manage", "monitoring.reach"],
+    designer: ["monitoring.read", "monitoring.reach"],
     client: ["monitoring.read"],
   },
   nav: [
