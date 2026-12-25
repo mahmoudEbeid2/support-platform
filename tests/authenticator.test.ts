@@ -97,13 +97,12 @@ describe("2FA of an account", () => {
   let ws: Awaited<ReturnType<typeof setupWorkspace>>;
   let owner: CurrentUser;
   let id: string;
-  const on = (u: CurrentUser): CurrentUser => ({ ...u, twoFactor: { on: true, required: true } });
   const input = (name: string, extra: Partial<AccountInput> = {}): AccountInput => ({ kind: "other", name, loginUrl: null, ownerId: null, ...extra });
   const yes = { confirmed: true };
   const entry = { issuer: "GitHub", label: "omar", secret: SECRET };
   beforeEach(async () => {
     ws = await setupWorkspace();
-    owner = on(ws.owner.ctx);
+    owner = ws.owner.ctx;
     id = await saveAccount(owner, null, input("GitHub"));
   });
 
@@ -128,30 +127,29 @@ describe("2FA of an account", () => {
     await expect(openCode(owner, id, yes)).rejects.toThrow("no 2FA");
   });
 
-  it("shows codes only with the permission, the account, own 2FA and the own password", async () => {
+  it("shows codes only with the permission, the account and the own password", async () => {
     await saveTotp(owner, id, entry);
     const dev = await ws.add("developer");
     const admin = await ws.add("admin");
     await setItemAccess(owner, { type: "account", id }, { userIds: [dev.user.id], teamIds: [] });
     // A developer may see the password but not the code, unless someone said so.
-    await expect(openCode(on(dev.ctx), id, yes)).rejects.toThrow();
+    await expect(openCode(dev.ctx, id, yes)).rejects.toThrow();
     // An admin has the permission, but wasn't given this account.
-    await expect(openCode(on(admin.ctx), id, yes)).rejects.toThrow("weren't given");
+    await expect(openCode(admin.ctx, id, yes)).rejects.toThrow("weren't given");
     await setItemAccess(owner, { type: "account", id }, { userIds: [admin.user.id], teamIds: [] });
-    await expect(openCode({ ...admin.ctx, twoFactor: { on: false, required: true } }, id, yes)).rejects.toThrow("Set up 2FA");
-    await expect(openCode(on(admin.ctx), id, { confirmed: false })).rejects.toMatchObject({ name: "ConfirmError" });
-    expect((await openCode(on(admin.ctx), id, yes)).code).toMatch(/^\d{6}$/);
-    await expect(openBackupCodes(on(admin.ctx), id, yes)).rejects.toThrow("No backup codes");
-    await expect(saveTotp(on(dev.ctx), id, entry, { replace: true })).rejects.toThrow();
+    await expect(openCode(admin.ctx, id, { confirmed: false })).rejects.toMatchObject({ name: "ConfirmError" });
+    expect((await openCode(admin.ctx, id, yes)).code).toMatch(/^\d{6}$/);
+    await expect(openBackupCodes(admin.ctx, id, yes)).rejects.toThrow("No backup codes");
+    await expect(saveTotp(dev.ctx, id, entry, { replace: true })).rejects.toThrow();
     const other = await setupWorkspace();
-    await expect(openCode(on(other.owner.ctx), id, yes)).rejects.toThrow("not found");
+    await expect(openCode(other.owner.ctx, id, yes)).rejects.toThrow("not found");
   });
 
   it("writes down one look once, tells the other Owners, and counts toward the limit", async () => {
     await saveTotp(owner, id, entry);
     await saveTotpSettings(owner, id, { notifyOwnerOnView: true });
     const admin = await ws.add("admin");
-    const who = on(admin.ctx);
+    const who = admin.ctx;
     await setItemAccess(owner, { type: "account", id }, { userIds: [admin.user.id], teamIds: [] });
     const looks = async () => (await listVaultEvents(owner, { itemId: id })).filter((e) => e.action === "totp").length;
     const now = Date.now();

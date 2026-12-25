@@ -49,6 +49,7 @@ export const ACTIONS: Record<string, string> = {
   "role.update": "changed the role",
   "role.delete": "deleted the role",
   "settings.email": "changed the settings of",
+  "settings.two_factor": "changed who needs two-factor sign-in",
   "settings.update": "changed the workspace settings",
   "site.create": "added the site",
   "site.update": "changed the site",

@@ -260,7 +260,7 @@ To change the key, for example when someone who knew it leaves:
 
 ## 2FA for signing in
 
-Once `VAULT_KEY` is set, everyone who may see passwords or 2FA codes (by default Owners, Admins and Developers) needs a second step to sign in. They set it up at the next page they open: a QR code for an authenticator app, and ten backup codes.
+It is optional: anyone can turn it on under **Your account › Two-factor sign-in**, with an authenticator app and ten backup codes. An Owner can require it under **Settings › Security**, for the people who can open passwords or for everyone. They then set it up at the next page they open. It needs `VAULT_KEY`.
 
 - **Lost phone:** sign in with a backup code, then **Your account › New phone**.
 - **No backup codes either:** an Admin or Owner opens the user under **Users** and presses **Reset 2FA**.

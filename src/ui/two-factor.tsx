@@ -83,4 +83,4 @@ export function TwoFactorSetup({ start = "Set up 2FA", done, onDone }: { start?:
   );
 }
 
-export const CodeInput = () => <Input name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} autoFocus required className="num" />;
+export const CodeInput = ({ focus = true }: { focus?: boolean }) => <Input name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} autoFocus={focus} required className="num" />;

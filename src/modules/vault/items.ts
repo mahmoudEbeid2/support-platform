@@ -92,7 +92,6 @@ export async function openItem(user: CurrentUser, item: ItemRef, field: Field, {
   const text = await db.transaction(async (tx) => {
     const row = await findItem(tx, user, item);
     if (!(await mayOpen(tx, user, "vault.reveal", item))) throw new ForbiddenError(`You weren't given this ${item.type}. Ask whoever manages the accounts.`);
-    if (!user.twoFactor.on) throw new UserError("Set up 2FA for your own account first.");
     if (!confirmed) throw new ConfirmError();
     const stored = field === "secret" ? row.secretEnc : row.notesEnc;
     if (!stored) throw new UserError(field === "secret" ? "No password is saved." : "There are no notes.");

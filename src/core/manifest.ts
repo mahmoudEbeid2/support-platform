@@ -11,6 +11,10 @@ export const telegramChat = z
 
 const time = z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, "Use a time such as 08:00").default("");
 
+/** Who has to sign in with a second step. `vault`: whoever may see passwords or codes. */
+export const TWO_FACTOR_FOR = ["none", "vault", "everyone"] as const;
+export type TwoFactorFor = (typeof TWO_FACTOR_FOR)[number];
+
 export const coreSettingsSchema = z.object({
   /** Empty means: send to every active Owner. */
   alertEmails: z.array(z.email()).default([]),
@@ -20,6 +24,7 @@ export const coreSettingsSchema = z.object({
   /** Between these times only critical news leaves the app. Empty: never quiet. */
   quietFrom: time,
   quietTo: time,
+  twoFactorFor: z.enum(TWO_FACTOR_FOR).default("none"),
 });
 export type CoreSettings = z.infer<typeof coreSettingsSchema>;
 
@@ -152,5 +157,5 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { key: "core.watchdog", label: "Watchdog", cron: "*/5 * * * *", timeoutSeconds: 60, retries: 0 },
     { key: "core.cleanup", label: "Cleanup", cron: "30 3 * * *", timeoutSeconds: 300, retries: 2 },
   ],
-  settings: { schema: coreSettingsSchema, defaults: { alertEmails: [], telegramChatId: "", emailProvider: "", quietFrom: "", quietTo: "" } },
+  settings: { schema: coreSettingsSchema, defaults: { alertEmails: [], telegramChatId: "", emailProvider: "", quietFrom: "", quietTo: "", twoFactorFor: "none" } },
 };

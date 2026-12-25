@@ -51,12 +51,11 @@ describe("mailboxes of a site", () => {
   let ws: Awaited<ReturnType<typeof setupWorkspace>>;
   let owner: CurrentUser;
   let site: Awaited<ReturnType<typeof addSite>>;
-  const code = (u: CurrentUser): CurrentUser => ({ ...u, twoFactor: { on: true, required: true } });
   const box = (address: string, extra: Partial<MailboxInput> = {}): MailboxInput => ({ address, password: PASSWORD, notes: "fake note", webmailUrl: null, ...extra });
   const yes = { confirmed: true };
   beforeEach(async () => {
     ws = await setupWorkspace();
-    owner = code(ws.owner.ctx);
+    owner = ws.owner.ctx;
     site = await addSite(owner, "mail.example.com");
   });
 
@@ -90,7 +89,7 @@ describe("mailboxes of a site", () => {
   it("are opened only by the people they were given to", async () => {
     const [id] = await addMailboxes(owner, site.id, [box("a@example.com")]);
     const item = { type: "mailbox" as const, id: id! };
-    const dev = code((await ws.add("developer")).ctx);
+    const dev = (await ws.add("developer")).ctx;
     expect((await listMailboxes(dev))[0]).toMatchObject({ canReveal: false });
     await expect(openItem(dev, item, "secret", yes)).rejects.toThrow("weren't given this mailbox");
     await expect(logItemCopy(dev, item)).rejects.toThrow();
@@ -105,14 +104,14 @@ describe("mailboxes of a site", () => {
     expect((await accessOf(owner, "mailbox", [id!]))[id!]).toMatchObject([{ teamId: team.id, team: team.name }]);
     for (const p of [addMailboxes(dev, site.id, [box("x@example.com")]), saveMailbox(dev, id!, box("a@example.com")), setMailboxArchived(dev, id!, true), setItemAccess(dev, item, { userIds: [], teamIds: [] })]) await expect(p).rejects.toThrow();
     // Someone of another workspace doesn't even learn that it is there.
-    const strange = code((await setupWorkspace()).owner.ctx);
+    const strange = (await setupWorkspace()).owner.ctx;
     expect(await listMailboxes(strange)).toEqual([]);
     await expect(openItem(strange, item, "secret", yes)).rejects.toThrow("not found");
     await expect(addMailboxes(strange, site.id, [box("y@example.com")])).rejects.toThrow("Site not found");
   });
 
   it("an admin who adds one can open it", async () => {
-    const admin = code((await ws.add("admin")).ctx);
+    const admin = (await ws.add("admin")).ctx;
     const [id] = await addMailboxes(admin, site.id, [box("a@example.com")]);
     expect(await openItem(admin, { type: "mailbox", id: id! }, "secret", yes)).toBe(PASSWORD);
     expect(await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "mailbox.create")))).toMatchObject([{ actorUserId: admin.id, targetName: "a@example.com" }]);

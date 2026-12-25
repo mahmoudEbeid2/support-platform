@@ -25,7 +25,7 @@ const box = (address: string, extra: Partial<MailboxInput> = {}): MailboxInput =
 const yes = { confirmed: true };
 beforeEach(async () => {
   ws = await setupWorkspace();
-  owner = { ...ws.owner.ctx, twoFactor: { on: true, required: true } };
+  owner = ws.owner.ctx;
   site = await addSite(owner, "mail.example.com");
 });
 
@@ -100,9 +100,9 @@ describe("share links", () => {
     await expect(createShare(owner, ref, { hours: 24, pin: false }, { confirmed: false })).rejects.toThrow();
     await expect(createShare(owner, ref, { hours: 9999, pin: false }, yes)).rejects.toThrow();
     const dev = await ws.add("developer");
-    await expect(createShare({ ...dev.ctx, twoFactor: { on: true, required: true } }, ref, { hours: 24, pin: false }, yes)).rejects.toThrow();
+    await expect(createShare(dev.ctx, ref, { hours: 24, pin: false }, yes)).rejects.toThrow();
     const other = await setupWorkspace();
-    await expect(createShare({ ...other.owner.ctx, twoFactor: { on: true, required: true } }, ref, { hours: 24, pin: false }, yes)).rejects.toThrow("not found");
+    await expect(createShare(other.owner.ctx, ref, { hours: 24, pin: false }, yes)).rejects.toThrow("not found");
   });
 });
 

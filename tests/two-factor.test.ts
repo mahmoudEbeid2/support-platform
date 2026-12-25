@@ -16,7 +16,7 @@ import { userBackupCodes, userTotp } from "@/core/two-factor/schema";
 import { checkSecondStep, endOtherSessions, finishTwoFactor, renewBackupCodes, resetTwoFactorByEmail, startTwoFactor, turnOffTwoFactor } from "@/core/two-factor/service";
 import { getMember, resetMemberTwoFactor, setExtraPermissions } from "@/core/users/service";
 import { loginAttempts, users } from "@/core/users/schema";
-import { setModuleEnabled } from "@/core/settings/service";
+import { setModuleEnabled, setTwoFactorFor, updateWorkspaceSettings } from "@/core/settings/service";
 import { reload, setupWorkspace, unique } from "./helpers";
 
 const yes = { confirmed: true }, no = { confirmed: false };
@@ -49,7 +49,7 @@ describe("setting it up", () => {
     const { secret, uri } = await startTwoFactor(ctx, no);
     expect(uri).toContain(`secret=${secret}`);
     expect(await message(finishTwoFactor(ctx, "000", no))).toContain("isn't right");
-    expect((await reload(ctx)).twoFactor).toEqual({ on: false, required: true });
+    expect((await reload(ctx)).twoFactor).toEqual({ on: false, required: false });
     const code = codeAt(secret);
     const codes = await finishTwoFactor(ctx, `${code.slice(0, 3)} ${code.slice(3)}`, no);
     expect(new Set(codes).size).toBe(10);
@@ -74,23 +74,52 @@ describe("setting it up", () => {
   });
 
   it("can't be done without VAULT_KEY, and nobody has to then", async () => {
+    await setTwoFactorFor(ws.owner.ctx, "everyone");
+    expect((await reload(ws.owner.ctx)).twoFactor.required).toBe(true);
     vi.stubEnv("VAULT_KEY", "");
     expect(await message(startTwoFactor(ws.owner.ctx, no))).toContain("isn't set up");
     expect((await reload(ws.owner.ctx)).twoFactor.required).toBe(false);
+    expect(await message(setTwoFactorFor(ws.owner.ctx, "vault"))).toContain("VAULT_KEY");
   });
 });
 
 describe("who needs it", () => {
-  it("everyone who may see passwords or codes", async () => {
-    const need = async (u: CurrentUser) => (await reload(u)).twoFactor.required;
-    expect(await need(ws.owner.ctx)).toBe(true);
-    for (const [role, required] of [["admin", true], ["developer", true], ["designer", false], ["client", false]] as const) expect(await need((await ws.add(role)).ctx), role).toBe(required);
-    const { user } = await setUp(ws.owner.ctx);
-    expect(await message(turnOffTwoFactor(user, yes))).toContain("needs 2FA");
-    await setModuleEnabled(user, "vault", false);
-    expect(await need(user)).toBe(false);
-    await turnOffTwoFactor(await reload(user), yes);
-    expect((await reload(user)).twoFactor.on).toBe(false);
+  const ROLES = ["admin", "developer", "designer", "client"] as const;
+  it("nobody, until an Owner says so", async () => {
+    const owner = ws.owner.ctx;
+    const people = [owner, ...(await Promise.all(ROLES.map(async (r) => (await ws.add(r)).ctx)))];
+    const need = () => Promise.all(people.map(async (p) => (await reload(p)).twoFactor.required));
+    expect(await need()).toEqual([false, false, false, false, false]);
+    expect(await message(setTwoFactorFor(people[1]!, "everyone"))).toContain("Only an Owner");
+    await setTwoFactorFor(owner, "vault");
+    expect(await need()).toEqual([true, true, true, false, false]);
+    // Other settings leave it as it is, and an admin can't slip it in.
+    await updateWorkspaceSettings(people[1]!, { name: "Renamed", timezone: "UTC", settings: { alertEmails: [], twoFactorFor: "none" } as never });
+    expect(await need()).toEqual([true, true, true, false, false]);
+    await setModuleEnabled(owner, "vault", false);
+    expect(await need()).toEqual([false, false, false, false, false]);
+    await setTwoFactorFor(owner, "everyone");
+    expect(await need()).toEqual([true, true, true, true, true]);
+    await setTwoFactorFor(owner, "none");
+    expect(await need()).toEqual([false, false, false, false, false]);
+  });
+
+  it("turning it off takes the password and a code, and not while it is required", async () => {
+    const password = "fake-own-password";
+    await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, ws.owner.user.id));
+    const { secret, codes, user } = await setUp({ ...ws.owner.ctx, ip: unique("ip") });
+    const me = { ...user, ip: unique("ip") };
+    later();
+    expect(await message(turnOffTwoFactor(me, { password: "fake-wrong", code: codeAt(secret) }))).toContain("not your password");
+    expect(await message(turnOffTwoFactor(me, { password, code: "000000" }))).toContain("isn't right");
+    await setTwoFactorFor(me, "vault");
+    expect(await message(turnOffTwoFactor(await reload(me), { password, code: codes[0]! }))).toContain("asks for 2FA");
+    await setTwoFactorFor(me, "none");
+    // Nobody loses it only because it isn't required any more.
+    expect((await reload(me)).twoFactor).toEqual({ on: true, required: false });
+    await turnOffTwoFactor(me, { password, code: codeAt(secret) });
+    expect((await reload(me)).twoFactor.on).toBe(false);
+    expect(await message(turnOffTwoFactor(await reload(me), { password, code: codes[1]! }))).toContain("off already");
   });
 
   it("2FA codes can be allowed for one person", async () => {
@@ -99,7 +128,7 @@ describe("who needs it", () => {
     expect((await reload(dev.ctx)).permissions.has("vault.totp")).toBe(false);
     await setExtraPermissions(admin.ctx, designer.member.id, ["vault.totp", "core.users.manage"]);
     const given = await reload(designer.ctx);
-    expect([given.permissions.has("vault.totp"), given.permissions.has("core.users.manage"), given.twoFactor.required]).toEqual([true, false, true]);
+    expect([given.permissions.has("vault.totp"), given.permissions.has("core.users.manage"), given.twoFactor.required]).toEqual([true, false, false]);
     expect((await peopleWho(db, ws.workspace.id, "vault.totp", null)).map((p) => p.id)).toContain(designer.user.id);
     expect((await getMember(owner, designer.member.id)).extras).toMatchObject([{ key: "vault.totp", fromRole: false, given: true }]);
     expect((await getMember(owner, admin.member.id)).extras).toMatchObject([{ fromRole: true }]);
@@ -178,7 +207,7 @@ describe("losing the phone", () => {
     expect(await message(resetMemberTwoFactor(admin.ctx, dev.member.id, no))).toBe("Confirm your password first.");
     expect(await message(resetMemberTwoFactor(admin.ctx, ws.owner.member.id, yes))).toContain("Only an Owner");
     await resetMemberTwoFactor(admin.ctx, dev.member.id, yes);
-    expect((await reload(dev.ctx)).twoFactor).toEqual({ on: false, required: true });
+    expect((await reload(dev.ctx)).twoFactor).toEqual({ on: false, required: false });
     await resetTwoFactorByEmail(ws.owner.user.email);
     expect((await reload(ws.owner.ctx)).twoFactor.on).toBe(false);
     expect(await message(resetTwoFactorByEmail("nobody@example.com"))).toContain("Nobody");

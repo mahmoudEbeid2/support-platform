@@ -49,10 +49,9 @@ export async function renewBackupCodesAction(): Promise<Answer<{ codes?: string[
   }
 }
 
-export async function turnOffTwoFactorAction(): Promise<FormState> {
+export async function turnOffTwoFactorAction(_: FormState, fd: FormData): Promise<FormState> {
   return mutate(async () => {
-    const user = await requireUser();
-    await turnOffTwoFactor(user, await confirmedNow(user));
+    await turnOffTwoFactor(await requireUser(), { password: String(fd.get("own-password") ?? ""), code: String(fd.get("code") ?? "") });
     return "2FA is off.";
   });
 }

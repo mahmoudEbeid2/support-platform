@@ -4,7 +4,7 @@ import { mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { EMAIL_PROVIDERS } from "@/core/notifications/email/config";
 import { sendTestAlert } from "@/core/notifications/service";
-import { setModuleEnabled, updateWorkspaceSettings } from "./service";
+import { setModuleEnabled, setTwoFactorFor, updateWorkspaceSettings } from "./service";
 
 export async function saveSettingsAction(_: FormState, fd: FormData) {
   const text = (key: string) => String(fd.get(key) ?? "");
@@ -15,6 +15,10 @@ export async function saveSettingsAction(_: FormState, fd: FormData) {
       settings: { alertEmails: text("alertEmails").split(/[\s,;]+/).filter(Boolean) },
     }),
   );
+}
+
+export async function saveTwoFactorForAction(_: FormState, fd: FormData) {
+  return mutate(async () => setTwoFactorFor(await requireUser(), fd.get("twoFactorFor")));
 }
 
 export async function testAlertAction(_: FormState, fd: FormData) {

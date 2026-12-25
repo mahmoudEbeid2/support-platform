@@ -3,6 +3,7 @@ import { db } from "@/core/db/client";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { rolePermissions, roles } from "@/core/permissions/schema";
 import { vaultProblem } from "@/core/secrets/crypto";
+import { getCoreSettings } from "@/core/settings/service";
 import { siteAccess, sites } from "@/core/sites/schema";
 import { memberPermissions } from "@/core/two-factor/schema";
 import { twoFactorOn } from "@/core/two-factor/service";
@@ -30,10 +31,11 @@ export async function loadCurrentUser(userId: string, sessionVersion?: number): 
   if (sessionVersion !== undefined && row.user.sessionVersion !== sessionVersion) return null;
 
   const { user, member, role, workspace } = row;
-  const [perms, extra, on, mods, siteRows] = await Promise.all([
+  const [perms, extra, on, { twoFactorFor }, mods, siteRows] = await Promise.all([
     db.select({ p: rolePermissions.permission }).from(rolePermissions).where(eq(rolePermissions.roleId, role.id)),
     db.select({ p: memberPermissions.permission }).from(memberPermissions).where(and(eq(memberPermissions.userId, user.id), eq(memberPermissions.workspaceId, workspace.id))),
     twoFactorOn(db, user.id),
+    getCoreSettings(db, workspace.id),
     db
       .select({ m: workspaceModules.module })
       .from(workspaceModules)
@@ -70,7 +72,7 @@ export async function loadCurrentUser(userId: string, sessionVersion?: number): 
     siteIds: new Set(siteRows.map((r) => r.id)),
     twoFactor: { on, required: false },
   };
-  // Without the key of the vault nobody can set it up, and there is nothing to protect yet.
-  current.twoFactor.required = !vaultProblem() && PROTECTED.some((p) => can(current, p));
+  // Without the key of the vault nobody can set it up.
+  current.twoFactor.required = twoFactorFor !== "none" && !vaultProblem() && (twoFactorFor === "everyone" || PROTECTED.some((p) => can(current, p)));
   return current;
 }

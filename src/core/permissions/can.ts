@@ -15,7 +15,7 @@ export interface CurrentUser {
   enabledModules: ReadonlySet<string>;
   /** Sites reachable with the `assigned` scope: via site_access or the user's client. */
   siteIds: ReadonlySet<string>;
-  /** Signing in with a second step. Required: they may see passwords or codes. */
+  /** Signing in with a second step. Required: the workspace asks it from them, see Settings, Security. */
   twoFactor: { on: boolean; required: boolean };
   /** Request IP, for the activity log. */
   ip?: string;

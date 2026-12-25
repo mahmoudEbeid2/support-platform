@@ -34,17 +34,14 @@ const setAccountAccess = (user: CurrentUser, id: string, to: { userIds: string[]
 const account = (extra: Partial<AccountInput> = {}): AccountInput => ({ kind: "hosting", name: "Hetzner main", provider: "Hetzner", loginUrl: "https://accounts.example.com", username: "ops@example.com", password: PASSWORD, notes: NOTES, ownerId: null, ...extra });
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
-/** People here have 2FA on, except where a test says otherwise. */
-const withCode = <T extends CurrentUser>(u: T): T => ({ ...u, twoFactor: { on: true, required: true } });
 beforeEach(async () => {
   ws = await setupWorkspace();
-  ws.owner.ctx = withCode(ws.owner.ctx);
 });
 afterEach(() => {
   process.env.VAULT_KEY = KEY.toString("base64");
   vi.restoreAllMocks();
 });
-const person = async (role: SystemRoleKey) => withCode((await ws.add(role)).ctx);
+const person = async (role: SystemRoleKey) => (await ws.add(role)).ctx;
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
 
 describe("encryption", () => {
@@ -129,11 +126,11 @@ describe("accounts", () => {
     expect(await code(reveal(admin, id, "secret", yes))).toContain("weren't given");
     expect(await code(logCopy(admin, id))).not.toBe("ok");
 
-    // Without 2FA nothing opens, whatever else is right.
-    expect(await code(reveal({ ...owner, twoFactor: { on: false, required: true } }, id, "secret", yes))).toContain("Set up 2FA");
+    // Their own 2FA is their own choice.
+    expect(await code(reveal({ ...owner, twoFactor: { on: false, required: false } }, id, "secret", yes))).toBe("ok");
 
     // Someone of another workspace.
-    const stranger = withCode((await setupWorkspace()).owner.ctx);
+    const stranger = (await setupWorkspace()).owner.ctx;
     expect(await code(reveal(stranger, id, "secret", yes))).toBe("Account not found.");
     for (const p of [saveAccount(dev, id, account()), setAccountAccess(dev, id, { userIds: [dev.id], teamIds: [] }), listVaultEvents(dev, {})]) expect(await code(p)).toContain("don't have permission");
   });
@@ -199,15 +196,15 @@ describe("a new key", () => {
     await saveTotp(owner, id, { secret: "JBSWY3DPEHPK3PXP" });
     await saveTotpSettings(owner, id, { notifyOwnerOnView: false, backupCodes: "fake-backup" });
     const at = Date.now();
-    const { code: before } = await openCode(withCode(owner), id, { confirmed: true, now: at });
+    const { code: before } = await openCode(owner, id, { confirmed: true, now: at });
     // Accounts of the tests before are in the same database.
     const first = await rotateSecrets(KEY, OTHER);
     expect(first.map((r) => r.place)).toEqual(expect.arrayContaining(["vault_accounts.notes_enc", "vault_accounts.secret_enc", "vault_totp.backup_codes_enc", "vault_totp.secret_enc"]));
     expect(await code(reveal(owner, id, "secret", yes))).toContain("another VAULT_KEY");
     process.env.VAULT_KEY = OTHER.toString("base64");
     expect([await reveal(owner, id, "secret", yes), await reveal(owner, id, "notes", yes)]).toEqual([PASSWORD, NOTES]);
-    expect((await openCode(withCode(owner), id, { confirmed: true, now: at })).code).toBe(before);
-    expect(await openBackupCodes(withCode(owner), id, { confirmed: true })).toBe("fake-backup");
+    expect((await openCode(owner, id, { confirmed: true, now: at })).code).toBe(before);
+    expect(await openBackupCodes(owner, id, { confirmed: true })).toBe("fake-backup");
     const after = await mine();
     expect((await rotateSecrets(KEY, OTHER)).every((r) => r.changed === 0)).toBe(true);
     expect(await mine()).toEqual(after);

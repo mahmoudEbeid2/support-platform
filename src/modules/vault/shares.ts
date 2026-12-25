@@ -28,7 +28,6 @@ export async function createShare(user: CurrentUser, ref: ItemRef, options: z.in
   const made = await db.transaction(async (tx) => {
     const row = await findItem(tx, user, item);
     if (!(await mayOpen(tx, user, "vault.share", item))) throw new ForbiddenError(`You weren't given this ${item.type}. Ask whoever manages the accounts.`);
-    if (!user.twoFactor.on) throw new UserError("Set up 2FA for your own account first.");
     if (row.archivedAt) throw new UserError("Restore it first.");
     if (!row.secretEnc) throw new UserError("No password is saved, so there is nothing to share.");
     if (!confirmed) throw new ConfirmError();

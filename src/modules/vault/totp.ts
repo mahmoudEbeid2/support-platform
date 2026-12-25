@@ -127,7 +127,6 @@ async function look(user: CurrentUser, accountId: string, action: "totp" | "back
     const account = await findAccount(tx, user, accountId);
     const item = { type: "account" as const, id: accountId };
     if (!(await mayOpen(tx, user, "vault.totp", item))) throw new ForbiddenError("You weren't given this account. Ask whoever manages the accounts.");
-    if (!user.twoFactor.on) throw new UserError("Set up 2FA for your own account first.");
     const [t] = await tx.select().from(vaultTotp).where(eq(vaultTotp.accountId, accountId));
     if (!t) throw new UserError("This account has no 2FA here.");
     if (action === "backup_codes" && !t.backupCodesEnc) throw new UserError("No backup codes are saved.");

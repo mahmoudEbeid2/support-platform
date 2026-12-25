@@ -8,6 +8,7 @@ const PAGES = [
   { href: "/admin/settings/email", label: "Email", permission: "settings.email" },
   { href: "/admin/settings/telegram", label: "Telegram", permission: "settings.email" },
   { href: "/admin/settings/notifications", label: "Notifications", permission: "core.settings.manage" },
+  { href: "/admin/settings/security", label: "Security", permission: "core.settings.manage", ownerOnly: true },
   { href: "/admin/settings/teams", label: "Teams", permission: "teams.manage" },
 ];
 
@@ -15,7 +16,7 @@ const PAGES = [
 export function SettingsFrame({ user, here, title, sub, action, sections, children }: { user: CurrentUser; here: string; title: string; sub: string; action?: ReactNode; sections?: Section[]; children: ReactNode }) {
   const pages: Section[] = [
     ...(!sections && can(user, "core.settings.manage") ? [{ id: "/admin/settings", label: "General", href: "/admin/settings" }] : []),
-    ...PAGES.filter((p) => can(user, p.permission)).map((p) => ({ id: p.href, label: p.label, href: p.href })),
+    ...PAGES.filter((p) => can(user, p.permission) && (!p.ownerOnly || user.isOwner)).map((p) => ({ id: p.href, label: p.label, href: p.href })),
     ...(sections ?? []),
   ];
   return (

@@ -18,7 +18,7 @@ export interface PermissionDef {
    * `assigned` site scope can only hold site-scoped permissions.
    */
   siteScoped: boolean;
-  /** Whoever holds it must sign in with a second step. */
+  /** The setting "People who can open passwords" for two-factor sign-in is about whoever holds it. */
   needsTwoFactor?: boolean;
   /** Can also be given to one person, on top of their role. */
   perPerson?: boolean;

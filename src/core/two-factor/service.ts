@@ -2,6 +2,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import { and, count, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { generateSecret, generateURI, verifySync } from "otplib";
 import { logActivity, logUserAction } from "@/core/activity/service";
+import { confirmPassword } from "@/core/auth/confirm";
+import { allowAttempt } from "@/core/auth/rate-limit";
 import { hashToken } from "@/core/auth/tokens";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ConfirmError, UserError } from "@/core/errors";
@@ -107,16 +109,20 @@ const remove = async (tx: Tx, userId: string) => {
   await tx.delete(userTotp).where(eq(userTotp.userId, userId));
 };
 
-export async function turnOffTwoFactor(user: CurrentUser, { confirmed }: { confirmed: boolean }) {
-  if (user.twoFactor.required) throw new UserError("You may see passwords or 2FA codes, so your account needs 2FA. You can replace it, but not turn it off.");
-  mustConfirm(user, confirmed);
+/** Asks for both steps again, also right after signing in: a screen that was left open is not enough. */
+export async function turnOffTwoFactor(user: CurrentUser, { password, code }: { password: string; code: string }) {
+  if (!user.twoFactor.on) throw new UserError("2FA is off already.");
+  if (user.twoFactor.required) throw new UserError("This workspace asks for 2FA from you. You can move it to a new phone, but not turn it off.");
+  await confirmPassword(user, password);
+  if (!(await allowAttempt("code", user.ip ?? "unknown", user.email))) throw new UserError("Too many tries. Wait 15 minutes.");
+  if (code.length > 100 || !(await checkSecondStep(user.id, code))) throw new UserError("That code isn't right, or it was used already. Wait for the next one in the app and type it.");
   await db.transaction(async (tx) => {
     await remove(tx, user.id);
     await logUserAction(tx, user, { action: "account.2fa_off" });
   });
 }
 
-/** For someone who lost their phone and their backup codes. They set it up again at the next sign-in. */
+/** For someone who lost their phone and their backup codes. They can set it up again. */
 export async function resetTwoFactor(tx: Tx, userId: string) {
   const had = await twoFactorOn(tx, userId);
   await remove(tx, userId);

@@ -79,7 +79,7 @@ function UserMenu({ person, signOut, full, onNavigate }: { person: Person; signO
       align="start"
       side="top"
       header={<><p className="type-label truncate text-fg">{person.name || person.email}</p>{person.name && <p className="type-hint truncate text-muted">{person.email}</p>}<p className="type-hint text-muted">{person.role}</p></>}
-      groups={[[{ label: "Your account", icon: UserRound, onSelect: () => { router.push("/account"); onNavigate?.(); } }], [{ label: "Sign out", icon: LogOut, disabled: pending, onSelect: () => start(signOut) }]]}
+      groups={[[{ label: "Your account", icon: UserRound, onSelect: () => { router.push("/account"); onNavigate?.(); } }, { label: "Two-factor sign-in", icon: Shield, onSelect: () => { router.push("/account#2fa"); onNavigate?.(); } }], [{ label: "Sign out", icon: LogOut, disabled: pending, onSelect: () => start(signOut) }]]}
       trigger={
         <button type="button" aria-label="Your account" className="flex h-9 w-full items-center gap-2 rounded-control px-1 text-start hover:bg-surface-3">
           <Avatar name={person.name || person.email} />

@@ -80,7 +80,6 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 gap-4">
           <Card title="Signing in" actions={share && <ShareDialog item={{ type: "account", id }} name={a.name} open={share} />}>
-            {a.canReveal && !user.twoFactor.on && <div className="mb-4"><Notice tone="warn">Set up 2FA for your own account to open passwords. <Link href="/account#2fa" className={textLink}>Set up 2FA</Link></Notice></div>}
             <Details
               items={[
                 ["Login page", a.loginUrl && <a href={a.loginUrl} target="_blank" rel="noreferrer" className={`${textLink} inline-flex items-center gap-1 wrap-anywhere`}>{new URL(a.loginUrl).host} <ExternalLink size={14} aria-hidden className="shrink-0" /></a>],
@@ -100,7 +99,6 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
               {a.isCritical && <div className="mb-4"><Notice tone="warn">Keep this 2FA on a phone too – if this system is down you&apos;ll need it.</Notice></div>}
               {totp ? (
                 <div className="space-y-4">
-                  {a.canSeeCodes && !user.twoFactor.on && <Notice tone="warn">Set up 2FA for your own account to see codes. <Link href="/account#2fa" className={textLink}>Set up 2FA</Link></Notice>}
                   <Details
                     items={[
                       ["Code now", <LiveCode key="c" accountId={id} canOpen={a.canSeeCodes && !a.archivedAt} />],

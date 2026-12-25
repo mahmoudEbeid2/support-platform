@@ -2,9 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
 import { db, type Executor } from "@/core/db/client";
-import { UserError } from "@/core/errors";
-import { coreSettingsSchema, type CoreSettings } from "@/core/manifest";
+import { ForbiddenError, UserError } from "@/core/errors";
+import { coreSettingsSchema, TWO_FACTOR_FOR, type CoreSettings } from "@/core/manifest";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
+import { vaultProblem } from "@/core/secrets/crypto";
 import { workspaceModules, workspaces, workspaceSettings } from "@/core/workspaces/schema";
 import { getModule, modules } from "@/registry";
 
@@ -65,6 +66,21 @@ export async function updateWorkspaceSettings(user: CurrentUser, input: z.input<
       target: { type: "workspace", id: workspaceId, name },
       data: diff(before, { name, timezone, ...settings }),
     });
+  });
+}
+
+/** Who has to sign in with a second step. Whoever needs it and has none sets it up on the next page they open. */
+export async function setTwoFactorFor(user: CurrentUser, input: unknown) {
+  if (!user.isOwner) throw new ForbiddenError("Only an Owner can change this.");
+  const twoFactorFor = z.enum(TWO_FACTOR_FOR).parse(input);
+  if (twoFactorFor !== "none" && vaultProblem()) throw new UserError("Nobody can set up 2FA yet: VAULT_KEY is missing on the server.");
+  const workspaceId = user.workspace.id;
+  await db.transaction(async (tx) => {
+    const old = await getCoreSettings(tx, workspaceId);
+    if (old.twoFactorFor === twoFactorFor) return;
+    const data = { ...old, twoFactorFor };
+    await tx.insert(workspaceSettings).values({ workspaceId, namespace: "core", data }).onConflictDoUpdate({ target: [workspaceSettings.workspaceId, workspaceSettings.namespace], set: { data, updatedAt: new Date() } });
+    await logUserAction(tx, user, { action: "settings.two_factor", target: { type: "workspace", id: workspaceId, name: user.workspace.name }, data: diff({ twoFactorFor: old.twoFactorFor }, { twoFactorFor }) });
   });
 }
 

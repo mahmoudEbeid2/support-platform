@@ -1,5 +1,4 @@
 import { Archive, ExternalLink, Mail, Pencil, Plus } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { vaultProblem } from "@/core/secrets/crypto";
 import { setMailboxArchivedAction } from "@/modules/vault/actions";
@@ -17,7 +16,7 @@ import { Usage } from "@/modules/vault/ui/usage";
 import { SiteAccountLine } from "@/modules/vault/ui/site-account";
 import { CopyButton } from "@/ui/copy-button";
 import { ActionButton } from "@/ui/form";
-import { Button, Card, Details, Notice, textLink } from "@/ui/kit";
+import { Button, Card, Details, textLink } from "@/ui/kit";
 import { canShare, shareList, type ShareView } from "../../../accounts/share-list";
 import { accountsOf } from "../accounts-of";
 import { loadTab } from "../load";
@@ -53,7 +52,6 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
   };
   return (
     <div className="grid grid-cols-1 gap-4">
-      {!user.twoFactor.on && may("vault.reveal") && <Notice tone="warn">Set up 2FA for your own account to open passwords. <Link href="/account#2fa" className={textLink}>Set up 2FA</Link></Notice>}
       <Card title="Accounts of this site" hint="Where its domain, hosting, DNS and email are, and if we can get in">
         <ul className="divide-y divide-line">
           {FOUND_ROLES.map((role) => {
