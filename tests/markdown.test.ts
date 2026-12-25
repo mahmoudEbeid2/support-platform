@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseMarkdown, safeHref } from "@/modules/tickets/markdown";
+import { parseInline, parseMarkdown, safeHref } from "@/core/text/markdown";
 
 const text = (t: string) => ({ t: "text", text: t });
 

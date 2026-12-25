@@ -148,6 +148,13 @@
       "when": 1798160567152,
       "tag": "0020_authenticator",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798161039024,
+      "tag": "0021_chat",
+      "breakpoints": true
     }
   ]
 }

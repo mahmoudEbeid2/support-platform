@@ -2,10 +2,10 @@ import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import type { ReadableStream } from "node:stream/web";
 import { db } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
+import { MAX_FILE_MB, MAX_FILES } from "@/core/files/limits";
 import { removeFile, saveFile } from "@/core/files/store";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { findTicket } from "./access";
-import { MAX_FILE_MB, MAX_FILES } from "./constants";
 import { ticketAttachments, ticketComments, tickets } from "./schema";
 
 /** Uploads of one person that aren't sent yet. More would only fill the disk. */

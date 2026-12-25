@@ -10,7 +10,7 @@ import { Avatar, Badge } from "@/ui/kit";
 import { Attachments, type Attached } from "./files";
 import { openedBy, PriorityBadge, TicketStatusBadge, TypeBadge } from "./labels";
 import { BackToList } from "./back-to-list";
-import { Markdown } from "./markdown";
+import { Markdown } from "@/ui/markdown";
 import { MarkDone } from "./mark-done";
 import { ReplyBox } from "./reply-box";
 import { SidePanel } from "./side-panel";

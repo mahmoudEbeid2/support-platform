@@ -22,6 +22,17 @@ export async function getUser(): Promise<CurrentUser | null> {
   return user && !mustSetUp(user) ? user : null;
 }
 
+/** For a connection that stays open: asks again who this is, with the rights of that moment. Null when nobody is signed in. */
+export async function getUserLoader(): Promise<(() => Promise<CurrentUser | null>) | null> {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+  const { id, sessionVersion } = session.user;
+  return async () => {
+    const user = await loadCurrentUser(id, sessionVersion);
+    return user && !mustSetUp(user) ? user : null;
+  };
+}
+
 /** `settingUp`: only for the page where 2FA is set up. */
 export async function requireUser({ settingUp = false } = {}): Promise<CurrentUser> {
   const user = await getSignedIn();

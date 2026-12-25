@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { ticketPath } from "@/modules/tickets/constants";
-import { parseMarkdown, type Inline } from "@/modules/tickets/markdown";
-import { textLink } from "@/ui/kit";
+import { parseMarkdown, type Inline } from "@/core/text/markdown";
+import { textLink } from "./kit";
 
 const show = (nodes: Inline[]): ReactNode => nodes.map((n, i) => <Fragment key={i}>{node(n)}</Fragment>);
 function node(n: Inline): ReactNode {
@@ -12,7 +11,7 @@ function node(n: Inline): ReactNode {
     case "bold": return <strong className="font-semibold text-fg">{show(n.inside)}</strong>;
     case "italic": return <em>{show(n.inside)}</em>;
     case "strike": return <s>{show(n.inside)}</s>;
-    case "ticket": return <Link href={ticketPath(n.number)} prefetch={false} className={`${textLink} num`}>#{n.number}</Link>;
+    case "ticket": return <Link href={`/tickets/${n.number}`} prefetch={false} className={`${textLink} num`}>#{n.number}</Link>;
     case "mention": return <span className="font-medium text-brand">@{n.name}</span>;
     case "link": return n.href.startsWith("/")
       ? <Link href={n.href} prefetch={false} className={textLink}>{show(n.inside)}</Link>

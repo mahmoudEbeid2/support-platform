@@ -4,7 +4,6 @@ import { peopleWho, type Member, type Person } from "@/core/recipients/people";
 import type { Responsibility } from "@/core/sites/constants";
 import { siteAccess } from "@/core/sites/schema";
 import type { TicketType } from "./constants";
-import { mentionPattern } from "./people-names";
 
 export type { Person };
 
@@ -29,11 +28,4 @@ export async function routeTicket(ex: Executor, workspaceId: string, siteId: str
     }
   }
   return people.find((p) => p.isOwner)?.id ?? null;
-}
-
-export function findMentions(text: string, people: Person[]) {
-  // What is inside code is not said to anyone.
-  const said = text.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, " ");
-  const names = [...said.matchAll(mentionPattern(people.map((p) => p.name)) ?? /$^/g)].map((m) => m[1]!.toLowerCase());
-  return people.filter((p) => names.includes(p.name.toLowerCase())).map((p) => p.id);
 }

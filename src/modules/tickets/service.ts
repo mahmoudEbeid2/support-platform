@@ -4,19 +4,22 @@ import { z } from "zod";
 import { logActivity } from "@/core/activity/service";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
+import { MAX_FILES } from "@/core/files/limits";
 import { removeFile } from "@/core/files/store";
 import { unreadAbout, unreadSubjects } from "@/core/inbox/service";
+import { signal } from "@/core/live/signal";
 import { runHooks } from "@/core/modules/hooks";
 import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { iconSrc } from "@/core/sites/icons";
 import { siteIcons, sites } from "@/core/sites/schema";
+import { findMentions } from "@/core/text/mentions";
 import { users } from "@/core/users/schema";
 import { optionalUuid, uuid } from "@/core/validation";
 import { findTicket, mayDo, ticketScope } from "./access";
-import { MAX_FILES, MAX_LABEL, MAX_LABELS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "./constants";
+import { MAX_LABEL, MAX_LABELS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "./constants";
 import { dropWaitingEmails, notifyPeople, turnOf, type NewsKind, type Ticket } from "./notify";
-import { findMentions, routeTicket, ticketPeople, type Person } from "./people";
+import { routeTicket, ticketPeople, type Person } from "./people";
 import { ticketAttachments, ticketComments, ticketCounters, ticketEvents, tickets, ticketWatchers } from "./schema";
 
 /* ---------- Reading ---------- */
@@ -158,13 +161,17 @@ export async function insertTicket(tx: Tx, values: Omit<typeof tickets.$inferIns
 }
 
 const actorOf = (user: CurrentUser) => ({ id: user.id, label: user.email, ip: user.ip });
-export const logTicket = (tx: Tx, t: Ticket, actor: { id: string; label: string; ip?: string } | null, action: string, data?: Record<string, unknown>) =>
-  logActivity(tx, {
+/** Pages that show it load it again. */
+const tellPages = (tx: Tx, t: Ticket) => signal(tx, { w: t.workspaceId, t: "ticket", number: t.number, site: t.siteId });
+export async function logTicket(tx: Tx, t: Ticket, actor: { id: string; label: string; ip?: string } | null, action: string, data?: Record<string, unknown>) {
+  await tellPages(tx, t);
+  await logActivity(tx, {
     workspaceId: t.workspaceId, actor: actor ?? { id: null, label: "System" }, ip: actor?.ip, action,
     // By its number, because that is its address too.
     target: { type: "ticket", id: String(t.number), name: `#${t.number} ${t.title}` },
     data: { ...(t.siteId && { siteId: t.siteId }), ...data },
   });
+}
 
 /** Gives uploaded files their place. Only files of this person that aren't used yet. */
 async function attach(tx: Tx, user: CurrentUser, ids: string[], ticketId: string, commentId: string | null) {
@@ -244,6 +251,7 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
     } else {
       [ticket] = (await tx.update(tickets).set({ updatedAt: new Date() }).where(eq(tickets.id, before.id)).returning()) as [Ticket];
     }
+    await tellPages(tx, ticket);
     await dropWaitingEmails(tx, ticket.id, user.email);
     const me = user.name || user.email;
     const involved = [ticket.requesterId, ticket.assigneeId, ticket.waitingOnUserId, ...authors, ...(await watchersOf(tx, ticket.id))];
@@ -351,6 +359,7 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
       if (changed !== ticket && on) news.push({ userId: on, kind: "turn", title: `${me} is waiting for you on` });
       ticket = changed;
     }
+    await tellPages(tx, ticket);
     await dropWaitingEmails(tx, ticket.id, user.email);
     const about = ticket.status === before.status ? undefined : { kind: "status" as const, title: `${me} ${STATUS_NEWS[ticket.status]}` };
     if (about) news.push(...(await watchersOf(tx, ticket.id)).map((userId) => ({ userId, ...about })));

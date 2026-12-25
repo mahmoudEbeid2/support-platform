@@ -1,4 +1,4 @@
-import { mentionPattern } from "./people-names";
+import { mentionPattern } from "./mentions";
 
 /** The part of Markdown that people use in messages. No HTML: what looks like it is shown as text. */
 export type Inline =

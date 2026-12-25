@@ -14,7 +14,7 @@ export default [
     rules: ban(["@/modules/*", "**/modules/*/*"], "Core must not import from a module. Use @/registry or @/hooks."),
   },
   // One block per module: it may import core and itself, never another module.
-  ...["monitoring", "tickets", "vault", "worklog"].map((name) => ({
+  ...["chat", "monitoring", "tickets", "vault", "worklog"].map((name) => ({
     files: [`src/modules/${name}/**`],
     rules: ban(["@/modules/*", `!@/modules/${name}`], "Modules talk through core services, events and hooks only."),
   })),

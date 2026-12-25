@@ -2,7 +2,7 @@
 
 import { File, FileText, LoaderCircle, Paperclip, X } from "lucide-react";
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
-import { FILE_EXTENSIONS, MAX_FILE_MB, MAX_FILES } from "@/modules/tickets/constants";
+import { FILE_EXTENSIONS, MAX_FILE_MB, MAX_FILES } from "@/core/files/limits";
 import { Button } from "@/ui/kit";
 import { toast } from "@/ui/toast";
 

@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, type Executor } from "@/core/db/client";
 import { mayAck } from "@/core/events/inbox";
 import { events } from "@/core/events/schema";
+import { signal } from "@/core/live/signal";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { sites } from "@/core/sites/schema";
 import { permissionDefs } from "@/registry";
@@ -14,7 +15,9 @@ export const PAGE_SHOWN = 300;
 
 export type NewInboxItem = Omit<typeof inboxItems.$inferInsert, "id" | "createdAt" | "readAt">;
 export const addToInbox = async (tx: Executor, items: NewInboxItem[]) => {
-  if (items.length) await tx.insert(inboxItems).values(items);
+  if (!items.length) return;
+  await tx.insert(inboxItems).values(items);
+  for (const u of new Set(items.map((i) => i.userId))) await signal(tx, { w: items[0]!.workspaceId, t: "inbox", u });
 };
 
 /** Only what this person may still open. */

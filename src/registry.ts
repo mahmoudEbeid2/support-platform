@@ -1,12 +1,13 @@
 import { coreManifest } from "@/core/manifest";
 import type { EventTypeDef, JobDef, KindDef, ModuleManifest, PermissionDef } from "@/core/modules/types";
+import { chatManifest } from "@/modules/chat/manifest";
 import { monitoringManifest } from "@/modules/monitoring/manifest";
 import { ticketsManifest } from "@/modules/tickets/manifest";
 import { vaultManifest } from "@/modules/vault/manifest";
 import { worklogManifest } from "@/modules/worklog/manifest";
 
 /** The only place that knows which modules exist. Core is always first and always on. */
-export const modules: ModuleManifest[] = [coreManifest, monitoringManifest, ticketsManifest, worklogManifest, vaultManifest];
+export const modules: ModuleManifest[] = [coreManifest, monitoringManifest, ticketsManifest, worklogManifest, vaultManifest, chatManifest];
 
 export const getModule = (key: string) => modules.find((m) => m.key === key);
 
