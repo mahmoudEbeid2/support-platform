@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Executor, Tx } from "@/core/db/client";
 import { closeEvents, emitEvent } from "@/core/events/service";
+import { isSilent } from "@/core/events/silent";
 import { MAX_FINDINGS, pagesPayload, type PageFinding } from "@/core/pages/findings";
 import { baselines, incidents, snapshots } from "./schema";
 import { alertType, severityOf } from "./severity";
@@ -30,6 +31,8 @@ export interface Problem {
  * incident and alerts on changes only. `null` means it is fine.
  */
 export async function syncProblem(tx: Tx, site: SiteRef, kind: string, problem: Problem | null, now: Date, o: { silent?: boolean } = {}) {
+  // A first look leaves it to the next normal run, which opens it and tells people.
+  if (isSilent()) return;
   const base = { workspaceId: site.workspaceId, siteId: site.id, module: "monitoring" };
   const isOpen = and(eq(incidents.siteId, site.id), eq(incidents.kind, kind), isNull(incidents.resolvedAt));
   if (!problem) {

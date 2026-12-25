@@ -8,6 +8,7 @@ import { getSettings } from "@/core/settings/service";
 import { refreshIconIfDue } from "@/core/sites/icons";
 import { sites } from "@/core/sites/schema";
 import { blockedReason } from "../checks/http";
+import type { HourlyKey } from "../checks/meta";
 import { isActive, mergeConfig, type MonitoringSettings } from "../config";
 import { applyExpiry, renewalItem } from "../expiry";
 import { syncProblem } from "../problems";
@@ -25,8 +26,8 @@ const CHECKS: HourlyCheck[] = [domainCheck, dnsRecordsCheck, sslCheck, sitemapCh
 /** These checks do more work per site than the uptime ones, and nobody waits for them. */
 const CONCURRENCY = 5;
 
-/** The slow checks: expiry dates, certificates, DNS and content. */
-export async function runHourly({ workspaceId, siteId, signal }: JobContext, deps: HourlyDeps = realDeps): Promise<JobResult> {
+/** The slow checks: expiry dates, certificates, DNS and content. `only`: some of them, for a new site. */
+export async function runHourly({ workspaceId, siteId, signal }: JobContext, deps: HourlyDeps = realDeps, only?: HourlyKey[]): Promise<JobResult> {
   const settings = await getSettings<MonitoringSettings>(db, workspaceId, "monitoring");
   const all = await db
     .select({
@@ -67,7 +68,7 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
           }
         };
         // One broken check must not hide the result of the others.
-        for (const check of CHECKS) {
+        for (const check of CHECKS.filter((c) => !only || only.includes(c.key))) {
           await attempt(check.key, async () => {
             const on = isActive(check.key, own, config) && (check.key !== "woo" || site.hasWoocommerce);
             const apply: Apply | null = on
@@ -79,18 +80,21 @@ export async function runHourly({ workspaceId, siteId, signal }: JobContext, dep
             if (apply) await save(site, apply, deps.now());
           });
         }
-        await attempt("WordPress versions", async () => {
+        // Without its homepage nothing about the content was read, and here someone waits for it.
+        const content = !only || only.includes("sitemap");
+        if (only && content) await attempt("homepage", async () => { if (!(await home())) throw new Error("it doesn't answer us now, so we couldn't read the pages"); });
+        if (content) await attempt("WordPress versions", async () => {
           const apply = await wpUpdates(site, ctx);
           signal.throwIfAborted();
           if (apply) await save(site, apply, deps.now());
         });
-        await attempt("icon", () => refreshIconIfDue(site, { get: deps.get, home, now: deps.now() }));
+        if (!only) await attempt("icon", () => refreshIconIfDue(site, { get: deps.get, home, now: deps.now() }));
         if (!failed) processed++;
       }),
     ),
   );
 
-  processed += await checkManualRenewals(workspaceId, siteId, settings, deps.now(), errors);
+  if (!only) processed += await checkManualRenewals(workspaceId, siteId, settings, deps.now(), errors);
   return { processed, errors };
 }
 

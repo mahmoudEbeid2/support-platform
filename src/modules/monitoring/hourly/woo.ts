@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { db } from "@/core/db/client";
+import { isSilent } from "@/core/events/silent";
 import { describeError, type Fetcher } from "@/core/http/safe-fetch";
 import { wpRoot, type PageFinding } from "@/core/pages/findings";
 import { decodeEntities } from "@/core/sites/discovery";
@@ -111,6 +112,8 @@ export const wooCheck: HourlyCheck = {
       await sleep(confirmDelayMs, undefined, { signal });
       seen = await attempt();
     }
+    // The next normal run has to find these as new, or nobody hears about them.
+    if (isSilent() && seen.drops?.length) return null;
     return async (tx, now) => {
       if (await isStale(tx, site.id, "woo", stored, last)) return;
       if (seen.reason !== undefined) {

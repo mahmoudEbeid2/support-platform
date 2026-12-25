@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
+import { isSilent } from "@/core/events/silent";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { daysLeft } from "./duration";
 import type { RenewAt } from "./providers/service";
@@ -67,6 +68,8 @@ export async function applyExpiry(tx: Tx, item: ExpiryItem, now: Date) {
   const base = { workspaceId, siteId: siteId ?? undefined, module: "monitoring" };
   const ref = { kind, id };
   const where = and(eq(expiryState.workspaceId, workspaceId), eq(expiryState.kind, kind), eq(expiryState.refId, id));
+  // The date is known from now on. The next normal run says what there is to say about it.
+  if (isSilent()) return void (await tx.insert(expiryState).values({ workspaceId, kind, refId: id, expiresAt, source: item.source }).onConflictDoNothing());
   const [state] = await tx.select().from(expiryState).where(where).for("update");
   const find = (payload: Record<string, unknown>) =>
     tx

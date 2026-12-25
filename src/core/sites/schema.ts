@@ -6,6 +6,7 @@ import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
 import { LINK_TYPES, RESPONSIBILITIES, STAGES } from "./constants";
 import type { Discovery } from "./discovery";
+import type { PartStates } from "./onboarding/parts";
 
 export const sites = pgTable(
   "sites",
@@ -38,6 +39,32 @@ export const sites = pgTable(
     uniqueIndex("sites_active_domain_uq").on(t.workspaceId, t.domain).where(sql`archived_at is null`),
     index().on(t.clientId),
   ],
+);
+
+/** Getting the data of a new site, or of one that goes live. The last run of each site. */
+export const siteOnboarding = pgTable(
+  "site_onboarding",
+  {
+    siteId: uuid()
+      .primaryKey()
+      .references(() => sites.id),
+    workspaceId: workspaceId(),
+    /** What an older run still writes is ignored. */
+    run: uuid().notNull(),
+    /** Who hears when it is ready. */
+    startedBy: uuid().references(() => users.id),
+    startedAt: ts().notNull(),
+    /** The sites of one import, which give one message together. */
+    batch: uuid(),
+    parts: jsonb().$type<PartStates>().notNull().default({}),
+    /** Null: it isn't in the queue yet. */
+    queuedAt: ts(),
+    finishedAt: ts(),
+    /** Someone doesn't want to see what failed any more. */
+    hiddenAt: ts(),
+    notified: boolean().notNull().default(false),
+  },
+  (t) => [index().on(t.batch), index("site_onboarding_open_ix").on(t.startedAt).where(sql`finished_at is null`)],
 );
 
 const bytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });

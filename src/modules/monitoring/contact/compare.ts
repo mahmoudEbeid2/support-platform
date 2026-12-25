@@ -9,6 +9,8 @@ export interface ContactData {
   values: { kind: ContactKind; key: string; value: string; on: { page: number; text?: string }[] }[];
 }
 export interface Profile {
+  /** Found, not confirmed. */
+  suggested?: ContactValues | null;
   values: ContactValues;
   /** `kind:key` of extra values that are fine. */
   ignored: string[];

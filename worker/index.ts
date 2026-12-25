@@ -8,6 +8,7 @@ import { closeInterruptedRuns, runJob } from "@/core/jobs/runner";
 import { workerHeartbeats } from "@/core/jobs/schema";
 import { dispatchNotifications, escalateDue } from "@/core/notifications/service";
 import { pollTelegram } from "@/core/telegram/service";
+import { requeueOnboarding } from "@/core/sites/onboarding/service";
 import { coreWorker } from "@/core/worker";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
 import { chatWorker } from "@/modules/chat/worker";
@@ -21,7 +22,8 @@ import { jobDefs } from "@/registry";
 
 const startedAt = new Date();
 const stopping = new AbortController();
-const workers = [coreWorker(startedAt), monitoringWorker, ticketsWorker, worklogWorker, vaultWorker, chatWorker, linksWorker(probeAddresses)];
+const modules = [monitoringWorker, ticketsWorker, worklogWorker, vaultWorker, chatWorker, linksWorker(probeAddresses)];
+const workers = [coreWorker(startedAt, modules), ...modules];
 const handlers = Object.assign({}, ...workers.map((w) => w.handlers)) as (typeof monitoringWorker)["handlers"];
 const boss = createBoss("worker");
 
@@ -66,6 +68,7 @@ async function syncSchedules() {
   const all = await db.select({ id: workspaces.id, timezone: workspaces.timezone }).from(workspaces);
   for (const { id: workspaceId, timezone } of all) {
     for (const def of jobDefs.values()) {
+      if (!def.cron) continue;
       const data: JobPayload = { workspaceId, triggeredBy: "schedule" };
       await boss.schedule(def.key, def.cron, data, { key: workspaceId, tz: timezone, singletonKey: singletonKey(data) });
     }
@@ -88,18 +91,19 @@ async function main() {
     const { policy, ...options } = queueOptions(def);
     await boss.createQueue(def.key, { policy, ...options });
     await boss.updateQueue(def.key, options);
-    await boss.work<JobPayload>(def.key, { pollingIntervalSeconds: 2 }, async ([job]) => {
+    await boss.work<JobPayload>(def.key, { pollingIntervalSeconds: 2, localConcurrency: def.concurrency ?? 1 }, async ([job]) => {
       if (job) await runJob(def.key, handler, job.data, AbortSignal.any([job.signal, stopping.signal]));
     });
   }
   // Drop schedules of jobs that no longer exist in code.
   for (const s of await boss.getSchedules()) {
-    if (!jobDefs.has(s.name)) await boss.unschedule(s.name, s.key);
+    if (!jobDefs.get(s.name)?.cron) await boss.unschedule(s.name, s.key);
   }
   console.log(`[worker] started on ${hostname()} with ${jobDefs.size} job(s)`);
   await Promise.all([
     loop("heartbeat", 60, heartbeat),
     loop("schedules", 300, syncSchedules),
+    loop("onboarding", 20, () => requeueOnboarding((...a) => boss.send(...a))),
     loop("notifications", 5, () => dispatchNotifications()),
     loop("escalations", 30, () => escalateDue()),
     loop("telegram", 4, () => pollTelegram()),

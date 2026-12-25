@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { and, eq, isNull } from "drizzle-orm";
 import pLimit from "p-limit";
 import { db } from "@/core/db/client";
+import { isSilent } from "@/core/events/silent";
 import { describeError, type Fetcher } from "@/core/http/safe-fetch";
 import { MAX_FINDINGS, type PageFinding } from "@/core/pages/findings";
 import { decodeEntities, findSitemap } from "@/core/sites/discovery";
@@ -254,7 +255,8 @@ export const sitemapCheck: HourlyCheck = {
     try {
       pages = await readSitemap(url, ctx.get, { signal, retryMs: ctx.confirmDelayMs });
     } catch (err) {
-      if (!(err instanceof SitemapError)) throw err;
+      // Normally it is a problem of its own. In a first look it is the answer.
+      if (!(err instanceof SitemapError) || isSilent()) throw err;
       return async (tx, now) => {
         // The baseline stays, and no page is called missing because of this.
         await syncProblem(tx, site, "sitemap_broken", {
@@ -264,6 +266,8 @@ export const sitemapCheck: HourlyCheck = {
       };
     }
     const r = await compare(site, pages, ctx, signal);
+    // The next normal run has to find these as new, or nobody hears about them.
+    if (isSilent() && r.base && r.news) return null;
     return async (tx, now) => {
       if (await isStale(tx, site.id, "sitemap", r.stored, r.last)) return;
       if (!site.sitemapUrl) await tx.update(sites).set({ sitemapUrl: url }).where(and(eq(sites.id, site.id), isNull(sites.sitemapUrl)));

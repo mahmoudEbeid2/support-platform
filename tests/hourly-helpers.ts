@@ -58,5 +58,5 @@ export async function hourlyWorld() {
       return { status: reply.status ?? 200, url: reply.url ?? url, headers: new Headers(reply.headers), body: o.method === "HEAD" ? "" : (reply.body ?? "") };
     },
   };
-  return world;
+  return Object.assign(world, { deps });
 }

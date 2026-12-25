@@ -57,6 +57,7 @@ export async function runJobNow(
     (await webBoss()).send(...a),
 ) {
   const def = findJob(user, key);
+  if (!def.cron) throw new UserError("This job starts by itself.");
   if (siteId) {
     if (!def.perSite) throw new UserError("This job can't run for a single site.");
     authorize(user, "core.jobs.run", { siteId });
@@ -79,6 +80,7 @@ export async function runJobNow(
 export async function setJobPaused(user: CurrentUser, key: string, paused: boolean) {
   authorize(user, "core.jobs.manage");
   const def = findJob(user, key);
+  if (!def.cron) throw new UserError("This job has no schedule to pause.");
   await db.transaction(async (tx) => {
     await tx
       .insert(jobSettings)
@@ -114,7 +116,7 @@ export async function getLiveStatus(user: CurrentUser): Promise<LiveStatus | nul
   const now = new Date();
   const next = checks
     .filter((d) => !settings.some((s) => s.job === d.key))
-    .flatMap((d) => nextRun(d.cron, user.workspace.timezone, now)?.getTime() ?? []);
+    .flatMap((d) => (d.cron ? nextRun(d.cron, user.workspace.timezone, now)?.getTime() : null) ?? []);
   return { running, nextIn: next.length ? Math.min(...next) - now.getTime() : null };
 }
 

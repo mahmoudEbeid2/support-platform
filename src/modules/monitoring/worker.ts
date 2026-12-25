@@ -2,10 +2,12 @@ import type { ModuleWorker } from "@/core/modules/types";
 import { runContacts } from "./contact/run";
 import { refreshDomains } from "./domain/refresh";
 import { runHourly } from "./hourly/run";
+import { onboardSteps } from "./onboard";
 import { cleanupResults, runUptime } from "./uptime";
 
 export const monitoringWorker: ModuleWorker = {
   key: "monitoring",
+  onboard: onboardSteps(),
   handlers: {
     "monitoring.uptime": (ctx) => runUptime(ctx),
     "monitoring.hourly": (ctx) => runHourly(ctx),

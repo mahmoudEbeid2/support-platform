@@ -3,6 +3,7 @@ import { ArrowRight, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { ackEventAction } from "@/core/events/actions";
 import { listSiteEvents } from "@/core/events/inbox";
+import { getOnboarding } from "@/core/sites/onboarding/service";
 import { can } from "@/core/permissions/can";
 import { localDay } from "@/core/validation";
 import { dnsAnswer, dnsRows, expiryAnswer, missingAnswer, onlineAnswer, untilWords } from "@/modules/monitoring/answers";
@@ -29,6 +30,7 @@ import { DaysLeft } from "@/ui/status";
 import { Timeline } from "@/ui/timeline";
 import { UptimeBar } from "@/ui/uptime";
 import { accountsOf } from "./accounts-of";
+import { LiveOnboarding, OnboardingCard } from "./onboarding-card";
 import { loadSite, loadSummary } from "./load";
 import { SiteCard } from "./site-card";
 
@@ -39,7 +41,8 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
   const { user, site } = loaded;
   const summary = await loadSummary(site.id);
   const resource = { siteId: site.id };
-  const [providers, work, requests, accounts, design, redesign] = await Promise.all([
+  const [onboarding, providers, work, requests, accounts, design, redesign] = await Promise.all([
+    getOnboarding(user, site.id),
     summary && getSiteProviders(user, site.id),
     can(user, "worklog.read", resource) ? getWorkSummary(user, site.id) : null,
     can(user, "tickets.read", resource) ? openRequests(user, site.id) : null,
@@ -48,6 +51,9 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
     can(user, "links.read", resource) ? getRedesign(user, site.id, { running: true }) : null,
   ]);
   return (
+    <>
+    <LiveOnboarding siteId={site.id} />
+    {onboarding && <div className="mb-4"><OnboardingCard siteId={site.id} view={onboarding} /></div>}
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
       <SiteCard {...loaded} providers={providers} work={work} accounts={accounts} design={design} />
       {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} redesign={redesign} /> : (
@@ -58,6 +64,7 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
         </div>
       )}
     </div>
+    </>
   );
 }
 

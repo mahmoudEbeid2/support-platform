@@ -23,13 +23,13 @@ export default async function JobPage({ params }: PageProps<"/admin/jobs/[key]">
     if (err instanceof UserError) notFound();
     throw err;
   });
-  const next = job.paused ? null : nextRun(job.cron, timezone, new Date());
+  const next = job.paused || !job.cron ? null : nextRun(job.cron, timezone, new Date());
   return (
     <>
       <Crumb href={`/admin/jobs/${job.key}`} name={job.label} />
       <PageHeader
         title={job.label}
-        sub={<div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span><Numbers>{describeCron(job.cron)}</Numbers></span>{job.paused && <StatusBadge status="paused" />}{next && <span><Numbers>{`Next run: ${formatDate(next, timezone)}`}</Numbers></span>}</div>}
+        sub={<div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span><Numbers>{job.cron ? describeCron(job.cron) : job.when!}</Numbers></span>{job.paused && <StatusBadge status="paused" />}{next && <span><Numbers>{`Next run: ${formatDate(next, timezone)}`}</Numbers></span>}</div>}
       />
       {runs.length ? (
         <>

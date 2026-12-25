@@ -265,7 +265,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     },
     {
       key: "monitoring.whois_refresh", label: "Domain lookup", cron: "20 4 * * *",
-      perSite: true, onNewSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 3000, retries: 0,
+      perSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 3000, retries: 0,
     },
     {
       // Slow on purpose: up to 500 pages of a site, two at a time.

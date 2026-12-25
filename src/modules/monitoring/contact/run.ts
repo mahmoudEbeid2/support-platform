@@ -21,7 +21,7 @@ export const hasValues = (p: Profile) => Object.values(p.values).some((v) => v.l
 
 export async function readProfile(ex: Pick<Tx, "select">, siteId: string): Promise<Profile | null> {
   const [row] = await ex.select().from(contactProfiles).where(eq(contactProfiles.siteId, siteId));
-  return row ? { values: { email: row.emails, phone: row.phones, whatsapp: row.whatsapp, address: row.address ? [row.address] : [], social: row.social }, ignored: row.ignored } : null;
+  return row ? { values: { email: row.emails, phone: row.phones, whatsapp: row.whatsapp, address: row.address ? [row.address] : [], social: row.social }, ignored: row.ignored, suggested: row.suggested } : null;
 }
 
 /** What was seen, next to what is right now. Also after someone changed what is right. */

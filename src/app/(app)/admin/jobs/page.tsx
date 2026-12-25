@@ -28,7 +28,7 @@ export default async function JobsPage() {
           <li key={j.key} className="grid grid-cols-1 gap-x-6 gap-y-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] xl:items-start">
             <div>
               <h2 className="type-label"><Link href={`/admin/jobs/${encodeURIComponent(j.key)}`} className="underline-offset-4 hover:underline">{j.label}</Link></h2>
-              <Tooltip tap content={<span className="num">{j.cron}</span>}><button type="button" className="mt-1 rounded-control text-start text-muted"><Numbers>{describeCron(j.cron)}</Numbers></button></Tooltip>
+              {j.cron ? <Tooltip tap content={<span className="num">{j.cron}</span>}><button type="button" className="mt-1 rounded-control text-start text-muted"><Numbers>{describeCron(j.cron)}</Numbers></button></Tooltip> : <p className="mt-1 text-muted">{j.when}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:max-xl:justify-self-end">
               {j.paused && <StatusBadge status="paused" />}
@@ -43,7 +43,7 @@ export default async function JobsPage() {
               )}
               {!!j.lastRun?.errors.length && <RunErrors errors={j.lastRun.errors} />}
             </div>
-            {(mayRun || mayPause) && (
+            {j.cron && (mayRun || mayPause) && (
               <div className="flex flex-wrap gap-2 sm:max-xl:justify-self-end">
                 {mayRun && <ActionButton action={runJobAction.bind(null, j.key, undefined)} done={`${j.label} will start in a moment.`}>Run now</ActionButton>}
                 {mayPause && (j.paused

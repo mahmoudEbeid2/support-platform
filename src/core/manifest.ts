@@ -155,6 +155,10 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
   },
   jobs: [
     { key: "core.watchdog", label: "Watchdog", cron: "*/5 * * * *", timeoutSeconds: 60, retries: 0 },
+    {
+      key: "site.onboard", label: "Data of a new site", when: "When a site is added or goes live, and when someone refreshes it",
+      concurrency: 3, timeoutSeconds: 780, retries: 2,
+    },
     { key: "core.cleanup", label: "Cleanup", cron: "30 3 * * *", timeoutSeconds: 300, retries: 2 },
   ],
   settings: { schema: coreSettingsSchema, defaults: { alertEmails: [], telegramChatId: "", emailProvider: "", quietFrom: "", quietTo: "", twoFactorFor: "none" } },

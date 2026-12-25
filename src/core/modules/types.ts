@@ -1,3 +1,4 @@
+import type { OnboardPart } from "@/core/sites/onboarding/parts";
 import type { ProviderNames } from "@/core/providers/providers";
 import type { ShownPage } from "@/core/pages/findings";
 import type { ZodType } from "zod";
@@ -111,11 +112,14 @@ export interface EventTypeDef {
 export interface JobDef {
   key: string;
   label: string;
-  cron: string;
+  /** Without it, the job only runs when the code asks for it. */
+  cron?: string;
+  /** Without a `cron`: when it runs, in words. */
+  when?: string;
+  /** How many run at once. One, when it isn't set. */
+  concurrency?: number;
   /** Allows "Run now" for a single site. */
   perSite?: boolean;
-  /** Runs for a site as soon as it is added. */
-  onNewSite?: true;
   /** Alert the admins when there was no successful run for this long. */
   staleAfterMinutes?: number;
   timeoutSeconds: number;
@@ -156,10 +160,16 @@ export interface JobResult {
   errors: JobError[];
 }
 
+/** One part of getting the data of a site. It throws what went wrong, in words for people. */
+export type OnboardStep = (ctx: Required<JobContext>) => Promise<unknown>;
+export type OnboardSteps = Partial<Record<OnboardPart, OnboardStep>>;
+
 /** Job handlers: imported by the worker only. */
 export interface ModuleWorker {
   key: string;
   handlers: Record<string, (ctx: JobContext) => Promise<JobResult>>;
+  /** What this module looks up for a site that was just added. */
+  onboard?: OnboardSteps;
   /** Small things that can't wait for a job. Each one runs for every workspace that has the module on. */
   loops?: { name: string; seconds: number; run(workspaceId: string): Promise<unknown> }[];
 }

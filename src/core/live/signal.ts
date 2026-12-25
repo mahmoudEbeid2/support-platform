@@ -8,6 +8,7 @@ export type Signal = { w: string } & (
   | { t: "read"; u: string }
   | { t: "typing"; site: string | null; u: string; name: string }
   | { t: "inbox"; u: string }
+  | { t: "onboarding"; site: string }
   | { t: "ticket"; number: number; site: string | null }
 );
 export const LIVE_CHANNEL = "live";

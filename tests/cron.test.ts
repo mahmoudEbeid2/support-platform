@@ -22,7 +22,10 @@ describe("nextRun", () => {
   });
 
   it("understands the schedule of every job", () => {
-    for (const job of jobDefs.values()) expect(nextRun(job.cron, "Europe/Istanbul", new Date()), job.key).not.toBeNull();
+    for (const job of jobDefs.values()) {
+      if (job.cron) expect(nextRun(job.cron, "Europe/Istanbul", new Date()), job.key).not.toBeNull();
+      else expect(job.when, job.key).toBeTruthy();
+    }
   });
 });
 

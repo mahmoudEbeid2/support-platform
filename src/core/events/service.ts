@@ -14,6 +14,7 @@ import { showPages, type PageFinding } from "@/core/pages/findings";
 import { isLive } from "@/core/sites/live";
 import { sites } from "@/core/sites/schema";
 import { workspaces } from "@/core/workspaces/schema";
+import { isSilent } from "./silent";
 import { eventDef, kindDefs } from "@/registry";
 import { events, notifications } from "./schema";
 
@@ -50,7 +51,7 @@ export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, held, 
   const severity = resolve(def.severity, payload);
   const kind = def.kind && resolve(def.kind, payload);
   return ex.transaction(async (tx) => {
-    const quiet = !to && !!e.siteId && !!kind && LIVE_ONLY.includes(kindDefs.get(kind)!.category) && !(await isLive(tx, e.siteId));
+    const quiet = !to && (isSilent() || !!e.siteId && !!kind && LIVE_ONLY.includes(kindDefs.get(kind)!.category) && !(await isLive(tx, e.siteId)));
     const [row] = await tx
       .insert(events)
       .values({ ...e, severity, payload, quiet })

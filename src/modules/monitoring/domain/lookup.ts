@@ -47,6 +47,13 @@ const WHOIS = {
   tr: { server: "whois.trabis.gov.tr", parse: parseTr },
   my: { server: "whois.mynic.my", parse: parseMy },
 };
+/** An answer we kept. */
+export function readStored(domain: string, { raw, source }: Pick<Lookup, "raw" | "source">): DomainData {
+  const tld = domain.split(".").at(-1)!;
+  if (source === "whois") return WHOIS[tld as keyof typeof WHOIS].parse(raw, domain);
+  // Who sold it is asked somewhere else, so this answer doesn't know.
+  return { ...parseRdap(raw, domain), reseller: undefined };
+}
 const VERISIGN = (tld: string) => `https://rdap.verisign.com/${tld}/v1/`;
 type Registry = "dns" | "ipv4" | "ipv6";
 const bootstrap = new Map<Registry, { at: number; services: [string, string][] }>();

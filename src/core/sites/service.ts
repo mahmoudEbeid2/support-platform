@@ -5,6 +5,7 @@ import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { isUniqueViolation } from "@/core/db/errors";
 import { UserError } from "@/core/errors";
+import { safeFetch } from "@/core/http/safe-fetch";
 import { authorize, authorizeEverywhere, can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { users, workspaceMembers } from "@/core/users/schema";
@@ -14,6 +15,7 @@ import { LINK_TYPES, RESPONSIBILITIES, STAGES, type Stage } from "./constants";
 import { discoverSite, type Discovery } from "./discovery";
 import { parseDomain } from "./domain";
 import { iconSrc } from "./icons";
+import { beginOnboarding } from "./onboarding/service";
 import { siteAccess, siteIcons, siteLinks, sites } from "./schema";
 
 /* ---------- Reading ---------- */
@@ -166,7 +168,7 @@ async function replaceAccess(tx: Tx, workspaceId: string, siteId: string, access
 export async function createSite(
   user: CurrentUser,
   input: SiteInput,
-  extra: { discovery?: Discovery | null; legacy?: Record<string, unknown>; stage?: Stage; tx?: Tx } = {},
+  extra: { discovery?: Discovery | null; legacy?: Record<string, unknown>; stage?: Stage; /** Of an import. */ batch?: string; tx?: Tx } = {},
 ) {
   // A limited role could not see the site it just created.
   authorizeEverywhere(user, "core.sites.write");
@@ -192,6 +194,7 @@ export async function createSite(
       await replaceLinks(tx, workspaceId, site!.id, links);
       await replaceAccess(tx, workspaceId, site!.id, access);
       await logUserAction(tx, user, { action: "site.create", target: { type: "site", id: site!.id, name: names.domain }, data: stage === "live" ? undefined : { stage } });
+      await beginOnboarding(tx, user, site!, extra.batch);
       return site!;
     });
   } catch (err) {
@@ -280,7 +283,9 @@ export async function setSiteStage(user: CurrentUser, siteId: string, input: Sta
       target: { type: "site", id: siteId, name: site.domain },
       data: diff({ stage: site.stage }, { stage }),
     });
-    if (stage === "live") await runHooks(tx, site.workspaceId, "siteLive", site, { fresh: true });
+    if (stage !== "live") return;
+    await runHooks(tx, site.workspaceId, "siteLive", site, { fresh: true });
+    await beginOnboarding(tx, user, site);
   });
 }
 
@@ -346,7 +351,8 @@ export async function setUserSites(user: CurrentUser, targetUserId: string, site
 
 /* ---------- Discovery ---------- */
 
-export async function discoverForNewSite(user: CurrentUser, input: string, run: typeof discoverSite = discoverSite) {
+/** `signal`: nobody waits for the answer any more. */
+export async function discoverForNewSite(user: CurrentUser, input: string, signal?: AbortSignal) {
   authorizeEverywhere(user, "core.sites.write");
   const { domain } = parseDomain(input);
   const [existing] = await db
@@ -354,20 +360,5 @@ export async function discoverForNewSite(user: CurrentUser, input: string, run: 
     .from(sites)
     .where(and(eq(sites.workspaceId, user.workspace.id), eq(sites.domain, domain), isNull(sites.archivedAt)));
   if (existing) throw duplicate(domain);
-  return { domain, discovery: await run(domain) };
-}
-
-/**
- * Re-runs discovery on a saved site. It stores the findings but never touches
- * the editable fields: the user applies them from the edit page.
- */
-export async function rediscoverSite(user: CurrentUser, siteId: string, run: typeof discoverSite = discoverSite) {
-  authorize(user, "core.sites.write", { siteId });
-  const site = await findSite(db, user, siteId);
-  const discovery = await run(site.domain);
-  await db.transaction(async (tx) => {
-    await tx.update(sites).set({ discovery, finalHost: discovery.finalHost ?? site.finalHost }).where(eq(sites.id, siteId));
-    await logUserAction(tx, user, { action: "site.discover", target: { type: "site", id: siteId, name: site.domain } });
-  });
-  return site;
+  return { domain, discovery: await discoverSite(domain, { get: (url, o) => safeFetch(url, { ...o, signal }) }) };
 }

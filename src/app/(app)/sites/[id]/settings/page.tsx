@@ -1,5 +1,7 @@
+import { RefreshCw } from "lucide-react";
 import { db } from "@/core/db/client";
 import { getSettings } from "@/core/settings/service";
+import { refreshSiteDataAction } from "@/core/sites/actions";
 import { changedChecks } from "@/modules/monitoring/checks/changed";
 import { getContactInfo } from "@/modules/monitoring/contact/service";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
@@ -8,6 +10,8 @@ import { SiteChecksForm } from "@/modules/monitoring/ui/site-checks-form";
 import type { WorklogSettings } from "@/modules/worklog/config";
 import { getSiteReminders } from "@/modules/worklog/service";
 import { SiteRemindersCard } from "@/modules/worklog/ui/reminders";
+import { ActionButton } from "@/ui/form";
+import { Card } from "@/ui/kit";
 import { Question } from "@/ui/question";
 import { loadTab } from "../load";
 import { DangerZone } from "./danger-zone";
@@ -27,7 +31,12 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
         hint="Leave a number empty to use the default one."
       />
       <SiteChecksForm siteId={site.id} data={data} changed={changed} />
-      <ContactForm key={JSON.stringify(contact.values)} siteId={site.id} values={contact.values} />
+      <ContactForm key={JSON.stringify([contact.values, contact.suggested])} siteId={site.id} values={contact.values} suggested={contact.suggested} />
+      {may("core.sites.write") && !site.archivedAt && (
+        <Card title="Site data" hint="The checks, the domain, DNS and hosting, SSL, the pages and the contact info. It comes by itself; use this when you don't want to wait." actions={<ActionButton action={refreshSiteDataAction.bind(null, site.id)}><RefreshCw /> Refresh site data</ActionButton>}>
+          <p className="text-muted">What you wrote yourself stays, and nobody is alerted. What the discovery finds is on the Edit page.</p>
+        </Card>
+      )}
       {reminders && <SiteRemindersCard siteId={site.id} own={reminders} defaults={defaults} />}
       <DangerZone siteId={site.id} status={site.status} archived={!!site.archivedAt} canWrite={may("core.sites.write")} canArchive={may("core.sites.delete")} />
     </div>

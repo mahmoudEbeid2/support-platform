@@ -38,6 +38,8 @@ export async function getContactInfo(user: CurrentUser, siteId: string) {
     db.select({ on: siteCheckSettings.enabled }).from(siteCheckSettings).where(and(eq(siteCheckSettings.siteId, siteId), eq(siteCheckSettings.check, "contact"))),
   ]);
   return {
+    /** Found on the site when it was added. Nobody has looked at it yet. */
+    suggested: (profile && !hasValues(profile) && profile.suggested) || null,
     values: profile?.values ?? NO_VALUES, set: !!profile && hasValues(profile), off: own?.on === false,
     ignored: (profile?.ignored ?? []).map((id) => { const at = id.indexOf(":"); return { id, kind: id.slice(0, at) as ContactKind, value: id.slice(at + 1) }; }),
     seen: seen ? { ...(seen.summary as unknown as ContactSummary), takenAt: seen.takenAt } : null,
@@ -81,7 +83,7 @@ export async function saveContactInfo(user: CurrentUser, siteId: string, input: 
     const site = await siteOf(tx, user, siteId);
     const next = clean(input, new URL(site.url).hostname);
     const old = await readProfile(tx, siteId);
-    const set = { ...columns(next), updatedBy: user.id, updatedAt: new Date() };
+    const set = { ...columns(next), suggested: null, updatedBy: user.id, updatedAt: new Date() };
     await tx.insert(contactProfiles).values({ siteId, workspaceId: site.workspaceId, ...set }).onConflictDoUpdate({ target: contactProfiles.siteId, set });
     await logUserAction(tx, user, { action: "monitoring.contact_info", target: target(site), data: diff({ ...(old?.values ?? NO_VALUES) }, { ...next }) });
     return judgeAgain(tx, site);
@@ -123,15 +125,18 @@ export async function acceptValue(user: CurrentUser, siteId: string, id: string,
 }
 
 export interface Suggested { values: ContactValues; pages: number }
-/** What the homepage and the contact pages say. Nothing is saved: a person looks at it first. */
 export async function suggestContactInfo(user: CurrentUser, siteId: string, get: Fetcher = safeFetch): Promise<Suggested> {
   authorize(user, "monitoring.settings", { siteId });
-  const site = await siteOf(db, user, siteId);
-  const home = await get(site.url, { timeoutMs: 15_000 }).catch(() => null);
+  return findContactInfo((await siteOf(db, user, siteId)).url, get);
+}
+
+/** What the homepage and the contact pages say. A person looks at it before it counts. */
+export async function findContactInfo(url: string, get: Fetcher): Promise<Suggested> {
+  const home = await get(url, { timeoutMs: 15_000 }).catch(() => null);
   if (!home || home.status >= 400) throw new UserError("The homepage doesn't answer us now. Write the values by hand.");
-  const more = await Promise.all(contactLinks(home.body, home.url).slice(0, 4).map((url) => get(url, { timeoutMs: 15_000 }).catch(() => null)));
+  const more = await Promise.all(contactLinks(home.body, home.url).slice(0, 4).map((page) => get(page, { timeoutMs: 15_000 }).catch(() => null)));
   const pages = [home, ...more.filter((p) => p && p.status < 300)] as { body: string }[];
-  const country = countryOf(new URL(site.url).hostname);
+  const country = countryOf(new URL(url).hostname);
   const count = new Map<string, { v: Found; n: number }>();
   for (const page of pages) for (const v of extractContacts(page.body, country)) count.set(idOf(v), { v, n: (count.get(idOf(v))?.n ?? 0) + 1 });
   // On the most pages first.

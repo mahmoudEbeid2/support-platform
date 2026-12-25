@@ -55,6 +55,8 @@ export const ACTIONS: Record<string, string> = {
   "site.update": "changed the site",
   "site.import": "imported sites",
   "site.discover": "looked up the site again",
+  "site.refresh": "asked for fresh data of the site",
+  "site.refresh_hide": "hid what failed while getting the site data",
   "site.stage": "changed the stage of the site",
   "site.go_live": "went live with the site",
   "site.pause": "paused the site",

@@ -4,6 +4,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { PageFinding } from "@/core/pages/findings";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
+import type { ContactValues } from "./contact/kinds";
 import type { ReachResult } from "./reach/words";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
@@ -253,6 +254,8 @@ export const contactProfiles = pgTable("contact_profiles", {
   social: text().array().notNull().default([]),
   /** `kind:value` of extra ones that are fine. */
   ignored: text().array().notNull().default([]),
+  /** What we found on a new site. Nobody has confirmed it, so nothing is compared with it. */
+  suggested: jsonb().$type<ContactValues>(),
   updatedBy: uuid().references(() => users.id),
   ...timestamps(),
 });

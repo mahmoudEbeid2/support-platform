@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import pLimit from "p-limit";
 import { db } from "@/core/db/client";
 import { events } from "@/core/events/schema";
+import { isSilent } from "@/core/events/silent";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { safeFetch, type Fetcher } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
@@ -106,6 +107,7 @@ const NETWORK_OK = "monitoring.monitor_network_recovered";
 
 /** One event when our network breaks and one when it works again. */
 async function saveNetworkState(workspaceId: string, broken: boolean, now: Date, payload: Record<string, unknown> = {}) {
+  if (isSilent()) return;
   await db.transaction(async (tx) => {
     const [last] = await tx
       .select({ id: events.id, type: events.type, payload: events.payload })

@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useState, type Re
  * connection, because a browser only allows six to one address.
  */
 interface Heard { event: string; data: unknown; id?: number }
-const EVENTS = ["hello", "reset", "chat", "unread", "online", "typing", "inbox", "ticket"];
+const EVENTS = ["hello", "reset", "chat", "unread", "online", "typing", "inbox", "ticket", "onboarding"];
 /** What a tab that opens later has to know at once. */
 const KEPT = ["hello", "unread", "online"];
 

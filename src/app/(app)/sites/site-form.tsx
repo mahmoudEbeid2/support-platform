@@ -61,6 +61,9 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
   const addLink = () =>
     setLinks([...links, { key: Math.max(-1, ...links.map((l) => l.key)) + 1, type: "design", label: "", url: "", color: null }]);
   const free = (people ?? []).filter((p) => !access.some((a) => a.userId === p.id));
+  // On the new-site page the first findings are in the form already. Looking again brings others.
+  const [first] = useState(discovery);
+  const canApply = !!discovery?.reachable && (!!siteId || discovery !== first);
   const apply = () =>
     discovery &&
     setFound({
@@ -72,7 +75,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
 
   return (
     <div className="max-w-4xl space-y-4">
-      {discovery && <Findings d={discovery} timezone={timezone} onApply={siteId && discovery.reachable ? apply : undefined} />}
+      {discovery && <Findings d={discovery} timezone={timezone} onApply={canApply ? apply : undefined} />}
       <ActionForm action={siteId ? updateSiteAction.bind(null, siteId) : createSiteAction} submit={siteId ? "Save changes" : "Add site"} className="space-y-4">
         <input type="hidden" name="discovery" value={JSON.stringify(siteId ? null : discovery)} />
         <input type="hidden" name="links" value={JSON.stringify(links.map(({ type, label, url, color }) => ({ type, label, url, color })))} />
@@ -80,7 +83,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
         <Card title="Site">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name"><Input name="name" defaultValue={values.name} maxLength={120} required /></Field>
-            <Field label="Domain"><Input name="domain" defaultValue={values.domain} required /></Field>
+            {siteId ? <Field label="Domain"><Input name="domain" defaultValue={values.domain} required /></Field> : <input type="hidden" name="domain" value={values.domain} />}
             <Field label="URL"><Input name="url" type="url" value={found.url} onChange={(e) => setFound({ ...found, url: e.target.value })} required /></Field>
             <Field label="Sitemap URL"><Input name="sitemapUrl" type="url" value={found.sitemapUrl} onChange={(e) => setFound({ ...found, sitemapUrl: e.target.value })} /></Field>
             <Field label="Platform">

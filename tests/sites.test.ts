@@ -5,7 +5,7 @@ import { describeError, fetchWith, isPublicIp, safeFetch, type Fetcher } from "@
 import { discoverSite } from "@/core/sites/discovery";
 import { parseDomain } from "@/core/sites/domain";
 import { importSites, parseCsv, previewImport } from "@/core/sites/import";
-import { createSite, getSite, listSites, rediscoverSite, setSiteArchived } from "@/core/sites/service";
+import { createSite, getSite, listSites, setSiteArchived } from "@/core/sites/service";
 import { addSite, setupWorkspace, siteData } from "./helpers";
 
 describe("domains", () => {
@@ -114,16 +114,6 @@ describe("discovery", () => {
     };
     expect(await discoverSite("example.com", { sslExpiry, get })).toMatchObject({ reachable: false, platform: null });
   });
-
-  it("re-runs without touching the edited fields", async () => {
-    const { owner } = await setupWorkspace();
-    const site = await addSite(owner.ctx, "example.com", { name: "My name" });
-    const found = await discoverSite("example.com", { sslExpiry, get: fake({ "https://example.com/": { body: "<title>Other</title>" } }) });
-    await rediscoverSite(owner.ctx, site.id, async () => found);
-    const after = await getSite(owner.ctx, site.id);
-    expect(after.name).toBe("My name");
-    expect(after.discovery?.title).toBe("Other");
-  });
 });
 
 describe("sites", () => {
@@ -177,7 +167,7 @@ describe("import", () => {
     const preview = await previewImport(owner.ctx, json);
     expect(preview.map((r) => r.status)).toEqual(["new", "duplicate", "duplicate", "invalid", "new"]);
     expect(await listSites(owner.ctx)).toHaveLength(1);
-    expect(await importSites(owner.ctx, json)).toBe(2);
+    expect(await importSites(owner.ctx, json)).toHaveLength(2);
     const all = await listSites(owner.ctx);
     const one = await getSite(owner.ctx, all.find((s) => s.domain === "one.com")!.id);
     expect(one.legacy).toEqual({ technicalStatus: "ok", needsUpdate: false });

@@ -16,8 +16,8 @@ const FIELDS: Record<ContactKind, { label: string; hint?: string; rows: number; 
 };
 
 /** The right values of a site. */
-export function ContactForm({ siteId, values }: { siteId: string; values: ContactValues }) {
-  const [text, setText] = useState(() => Object.fromEntries(CONTACT_KINDS.map((k) => [k, values[k].join("\n")])) as Record<ContactKind, string>);
+export function ContactForm({ siteId, values, suggested }: { siteId: string; values: ContactValues; /** Found when the site was added. */ suggested: ContactValues | null }) {
+  const [text, setText] = useState(() => Object.fromEntries(CONTACT_KINDS.map((k) => [k, (suggested ?? values)[k].join("\n")])) as Record<ContactKind, string>);
   const [looking, setLooking] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const fill = async () => {
@@ -42,6 +42,7 @@ export function ContactForm({ siteId, values }: { siteId: string; values: Contac
     <section id="contact-info" className="scroll-mt-20">
       <Card title="Contact info" hint="The right values. Every night all pages of the site are compared with them." actions={<Button variant="secondary" disabled={looking} onClick={fill}><ScanSearch /> {looking ? "Reading the site…" : "Fill from site"}</Button>}>
         <SettingsForm action={saveContactInfoAction.bind(null, siteId)} submit="Save contact info">
+          {suggested && <Notice tone="warn">Suggested, not confirmed: we found these on the site. Take out what is wrong, then save. Until then nothing is compared with them.</Notice>}
           {note && <Notice tone={note.tone}>{note.text}</Notice>}
           <div className="grid gap-4 sm:grid-cols-2">
             {(["email", "phone", "whatsapp", "social"] as const).map((k) => (

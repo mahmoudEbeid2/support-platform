@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne, notLike } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
+import { isSilent } from "@/core/events/silent";
 import { closeEvents, emitEvent } from "@/core/events/service";
 import { pagesPayload, type PageFinding } from "@/core/pages/findings";
 import { LIVE_ONLY } from "@/core/notifications/categories";
@@ -79,6 +80,25 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
     const states = new Map((await tx.select().from(checkState).where(eq(checkState.siteId, siteId))).map((s) => [s.check, s]));
     const event = { workspaceId, siteId, module: "monitoring" };
     const since = failedAt ?? now;
+
+    const history = CHECK_KEYS.flatMap((check) => {
+      const r = results[check];
+      return r ? [{ workspaceId, siteId, check, ok: r.ok, httpStatus: r.httpStatus, ms: r.ms, error: r.error, at: now }] : [];
+    });
+    if (isSilent()) {
+      const { http } = results;
+      const bad = Object.values(results).some((r) => r.status !== "ok");
+      const troubled = !!before!.downSince || !!before!.blockedSince || [...states.values()].some((s) => s.status === "failing");
+      if (bad || troubled) {
+        // The page shows it at once. The next normal run opens the problem and tells people, as it would for any other.
+        if (history.length) await tx.insert(checkResults).values(history);
+        if (troubled) return;
+        const cause = DOWN_CHECKS.map((c) => results[c]).find((r) => r?.status === "fail");
+        const status = http?.status === "blocked" ? "blocked" : cause ? "down" : DOWN_CHECKS.some((c) => results[c]?.ok) ? "up" : "unknown";
+        await tx.update(siteState).set({ status, lastHttpStatus: http?.httpStatus ?? null, lastMs: http?.ms ?? null, lastError: (cause ?? (status === "blocked" ? http : undefined))?.details ?? null, lastCheckedAt: now }).where(eq(siteState.siteId, siteId));
+        return;
+      }
+    }
 
     const openIncident = async (check: CheckKey, result: CheckResult) => {
       const [row] = await tx
@@ -171,14 +191,7 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
       }
     }
 
-    const ran = CHECK_KEYS.flatMap((check) => (results[check] ? [{ check, result: results[check] }] : []));
-    if (ran.length) {
-      await tx.insert(checkResults).values(
-        ran.map(({ check, result }) => ({
-          workspaceId, siteId, check, ok: result.ok, httpStatus: result.httpStatus, ms: result.ms, error: result.error, at: now,
-        })),
-      );
-    }
+    if (history.length) await tx.insert(checkResults).values(history);
 
     /* ---------- The site as a whole ---------- */
 
@@ -264,6 +277,8 @@ export async function applyOutcome(site: Site, { results, active, attempts, fail
         lastCheckedAt: now,
       })
       .where(eq(siteState.siteId, siteId));
+
+    if (isSilent()) return;
 
     /* ---------- Daily reminder: one per site, with every open incident nobody acknowledged ---------- */
 

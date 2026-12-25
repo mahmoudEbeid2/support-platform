@@ -16,8 +16,10 @@ const pages = (n: number) => `${n.toLocaleString("en")} page${n === 1 ? "" : "s"
 /** "Is the contact info the same on every page?" */
 export function ContactCard({ siteId, info, timezone, canRun }: { siteId: string; info: ContactInfo; timezone: string; canRun: boolean }) {
   const { seen, set, off, canEdit, values, ignored } = info;
+  const found = info.suggested ? Object.values(info.suggested).flat().length : 0;
   const wrong = seen?.mismatches ?? [];
   const state = off ? { answer: "Turned off", tone: "off" as const }
+    : !set && found ? { answer: `We found ${found} value${found === 1 ? "" : "s"}, not confirmed yet`, tone: "warn" as const }
     : !set ? { answer: "We don't know the right values yet", tone: "off" as const }
     : !seen ? { answer: "Not checked yet", tone: "off" as const }
     : wrong.length ? { answer: `No, ${mismatchText(seen)}`, tone: "warn" as const }
@@ -29,12 +31,12 @@ export function ContactCard({ siteId, info, timezone, canRun }: { siteId: string
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Question
           question="Is the contact info the same on every page?" answer={state.answer} tone={state.tone}
-          hint={!show ? (off ? "It is turned off in the settings of this site." : "Write down the right phones, emails and address, and we compare every page with them.")
+          hint={!show ? (off ? "It is turned off in the settings of this site." : found ? "Look at them and save the right ones. Then we compare every page with them." : "Write down the right phones, emails and address, and we compare every page with them.")
             : seen ? <>{seen.read < seen.total && `Read ${seen.read.toLocaleString("en")} of ${pages(seen.total)}. `}Read <RelativeTime date={seen.takenAt} exact={formatDate(seen.takenAt, timezone)} /></> : "The pages are read once a day, at night."}
         />
         <div className="flex flex-wrap gap-2">
           {show && canRun && <ActionButton action={runJobAction.bind(null, "monitoring.contacts", siteId)} done="Queued. It reads the pages slowly, so it takes a few minutes.">Check now</ActionButton>}
-          {canEdit && <LinkButton href={settings} variant={show ? "ghost" : "primary"}>{set ? "Change the right values" : "Write them down"}</LinkButton>}
+          {canEdit && <LinkButton href={settings} variant={show ? "ghost" : "primary"}>{set ? "Change the right values" : found ? "Look at them" : "Write them down"}</LinkButton>}
         </div>
       </div>
       {show && wrong.length > 0 && (

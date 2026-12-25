@@ -153,6 +153,8 @@ export async function importSites(user: CurrentUser, text: string) {
   if (!rows.length) throw new UserError("There is nothing new to import.");
   if (rows.some((r) => r.client)) authorize(user, "core.clients.manage");
   const workspaceId = user.workspace.id;
+  const batch = crypto.randomUUID();
+  const ids: string[] = [];
   await db.transaction(async (tx) => {
     const known = await tx.select({ id: clients.id, slug: clients.slug }).from(clients).where(eq(clients.workspaceId, workspaceId));
     const bySlug = new Map(known.map((c) => [c.slug, c.id]));
@@ -164,7 +166,7 @@ export async function importSites(user: CurrentUser, text: string) {
         clientId = c!.id;
         bySlug.set(slug, clientId);
       }
-      await createSite(user, { ...row.site!, clientId }, { legacy: row.legacy, tx });
+      ids.push((await createSite(user, { ...row.site!, clientId }, { legacy: row.legacy, batch, tx })).id);
     }
     await logUserAction(tx, user, {
       action: "site.import",
@@ -172,5 +174,5 @@ export async function importSites(user: CurrentUser, text: string) {
       data: { count: rows.length },
     });
   });
-  return rows.length;
+  return ids;
 }

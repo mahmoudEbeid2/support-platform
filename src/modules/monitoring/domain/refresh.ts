@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { describeError, safeFetch, type Fetcher } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
@@ -7,7 +7,7 @@ import type { JobContext, JobResult } from "@/core/modules/types";
 import { sites } from "@/core/sites/schema";
 import { realProviderDeps, refreshProviders, type ProviderDeps } from "../providers/refresh";
 import { domainInfo, siteCheckSettings } from "../schema";
-import { planLookup, queryWhois, type Lookup, type LookupPlan, type WhoisQuery } from "./lookup";
+import { planLookup, queryWhois, readStored, type Lookup, type LookupPlan, type WhoisQuery } from "./lookup";
 import { NotRegisteredError, type DomainData } from "./parse";
 
 export interface RefreshDeps extends ProviderDeps {
@@ -25,8 +25,26 @@ const GIVE_UP = 3;
 
 type SiteRef = { id: string; domain: string };
 
-/** Asks the registries about every active site's domain, finds its other providers, and stores the answers. */
-export async function refreshDomains({ workspaceId, siteId, signal }: JobContext, deps: RefreshDeps = realDeps): Promise<JobResult> {
+/** Two runs at the same time take turns at one server too. */
+const free = new Map<string, number>();
+export async function takeTurn(server: string, delayMs: number, signal: AbortSignal) {
+  const at = Math.max(Date.now(), free.get(server) ?? 0);
+  free.set(server, at + delayMs);
+  if (at > Date.now()) await sleep(at - Date.now(), undefined, { signal });
+}
+
+/** An answer about this domain that isn't older than this, from any site of the workspace. */
+async function recentAnswer(workspaceId: string, domain: string, since: Date): Promise<(Lookup & { at: Date }) | null> {
+  const [row] = await db.select().from(domainInfo).where(and(eq(domainInfo.workspaceId, workspaceId), eq(domainInfo.domain, domain), isNull(domainInfo.error), gte(domainInfo.rawCachedAt, since))).orderBy(desc(domainInfo.rawCachedAt)).limit(1);
+  if (!row?.raw || !row.rawCachedAt || (row.source !== "rdap" && row.source !== "whois")) return null;
+  return { data: readStored(domain, { raw: row.raw, source: row.source }), raw: row.raw, source: row.source, at: row.rawCachedAt };
+}
+
+/**
+ * For a new site, `part` is one half of the work, and the errors are those of that half.
+ * Asks the registries about every active site's domain, finds its other providers, and stores the answers.
+ */
+export async function refreshDomains({ workspaceId, siteId, signal }: JobContext, deps: RefreshDeps = realDeps, o: { part?: "registry" | "providers"; reuseMs?: number } = {}): Promise<JobResult> {
   const all = await db
     .select({ id: sites.id, domain: sites.registrableDomain, siteDomain: sites.domain, url: sites.url, enabled: siteCheckSettings.enabled })
     .from(sites)
@@ -41,7 +59,7 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
 
   // Sites on subdomains of one domain need one question only.
   const byDomain = new Map<string, SiteRef[]>();
-  for (const s of rows) byDomain.set(s.domain, [...(byDomain.get(s.domain) ?? []), s]);
+  if (o.part !== "providers") for (const s of rows) byDomain.set(s.domain, [...(byDomain.get(s.domain) ?? []), s]);
 
   const errors: JobError[] = [];
   const answers = new Map<string, DomainData>();
@@ -54,6 +72,13 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
   const queues = new Map<string, { domain: string; list: SiteRef[]; plan: LookupPlan }[]>();
   for (const [domain, list] of byDomain) {
     signal.throwIfAborted();
+    const known = o.reuseMs ? await recentAnswer(workspaceId, domain, new Date(deps.now().getTime() - o.reuseMs)) : null;
+    if (known) {
+      for (const s of list) await saveSuccess(workspaceId, s, known, known.at);
+      answers.set(domain, known.data);
+      processed++;
+      continue;
+    }
     try {
       const plan = await planLookup(domain, deps);
       queues.set(plan.server, [...(queues.get(plan.server) ?? []), { domain, list, plan }]);
@@ -71,7 +96,8 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
           continue;
         }
         // Slower after every error.
-        if (i > 0) await sleep(deps.delayMs * 2 ** bad, undefined, { signal });
+        if (i > 0 && bad) await sleep(deps.delayMs * (2 ** bad - 1), undefined, { signal });
+        await takeTurn(server, deps.delayMs, signal);
         try {
           const result = await plan.run(signal).catch(async (err) => {
             signal.throwIfAborted();
@@ -92,8 +118,10 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
     }),
   );
   const list = rows.map((s) => ({ id: s.id, domain: s.domain, url: s.url, ownsDomain: owners.get(s.domain) === s.id }));
-  errors.push(...(await refreshProviders(workspaceId, list, answers, deps, signal)));
-  return { processed, errors };
+  // Without an answer there is nothing new about them.
+  const found = o.part === "registry" && !answers.size ? [] : await refreshProviders(workspaceId, list, answers, deps, signal);
+  if (o.part !== "registry") errors.push(...found);
+  return { processed: o.part === "providers" ? list.length : processed, errors };
 }
 
 async function saveSuccess(workspaceId: string, site: SiteRef, { data, raw, source }: Lookup, now: Date) {

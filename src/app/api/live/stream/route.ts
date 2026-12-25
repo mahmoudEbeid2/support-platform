@@ -1,5 +1,6 @@
 import { getUserLoader } from "@/core/auth/session";
 import { liveStream, STREAM_HEADERS, type LiveSources } from "@/core/live/stream";
+import { onboardingNews } from "@/core/sites/onboarding/service";
 import { chatLive } from "@/modules/chat/live";
 import { mayDo } from "@/modules/tickets/access";
 
@@ -10,6 +11,7 @@ const sources: LiveSources = {
   about(user, s) {
     // The bell asks for its news itself.
     if (s.t === "inbox") return { event: "inbox", data: {} };
+    if (s.t === "onboarding") return onboardingNews(user, s);
     if (s.t === "ticket") return mayDo(user, "read", s.site) ? { event: "ticket", data: { number: s.number } } : null;
     return chatLive.typing(user, s);
   },
