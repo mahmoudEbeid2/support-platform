@@ -21,8 +21,8 @@ import { SiteBadge } from "./status";
 export type Site = SitesList["sites"][number];
 type Show = "" | "problems" | "expiring" | "not_live";
 
-const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "", stage: "" };
-const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "stage", "columns", "site"] as const;
+const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "", stage: "", noaccess: "" };
+const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "stage", "noaccess", "columns", "site"] as const;
 const COLUMNS = [["registrar", "Registrar"], ["hosting", "Host"], ["worked", "Last worked on"]] as const;
 
 const SHOWS: { value: Show; label: string; has: (s: Site) => boolean }[] = [
@@ -37,12 +37,15 @@ const showOf = (status: string): Show => SHOWS.find((s) => s.value === status)?.
 const STAGE_OPTIONS = (["live", "building", "coming_soon", "paused"] as const).map((value) => ({ value: value as string, label: LIFECYCLE_LABELS[value] }));
 const stageOf = (s: Site) => (isQuiet(s.status) ? s.status : "live");
 
+/** The words of the accounts module, for what it says about each site. */
+const ACCESS_OPTIONS = [["registrar", "Domain"], ["hosting", "Hosting"], ["dns", "DNS"], ["email_hosting", "Email hosting"], ["other", "Other accounts"]].map(([value, label]) => ({ value: value!, label: label! }));
+
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
 const choices = (pairs: (readonly [string, string])[]) => [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort(byLabel);
 
 export const rowId = (siteId: string) => `site-${siteId}`;
 
-export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: string[]; /** When each site was last worked on. Null for people who don't see that. */ worked: Record<string, { text: string; exact: string }> | null }) {
+export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; dates: string[]; /** What we can't get into, by site. */ noAccess: Record<string, string[]>; /** When each site was last worked on. Null for people who don't see that. */ worked: Record<string, { text: string; exact: string }> | null }) {
   const { values: f, change } = useFilters(KEYS);
   const show = showOf(f.status);
   const name = (pick: (s: Site) => string | null) => choices(sites.flatMap((s) => { const n = pick(s); return n ? [[n, n] as const] : []; }));
@@ -52,6 +55,7 @@ export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: str
     { key: "registrar", label: "Registrar", all: "Any registrar", options: name((s) => s.registrar) },
     { key: "hosting", label: "Host", all: "Any host", options: name((s) => s.hosting) },
     { key: "stage", label: "Stage", all: "Any stage", options: STAGE_OPTIONS.filter((o) => sites.some((s) => stageOf(s) === o.value)) },
+    { key: "noaccess", label: "We don't have access to", all: "Any site", options: ACCESS_OPTIONS.filter((o) => sites.some((s) => noAccess[s.id]?.includes(o.value))) },
   ] as const;
   // A name that is not on the list any more, from an old link, would hide everything without a way to see why.
   const chosen = menus.filter((m) => m.options.some((o) => o.value === f[m.key]));
@@ -64,7 +68,8 @@ export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: str
       (!on("user") || !!s.team?.some((t) => t.id === f.user)) &&
       (!on("registrar") || s.registrar === f.registrar) &&
       (!on("hosting") || s.hosting === f.hosting) &&
-      (!on("stage") || stageOf(s) === f.stage),
+      (!on("stage") || stageOf(s) === f.stage) &&
+      (!on("noaccess") || !!noAccess[s.id]?.includes(f.noaccess)),
   );
   const shown = found.filter(SHOWS.find((s) => s.value === show)!.has);
   const offered = COLUMNS.filter(([key]) => key !== "worked" || worked);
@@ -96,7 +101,7 @@ export function SitesTable({ sites, dates, worked }: { sites: Site[]; dates: str
                 <SelectMenu label={m.label} value={on(m.key)} onValueChange={(v) => change({ [m.key]: v })} options={[{ value: "", label: m.all }, ...m.options]} className="w-full min-w-0 [&>span:first-child]:truncate" />
               </div>
             ))}
-            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "", stage: "" })}>Clear the filters</Button>}
+            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "", stage: "", noaccess: "" })}>Clear the filters</Button>}
           </div>
         </Popover>
       </FilterChips>

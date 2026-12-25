@@ -54,6 +54,24 @@ export const vaultAccountSites = pgTable(
   (t) => [unique().on(t.siteId, t.role), index().on(t.accountId)],
 );
 
+/** "This site doesn't belong to this account", so it isn't linked by itself again. */
+export const vaultLinkRefusals = pgTable(
+  "vault_link_refusals",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    accountId: uuid()
+      .notNull()
+      .references(() => vaultAccounts.id),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id),
+    role: text({ enum: SITE_ROLES }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.siteId, t.role, t.accountId)],
+);
+
 /** Who may see the password: a person, or everyone in a team. */
 export const vaultAccess = pgTable(
   "vault_access",

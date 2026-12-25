@@ -68,6 +68,8 @@ export const ACTIONS: Record<string, string> = {
   "vault.update": "changed the account",
   "vault.access": "changed who can see the password of",
   "vault.link": "linked a site to the account",
+  "vault.confirm": "confirmed the sites of the account",
+  "vault.auto_link": "linked a site by itself to the account",
   "vault.unlink": "unlinked a site from the account",
   "vault.archive": "archived the account",
   "vault.restore": "restored the account",

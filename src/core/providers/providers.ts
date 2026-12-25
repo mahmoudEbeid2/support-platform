@@ -1,4 +1,7 @@
 import { getDomain } from "tldts";
+import { fold, sameName } from "./same";
+
+export { sameName };
 
 /**
  * The names we show for registrars, hosts, DNS and email. To add one, add a line:
@@ -90,8 +93,15 @@ export const PROVIDERS: Provider[] = [
   { name: "Rackspace Email", mx: ["emailsrvr.com"] },
   { name: "Mimecast", mx: [/(^|\.)mimecast\.[a-z.]+$/] },
   { name: "Proofpoint", mx: ["pphosted.com", "ppe-hosted.com"] },
-  { name: "Google Workspace", mx: ["google.com", "googlemail.com"] },
-  { name: "Microsoft 365", mx: ["outlook.com", "mx.microsoft"] },
+  { name: "Google Workspace", mx: ["google.com", "googlemail.com"], url: "https://admin.google.com" },
+  { name: "Microsoft 365", mx: ["outlook.com", "mx.microsoft"], url: "https://admin.microsoft.com" },
+
+  // Only for accounts: nothing on a site tells about them
+  { name: "Figma", url: "https://www.figma.com" },
+  { name: "Canva", url: "https://www.canva.com" },
+  { name: "Adobe", url: "https://account.adobe.com" },
+  { name: "Dropbox", url: "https://www.dropbox.com" },
+  { name: "GitHub", url: "https://github.com" },
 
   // Clouds that also announce the addresses of others
   { name: "Hetzner", match: /hetzner/, asn: [24940, 213230], ns: [/(^|\.)(hetzner|your-server|first-ns|second-ns)\.(com|de)$/], mx: ["your-server.de"], url: "https://www.hetzner.com" },
@@ -101,12 +111,6 @@ export const PROVIDERS: Provider[] = [
   { name: "Microsoft", match: /microsoft/, asn: [8075], ns: [/(^|\.)azure-dns\.(com|net|org|info)$/], url: "https://portal.azure.com" },
   { name: "Amazon", match: /amazon/, asn: [16509, 14618], ns: [/\.awsdns-\d+\.[a-z.]+$/], mx: ["amazonaws.com", "awsapps.com"], url: "https://console.aws.amazon.com" },
 ];
-
-/** Lower case, without accents or the Turkish dotless i. */
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı", "i").trim();
-/** "Foo, Inc." and "FOO INC" are the same company. */
-const key = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, "");
-export const sameName = (a: string, b: string) => key(a) === key(b);
 
 const ends = (host: string, list: (string | RegExp)[] | undefined) =>
   list?.some((e) => (typeof e === "string" ? host === e || host.endsWith(`.${e}`) : e.test(host))) ?? false;
@@ -172,3 +176,8 @@ const FIELD = { registrar: "match", hosting: "match", dns: "ns", email: "mx" } a
 /** Suggestions for the forms. */
 export const knownNames = (kind: ProviderKind) =>
   PROVIDERS.filter((p) => p[FIELD[kind]] && !(kind === "hosting" && p.proxy)).map((p) => p.name).sort((a, b) => a.localeCompare(b));
+/** All of them, with where to log in. For the form of an account. */
+export const allProviders = () => PROVIDERS.map((p) => ({ name: p.name, url: p.url ?? null })).sort((a, b) => a.name.localeCompare(b.name));
+
+/** Who runs what for a site, the likeliest name first. Empty: nobody knows. */
+export type ProviderNames = Record<ProviderKind, string[]>;

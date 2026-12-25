@@ -12,7 +12,7 @@ import { forgetBootstrap } from "@/modules/monitoring/domain/lookup";
 import { parseMy, parseRdap, parseTr } from "@/modules/monitoring/domain/parse";
 import { refreshDomains, type RefreshDeps } from "@/modules/monitoring/domain/refresh";
 import { originName, parseAsName, parseIpRdap, parseOrigin, serverFor, type AsInfo } from "@/modules/monitoring/providers/ip";
-import { dnsName, emailName, hostOf, knownNames, registrarName, type IpOwner } from "@/modules/monitoring/providers/providers";
+import { dnsName, emailName, hostOf, knownNames, registrarName, type IpOwner } from "@/core/providers/providers";
 import { getSiteProviders, listProviderNames, saveManualProvider, saveWhereWePay } from "@/modules/monitoring/providers/service";
 import { listRenewals } from "@/modules/monitoring/renewals";
 import { ipInfo, siteProviders } from "@/modules/monitoring/schema";

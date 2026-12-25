@@ -12,7 +12,7 @@ import { getMember } from "@/core/users/service";
 import { isUuid } from "@/core/validation";
 import { Crumb } from "@/ui/crumbs";
 import { ActionButton, SettingsForm } from "@/ui/form";
-import { Badge, Card, Field, PageHeader, Select } from "@/ui/kit";
+import { Badge, Card, Field, LinkButton, PageHeader, Select } from "@/ui/kit";
 import { SitePicker } from "@/ui/pick-list";
 import { MemberStatus } from "../users-table";
 
@@ -41,6 +41,7 @@ export default async function UserPage({ params }: PageProps<"/admin/users/[id]"
         title={member.name || member.email}
         sub={<div className="flex flex-wrap items-center gap-2">{member.name && <span className="wrap-anywhere">{member.email}</span>}<Badge>{member.role}</Badge><MemberStatus status={member.status} /></div>}
       >
+        {can(user, "vault.manage") && <LinkButton href={`/accounts/log?user=${member.userId}`} variant="secondary">Access report</LinkButton>}
         {member.status === "active" && <ActionButton action={sendResetAction.bind(null, id)} confirm={`Email ${member.email} a link to choose a new password?`}>Send password reset</ActionButton>}
         {!self && (member.status === "active" ? (
           <ActionButton variant="danger" done="Disabled. They are signed out." action={setMemberStatusAction.bind(null, id, "disabled")} confirm={`Disable ${member.email}? They are signed out everywhere at once. You can enable them again.`}>Disable</ActionButton>

@@ -22,6 +22,7 @@ import { QuestionCard } from "@/ui/question";
 import { DaysLeft } from "@/ui/status";
 import { Timeline } from "@/ui/timeline";
 import { UptimeBar } from "@/ui/uptime";
+import { accountsOf } from "./accounts-of";
 import { loadSite, loadSummary } from "./load";
 import { SiteCard } from "./site-card";
 
@@ -32,14 +33,15 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
   const { user, site } = loaded;
   const summary = await loadSummary(site.id);
   const resource = { siteId: site.id };
-  const [providers, work, requests] = await Promise.all([
+  const [providers, work, requests, accounts] = await Promise.all([
     summary && getSiteProviders(user, site.id),
     can(user, "worklog.read", resource) ? getWorkSummary(user, site.id) : null,
     can(user, "tickets.read", resource) ? openRequests(user, site.id) : null,
+    accountsOf(user, site.id),
   ]);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
-      <SiteCard {...loaded} providers={providers} work={work} />
+      <SiteCard {...loaded} providers={providers} work={work} accounts={accounts} />
       {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} /> : (
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <Notice tone="warn">You don&apos;t see the checks of this site.</Notice>

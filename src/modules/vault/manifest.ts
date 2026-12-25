@@ -16,12 +16,16 @@ export const vaultManifest: ModuleManifest = {
     developer: ["vault.read", "vault.reveal"],
     designer: ["vault.read"],
   },
-  nav: [],
+  nav: [
+    { label: "Accounts", href: "/accounts", icon: "key", permission: "vault.read", order: 25, keywords: "vault passwords logins hosting registrar" },
+    { label: "Add account", href: "/accounts?add=1", icon: "plus", permission: "vault.manage", order: 65, searchOnly: true, keywords: "new password login" },
+    { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
+  ],
   siteTabs: [],
   kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" } },
   events: {
     "vault.limit": {
-      severity: "critical", readPermission: "vault.manage", kind: "vault.limit", path: () => "/admin/activity", history: false,
+      severity: "critical", readPermission: "vault.manage", kind: "vault.limit", path: () => "/accounts/log", history: false,
       render: (e, { link, date }) => ({
         title: `🔴 ${e.payload.who} opened ${REVEALS_PER_HOUR} passwords or codes in one hour`,
         lines: ["They can't open more until the hour is over.", `At: ${date(e.createdAt)}`, "If you didn't expect this, disable the user and change those passwords."],

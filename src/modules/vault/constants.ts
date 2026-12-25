@@ -5,6 +5,10 @@ export const KIND_LABELS: Record<AccountKind, string> = { registrar: "Domains", 
 /** What an account does for a site. A site has at most one account for each. */
 export const SITE_ROLES = ["registrar", "hosting", "dns", "email_hosting", "other"] as const;
 export type SiteRole = (typeof SITE_ROLES)[number];
+export const ROLE_LABELS: Record<SiteRole, string> = { registrar: "Domain", hosting: "Hosting", dns: "DNS", email_hosting: "Email hosting", other: "Other" };
+/** The ones we find out by looking at a site. */
+export const FOUND_ROLES = ["registrar", "hosting", "dns", "email_hosting"] as const satisfies SiteRole[];
+export type FoundRole = (typeof FOUND_ROLES)[number];
 
 export const ACCESS_STATUSES = ["have_access", "no_access", "unknown"] as const;
 export type AccessStatus = (typeof ACCESS_STATUSES)[number];

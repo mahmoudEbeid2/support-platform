@@ -1,15 +1,16 @@
-import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
 import { db, type Executor } from "@/core/db/client";
 import { UserError } from "@/core/errors";
+import { runHooks } from "@/core/modules/hooks";
 import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
 import { dnsLine } from "../dns-values";
 import { emptyToNull, optionalHttpUrl } from "@/core/validation";
 import { siteProviders } from "../schema";
-import { providerUrl, tidyName, type ProviderKind } from "./providers";
+import { NO_MAIL, OWN_DNS, OWN_MAIL, providerUrl, tidyName, type ProviderKind, type ProviderNames } from "@/core/providers/providers";
 
 export const PROVIDER_KINDS = ["registrar", "hosting", "dns", "email"] as const satisfies ProviderKind[];
 export type ProviderRow = typeof siteProviders.$inferSelect;
@@ -48,6 +49,35 @@ export function effectiveProviders(row: ProviderRow | null, site: SiteRef): Reco
     proxy,
     reseller: domain?.reseller ?? null,
   };
+}
+
+/** For finding the account that belongs to each. What nobody has an account for is left out. */
+export function accountNames(row: ProviderRow | null, site: SiteRef): ProviderNames {
+  const p = effectiveProviders(row, site);
+  const real = (...names: (string | null | undefined)[]) => names.filter((n): n is string => !!n && ![OWN_DNS, OWN_MAIL, NO_MAIL].includes(n));
+  return {
+    // A domain that was bought through a reseller is managed there.
+    registrar: p.registrar.source === "manual" ? real(p.registrar.name) : real(p.reseller, p.registrar.name),
+    hosting: p.proxy && p.hosting.source === "auto" ? [] : real(p.hosting.name),
+    dns: real(p.dns.name),
+    email: real(p.email.name),
+  };
+}
+
+/** The same for one site. */
+export const listProviderNamesOf = async (user: CurrentUser, siteId: string): Promise<ProviderNames> =>
+  (await listProviderNamesBySite(user, siteId))[0]?.names ?? { registrar: [], hosting: [], dns: [], email: [] };
+
+/** Who runs what, for every site this person sees. */
+export async function listProviderNamesBySite(user: CurrentUser, siteId?: string) {
+  if (!can(user, "monitoring.read")) return [];
+  const rows = await db
+    .select({ id: sites.id, name: sites.name, domain: sites.domain, registrableDomain: sites.registrableDomain, url: sites.url, row: siteProviders })
+    .from(sites)
+    .leftJoin(siteProviders, eq(siteProviders.siteId, sites.id))
+    .where(and(siteScope(user), siteId ? eq(sites.id, siteId) : isNull(sites.archivedAt)))
+    .orderBy(asc(sites.name));
+  return rows.map(({ id, name, domain, row, ...site }) => ({ id, name, domain, names: accountNames(row, site) }));
 }
 
 /** Where we pay for a domain. */
@@ -171,6 +201,7 @@ export async function saveManualProvider(user: CurrentUser, siteId: string, kind
       // The notes can hold a login name, so the log only says that they changed.
       data: { ...diff<Record<string, unknown>>({ [kind]: old[`${kind}Manual`] }, { [kind]: name }), ...(old[`${kind}Notes`] !== notes && { notesChanged: true }) },
     });
+    await runHooks(tx, user.workspace.id, "providersKnown", site, accountNames({ ...old, [`${kind}Manual`]: name }, site));
   });
 }
 

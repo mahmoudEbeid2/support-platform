@@ -1,7 +1,7 @@
 import { Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { saveManualProviderAction, saveWhereWePayAction } from "@/modules/monitoring/actions";
-import { knownNames, type ProviderKind } from "@/modules/monitoring/providers/providers";
+import { knownNames, type ProviderKind } from "@/core/providers/providers";
 import type { getSiteProviders } from "@/modules/monitoring/providers/service";
 import { FormDialog } from "@/ui/form";
 import { Field, Input, Textarea } from "@/ui/kit";

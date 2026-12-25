@@ -6,11 +6,14 @@ import { quickLinks } from "@/modules/monitoring/quick-links";
 import { Company } from "@/modules/monitoring/ui/bought-at";
 import { EditPay, EditProvider, ProviderValue, Sourced, type Providers } from "@/modules/monitoring/ui/site-providers";
 import type { getWorkSummary } from "@/modules/worklog/service";
+import type { FoundRole } from "@/modules/vault/constants";
+import { SiteAccountLine } from "@/modules/vault/ui/site-account";
 import { LastWork } from "@/modules/worklog/ui/work-list";
 import { Dialog } from "@/ui/dialog";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Avatar, Badge, Details, LinkButton, Notice, textLink } from "@/ui/kit";
+import type { AccountsOf } from "./accounts-of";
 import type { loadSite } from "./load";
 
 type Loaded = Awaited<ReturnType<typeof loadSite>>;
@@ -35,18 +38,23 @@ const Row = ({ label, edit, children }: { label: string; edit?: ReactNode; child
 
 const none = (text: string) => <span className="text-hint">{text}</span>;
 
-/** Who, where, and the links: what people look for first. `providers` is null for people who don't see the monitoring, `work` for those who don't see the work log. */
-export function SiteCard({ user, site, providers, work }: Loaded & { providers: Providers | null; work: WorkSummary | null }) {
+/** Who, where, and the links: what people look for first. `providers` is null for people who don't see the monitoring, `work` for those who don't see the work log, `accounts` for those who don't see those. */
+export function SiteCard({ user, site, providers, work, accounts }: Loaded & { providers: Providers | null; work: WorkSummary | null; accounts: AccountsOf | null }) {
   const resource = { siteId: site.id };
   const manage = can(user, "monitoring.renewals.manage", resource);
   const edit = (label: string) => can(user, "core.sites.write", resource) && (
     <LinkButton href={`/sites/${site.id}/edit`} variant="ghost" size="icon" className="size-7" aria-label={label} title={label}><Pencil /></LinkButton>
   );
   const provider = (kind: Providers["items"][number]["kind"]) => providers!.items.find((p) => p.kind === kind)!;
+  const account = (role: FoundRole) => accounts && (
+    <SiteAccountLine site={{ id: site.id, name: site.name }} role={role} account={accounts.linked.find((l) => l.role === role) ?? null} manage={accounts.manage?.[role] ?? null} />
+  );
+  const ROLES = { registrar: "registrar", hosting: "hosting", dns: "dns", email: "email_hosting" } as const;
   const providerRow = (label: string, kind: Parameters<typeof provider>[0]) => (
     <Row label={label} edit={manage && <EditProvider compact siteId={site.id} provider={provider(kind)} />}>
       <ProviderValue provider={provider(kind)} hidden={kind === "hosting" && !!providers!.proxy && provider(kind).source === "auto"} />
       {provider(kind).notes && <p className="type-hint wrap-anywhere text-muted">Account: {provider(kind).notes}</p>}
+      {account(ROLES[kind])}
     </Row>
   );
   const links = site.internal ? quickLinks({ url: site.url, platform: site.platform, links: site.links, payUrl: providers?.pay?.url ?? null }) : null;
@@ -83,10 +91,10 @@ export function SiteCard({ user, site, providers, work }: Loaded & { providers: 
           <Section title="Where it lives">
             {providerRow("Hosting", "hosting")}
             {providerRow("DNS provider", "dns")}
-            {providerRow("Email provider", "email")}
+            {providerRow("Email hosting", "email")}
           </Section>
           <Section title="Domain">
-            {providerRow("Bought at", "registrar")}
+            {providerRow("Domain bought at", "registrar")}
             {providers.reseller && <Row label="Through the reseller"><Sourced source="auto" detail={providers.reseller.raw !== providers.reseller.name ? providers.reseller.raw : null}>{providers.reseller.name}</Sourced></Row>}
             {pay && (
               <Row label="We pay at" edit={<EditPay compact siteId={site.id} pay={pay} />}>

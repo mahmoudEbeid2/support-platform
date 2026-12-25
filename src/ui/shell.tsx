@@ -1,6 +1,6 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -17,7 +17,7 @@ import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
 import { Tooltip } from "./tooltip";
 
-const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket };
+const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound };
 interface Page { label: string; href: string; icon: string; keywords?: string }
 interface Nav { main: Page[]; admin: Page[]; searchOnly: Page[] }
 interface Person { name: string; email: string; role: string }

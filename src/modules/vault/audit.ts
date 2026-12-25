@@ -1,10 +1,10 @@
-import { and, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ForbiddenError } from "@/core/errors";
 import { emitEvent } from "@/core/events/service";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { REVEALS_PER_HOUR, type VaultAction } from "./constants";
-import { vaultEvents } from "./schema";
+import { vaultAccounts, vaultEvents } from "./schema";
 
 export interface Item {
   type: "account" | "mailbox";
@@ -42,4 +42,17 @@ export async function listVaultEvents(user: CurrentUser, f: { userId?: string; i
     .where(and(eq(vaultEvents.workspaceId, user.workspace.id), f.userId ? eq(vaultEvents.userId, f.userId) : undefined, f.itemId ? eq(vaultEvents.itemId, f.itemId) : undefined))
     .orderBy(desc(vaultEvents.createdAt))
     .limit(f.limit ?? 500);
+}
+
+/** Every account a person looked into, and whether they would still get in with what they saw. */
+export async function openedBy(user: CurrentUser, userId: string) {
+  if (!can(user, "vault.manage")) throw new ForbiddenError();
+  const rows = await db
+    .select({ id: vaultEvents.itemId, type: vaultEvents.itemType, name: sql<string>`(array_agg(${vaultEvents.itemName} order by ${vaultEvents.createdAt} desc))[1]`, last: max(vaultEvents.createdAt), changedAt: vaultAccounts.passwordChangedAt, hasPassword: sql<boolean>`${vaultAccounts.secretEnc} is not null` })
+    .from(vaultEvents)
+    .leftJoin(vaultAccounts, eq(vaultAccounts.id, vaultEvents.itemId))
+    .where(and(eq(vaultEvents.workspaceId, user.workspace.id), eq(vaultEvents.userId, userId), inArray(vaultEvents.action, ["reveal", "copy", "totp"])))
+    .groupBy(vaultEvents.itemId, vaultEvents.itemType, vaultAccounts.id)
+    .orderBy(desc(max(vaultEvents.createdAt)));
+  return rows.map(({ changedAt, hasPassword, ...r }) => ({ ...r, last: r.last!, sameSince: hasPassword && (!changedAt || changedAt <= r.last!) }));
 }

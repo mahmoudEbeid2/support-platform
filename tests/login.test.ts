@@ -33,12 +33,14 @@ afterEach(() => void vi.unstubAllEnvs());
 
 describe("without email sending", () => {
   it("needs both settings", async () => {
-    expect(await emailConfigured()).toBe(true);
+    // Other test files save settings for their own workspaces at the same time.
+    const { workspace } = await setupWorkspace();
+    expect(await emailConfigured(workspace.id)).toBe(true);
     vi.stubEnv("EMAIL_FROM", "");
-    expect(await emailConfigured()).toBe(false);
+    expect(await emailConfigured(workspace.id)).toBe(false);
     vi.stubEnv("EMAIL_FROM", "support@support.test");
     vi.stubEnv("RESEND_API_KEY", "");
-    expect(await emailConfigured()).toBe(false);
+    expect(await emailConfigured(workspace.id)).toBe(false);
   });
 
   it("the sign-in page only offers what works", () => {

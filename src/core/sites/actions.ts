@@ -4,6 +4,9 @@ import { after } from "next/server";
 import { z } from "zod";
 import { errorMessage, formFields, formJson, mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
+import { runJobNow } from "@/core/jobs/service";
+import { can } from "@/core/permissions/can";
+import { jobDefs } from "@/registry";
 import type { Stage } from "./constants";
 import type { Discovery } from "./discovery";
 import { refreshIcon } from "./icons";
@@ -41,9 +44,13 @@ export async function discoverAction(domain: string): Promise<{ error: string } 
 export async function createSiteAction(_: FormState, fd: FormData) {
   return mutate(async () => {
     const discovery = discoverySchema.parse(formJson(fd, "discovery"));
-    const site = await createSite(await requireUser(), readSite(fd), { discovery, stage: String(fd.get("stage") || "live") as Stage });
+    const user = await requireUser();
+    const site = await createSite(user, readSite(fd), { discovery, stage: String(fd.get("stage") || "live") as Stage });
     // Nobody has to wait for it. If it fails, the hourly job looks again.
     after(() => refreshIcon(site).catch((err) => console.error("site icon", err)));
+    after(async () => {
+      for (const job of jobDefs.values()) if (job.onNewSite && can(user, "core.jobs.run", { siteId: site.id })) await runJobNow(user, job.key, site.id).catch((err) => console.error("new site", job.key, (err as Error).message));
+    });
     await redirectWith(`/sites/${site.id}`, "Site added. Its first check runs in a few minutes.");
   });
 }

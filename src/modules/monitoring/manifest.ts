@@ -263,7 +263,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     },
     {
       key: "monitoring.whois_refresh", label: "Domain lookup", cron: "20 4 * * *",
-      perSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 3000, retries: 0,
+      perSite: true, onNewSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 3000, retries: 0,
     },
     { key: "monitoring.cleanup", label: "Monitoring cleanup", cron: "45 3 * * *", timeoutSeconds: 300, retries: 2 },
   ],

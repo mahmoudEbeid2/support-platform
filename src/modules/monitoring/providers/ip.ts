@@ -5,7 +5,7 @@ import { db } from "@/core/db/client";
 import type { Fetcher } from "@/core/http/safe-fetch";
 import { rdapServices } from "../domain/lookup";
 import { ipInfo } from "../schema";
-import type { IpOwner } from "./providers";
+import type { IpOwner } from "@/core/providers/providers";
 
 /* ---------- RDAP: who owns the address ---------- */
 

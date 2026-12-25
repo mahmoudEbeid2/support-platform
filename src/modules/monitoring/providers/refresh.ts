@@ -6,13 +6,15 @@ import { db } from "@/core/db/client";
 import { emitEvent } from "@/core/events/service";
 import { describeError, isPublicIp } from "@/core/http/safe-fetch";
 import type { JobError } from "@/core/jobs/schema";
+import { runHooks } from "@/core/modules/hooks";
 import { sites } from "@/core/sites/schema";
 import type { DomainData } from "../domain/parse";
 import { distinct } from "../dns-values";
 import { liveRecords, type DnsRecords } from "../hourly/dns-records";
 import { siteProviders } from "../schema";
 import { askIp, cachedIp, ipServer, liveAsn, type IpDeps } from "./ip";
-import { dnsName, emailName, hostOf, registrarName, sameName, type IpOwner } from "./providers";
+import { accountNames } from "./service";
+import { dnsName, emailName, hostOf, registrarName, sameName, type IpOwner } from "@/core/providers/providers";
 
 export interface ProviderRecords extends DnsRecords {
   aaaa(host: string): Promise<string[]>;
@@ -178,7 +180,7 @@ async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Da
   const host = new URL(site.url).hostname;
   await db.transaction(async (tx) => {
     // Edited while we were looking: this answer is about the old address.
-    const [live] = await tx.select({ id: sites.id }).from(sites).where(and(eq(sites.id, site.id), eq(sites.registrableDomain, site.domain), eq(sites.url, site.url)));
+    const [live] = await tx.select().from(sites).where(and(eq(sites.id, site.id), eq(sites.registrableDomain, site.domain), eq(sites.url, site.url)));
     if (!live) return;
     await tx.insert(siteProviders).values({ siteId: site.id, workspaceId, domain: site.domain, host }).onConflictDoNothing();
     const [row] = await tx.select().from(siteProviders).where(eq(siteProviders.siteId, site.id)).for("update");
@@ -239,5 +241,6 @@ async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Da
       }
     }
     await tx.update(siteProviders).set(next).where(eq(siteProviders.siteId, site.id));
+    if (!live.archivedAt) await runHooks(tx, workspaceId, "providersKnown", live, accountNames({ ...old, ...next }, live));
   });
 }

@@ -1,0 +1,19 @@
+import type { listVaultEvents } from "@/modules/vault/audit";
+import type { VaultAction } from "@/modules/vault/constants";
+import { formatDate } from "@/ui/format";
+import { RelativeTime } from "@/ui/health";
+
+export type VaultEvent = Awaited<ReturnType<typeof listVaultEvents>>[number];
+
+export const VAULT_WORDS: Record<VaultAction, string> = {
+  reveal: "opened the password or notes of", copy: "copied from", totp: "saw a 2FA code of", share_create: "made a share link for", share_open: "opened a share link of",
+  create: "added", edit: "changed", access: "changed who can see", archive: "archived", restore: "restored",
+};
+
+/** `short`: on the page of the account itself. */
+export const EventLine = ({ event: e, tz, short }: { event: VaultEvent; tz: string; short?: boolean }) => (
+  <li>
+    <p className="break-words text-fg-2"><span className="font-medium text-fg">{e.actor}</span> {VAULT_WORDS[e.action]} {short ? "it" : e.itemName}</p>
+    <p className="type-hint text-hint"><RelativeTime date={e.at} exact={formatDate(e.at, tz)} />{e.ip && <> · <span className="num">{e.ip}</span></>}</p>
+  </li>
+);

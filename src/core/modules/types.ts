@@ -1,3 +1,4 @@
+import type { ProviderNames } from "@/core/providers/providers";
 import type { ShownPage } from "@/core/pages/findings";
 import type { ZodType } from "zod";
 import type { Tx } from "@/core/db/client";
@@ -113,6 +114,8 @@ export interface JobDef {
   cron: string;
   /** Allows "Run now" for a single site. */
   perSite?: boolean;
+  /** Runs for a site as soon as it is added. */
+  onNewSite?: true;
   /** Alert the admins when there was no successful run for this long. */
   staleAfterMinutes?: number;
   timeoutSeconds: number;
@@ -186,6 +189,8 @@ export interface ModuleHooks {
   /** Someone said "I'm on it". */
   eventAcked?(tx: Tx, user: CurrentUser, event: EventFacts): Promise<void>;
   workDone?(tx: Tx, work: WorkDone): Promise<void>;
+  /** We looked who runs a site, or someone wrote it down. */
+  providersKnown?(tx: Tx, site: { id: string; workspaceId: string; domain: string }, names: ProviderNames): Promise<void>;
   /** The site alerts from now on. `fresh`: it went live, so what was normal while it was built doesn't count any more. */
   siteLive?(tx: Tx, site: { id: string; workspaceId: string }, o: { fresh: boolean }): Promise<void>;
 }
