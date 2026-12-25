@@ -7,9 +7,10 @@ import type { ProviderNames } from "@/core/providers/providers";
 import { accountNames, listProviderNamesBySite, saveManualProvider } from "@/modules/monitoring/providers/service";
 import { siteProviders } from "@/modules/monitoring/schema";
 import { listVaultEvents, openedBy } from "@/modules/vault/audit";
+import { logItemCopy } from "@/modules/vault/items";
 import { candidates, foundOf, suggest, type FoundSite } from "@/modules/vault/match";
 import { vaultAccess, vaultAccountSites, vaultLinkRefusals } from "@/modules/vault/schema";
-import { confirmLinks, getAccount, linkSite, linkSites, listAccounts, logCopy, noAccessBySite, saveAccount, setAccountArchived, unlinkSite, withoutAccount, type AccountInput } from "@/modules/vault/service";
+import { confirmLinks, getAccount, linkSite, linkSites, listAccounts, noAccessBySite, saveAccount, setAccountArchived, unlinkSite, withoutAccount, type AccountInput } from "@/modules/vault/service";
 import { addSite, setupWorkspace } from "./helpers";
 
 let ws: Awaited<ReturnType<typeof setupWorkspace>>;
@@ -175,7 +176,7 @@ describe("accounts and their sites", () => {
     const { ctx: owner } = ws.owner;
     const id = await saveAccount(owner, null, input("Natro"));
     await new Promise((r) => setTimeout(r, 5));
-    await logCopy(owner, id);
+    await logItemCopy(owner, { type: "account", id });
     expect(await openedBy(owner, owner.id)).toMatchObject([{ id, name: "Natro account", sameSince: true }]);
     await new Promise((r) => setTimeout(r, 5));
     await saveAccount(owner, id, input("Natro", { name: "Renamed", password: "fake-password-456" }));

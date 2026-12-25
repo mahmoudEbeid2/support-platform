@@ -22,10 +22,12 @@ export interface SiteAccount {
 const small = "type-hint rounded-control text-brand hover:underline disabled:opacity-50";
 
 /** The account behind one thing of a site. `manage`: the accounts to choose from, null for people who only look. */
-export function SiteAccountLine({ site, role, account: a, manage }: {
+export function SiteAccountLine({ site, role, account: a, manage, change }: {
   site: { id: string; name: string };
   role: SiteRole;
   account: SiteAccount | null;
+  /** Offers another account also for one that is confirmed. */
+  change?: boolean;
   manage: { likely: Choice[]; others: Choice[]; /** The form for a new one, filled in. */ add: string } | null;
 }) {
   const [pending, run] = useAction();
@@ -40,6 +42,7 @@ export function SiteAccountLine({ site, role, account: a, manage }: {
             {manage && <><button type="button" disabled={pending} className={small} onClick={() => run(() => confirmLinksAction([a.linkId]))}>Confirm</button>{choose("Change")}</>}
           </p>
         )}
+        {a.confirmed && change && manage && <p>{choose("Change")}</p>}
       </div>
     );
   }

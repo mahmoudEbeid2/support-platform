@@ -6,6 +6,7 @@ import { getLiveStatus, getSystemWarnings } from "@/core/jobs/service";
 import { can } from "@/core/permissions/can";
 import { navFor } from "@/core/permissions/nav";
 import { listSites } from "@/core/sites/service";
+import { searchVault } from "@/modules/vault/search";
 import { PasswordPrompt } from "@/ui/confirm-password";
 import { FlashToast } from "@/ui/flash";
 import { Notice } from "@/ui/kit";
@@ -14,11 +15,12 @@ import { Shell } from "@/ui/shell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [warnings, live, sites, inbox, jar] = await Promise.all([
+  const [warnings, live, sites, inbox, vault, jar] = await Promise.all([
     can(user, "core.jobs.read") ? getSystemWarnings(user) : [],
     getLiveStatus(user),
     can(user, "core.sites.read") ? listSites(user) : [],
     getInbox(user),
+    can(user, "vault.read") ? searchVault(user) : [],
     cookies(),
   ]);
   return (
@@ -26,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       title={user.workspace.name}
       nav={navFor(user)}
       sites={sites.map(({ id, name, domain }) => ({ id, name, domain }))}
+      found={vault}
       person={{ name: user.name, email: user.email, role: user.role.name }}
       live={live}
       inbox={inbox}

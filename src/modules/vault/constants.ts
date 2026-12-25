@@ -21,3 +21,9 @@ export type VaultAction = (typeof VAULT_ACTIONS)[number];
 export const REVEALS_PER_HOUR = 30;
 /** How long a revealed password stays on the screen. */
 export const SHOWN_SECONDS = 30;
+
+export const SECURITIES = ["ssl", "starttls", "none"] as const;
+export type Security = (typeof SECURITIES)[number];
+export const SECURITY_LABELS: Record<Security, string> = { ssl: "SSL/TLS", starttls: "STARTTLS", none: "None" };
+export const INCOMING_TYPES = ["imap", "pop3"] as const;
+export type IncomingType = (typeof INCOMING_TYPES)[number];

@@ -6,10 +6,11 @@ import { withPassword } from "@/ui/confirm-password";
 import { Button } from "@/ui/kit";
 import { toast } from "@/ui/toast";
 import { logCopyAction, revealAction, type Revealed } from "../actions";
+import type { ItemRef } from "../items";
 import { SHOWN_SECONDS } from "../constants";
 
 /** Closed until someone asks. It is fetched then, shown for a short time, and forgotten. */
-export function Secret({ accountId, field, canOpen }: { accountId: string; field: "secret" | "notes"; canOpen: boolean }) {
+export function Secret({ item, field, canOpen }: { item: ItemRef; field: "secret" | "notes"; canOpen: boolean }) {
   const [text, setText] = useState<string | null>(null);
   const [left, setLeft] = useState(0);
   const [pending, start] = useTransition();
@@ -27,7 +28,7 @@ export function Secret({ accountId, field, canOpen }: { accountId: string; field
   }, [shown]);
 
   const open = async () => {
-    const result = (await withPassword(() => revealAction(accountId, field))) as Revealed | null;
+    const result = (await withPassword(() => revealAction(item, field))) as Revealed | null;
     if (result?.text === undefined) toast.error(result?.error ?? "Something went wrong. Try again.");
     return result?.text ?? null;
   };
@@ -46,7 +47,7 @@ export function Secret({ accountId, field, canOpen }: { accountId: string; field
       return;
     }
     toast.success(`The ${what} is copied.`);
-    await logCopyAction(accountId);
+    await logCopyAction(item);
   });
 
   return (

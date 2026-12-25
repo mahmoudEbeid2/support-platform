@@ -1,0 +1,106 @@
+import { Archive, ExternalLink, Mail, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { vaultProblem } from "@/core/secrets/crypto";
+import { setMailboxArchivedAction } from "@/modules/vault/actions";
+import { FOUND_ROLES, ROLE_LABELS, type SiteRole } from "@/modules/vault/constants";
+import { accessOf } from "@/modules/vault/items";
+import { listMailboxes, type MailboxView } from "@/modules/vault/mailboxes";
+import { accessOptions } from "@/modules/vault/service";
+import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
+import { ImportMailboxes, MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
+import { Secret } from "@/modules/vault/ui/secret";
+import { SiteAccountLine } from "@/modules/vault/ui/site-account";
+import { CopyButton } from "@/ui/copy-button";
+import { ActionButton } from "@/ui/form";
+import { Button, Card, Details, Notice, textLink } from "@/ui/kit";
+import { accountsOf } from "../accounts-of";
+import { loadTab } from "../load";
+
+const out = (label: string, url: string) => <a href={url} target="_blank" rel="noreferrer" className={`${textLink} inline-flex items-center gap-1 wrap-anywhere`}>{label} <ExternalLink size={14} aria-hidden className="shrink-0" /></a>;
+
+export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id]/accounts">) {
+  const { user, site, may } = await loadTab((await params).id, "vault.read");
+  const manage = may("vault.manage");
+  const [accounts, boxes, old] = await Promise.all([accountsOf(user, site.id), listMailboxes(user, { siteId: site.id }), manage ? listMailboxes(user, { siteId: site.id, archived: true }) : []]);
+  const [options, given] = manage ? await Promise.all([accessOptions(user), accessOf(user, "mailbox", boxes.map((b) => b.id))]) : [null, {}];
+  const { linked, found, manage: choices, accounts: list } = accounts!;
+  const problem = vaultProblem();
+  const mailSite: MailSite = { id: site.id, domain: site.registrableDomain, provider: found.email_hosting?.[0] ?? "" };
+  const ref = { id: site.id, name: site.name };
+  const row = (role: SiteRole, key: string, line: ReactNode, company: string | undefined, accountId?: string) => {
+    const a = list.find((x) => x.id === accountId);
+    return (
+      <li key={key} className="grid gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0 md:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div><h3 className="type-label">{ROLE_LABELS[role]}</h3><p className="type-hint wrap-anywhere text-muted">{company ?? "Company not known"}</p></div>
+        <div className="min-w-0">{line}</div>
+        {a && (
+          <div className="min-w-0 space-y-1">
+            {a.username && <p className="flex items-center gap-1 wrap-anywhere text-fg-2">{a.username} <CopyButton text={a.username} what="Username" /></p>}
+            {a.hasPassword && <Secret item={{ type: "account", id: a.id }} field="secret" canOpen={a.canReveal} />}
+            {a.loginUrl && <p>{out("Login page", a.loginUrl)}</p>}
+          </div>
+        )}
+      </li>
+    );
+  };
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {!user.twoFactor.on && may("vault.reveal") && <Notice tone="warn">Set up 2FA for your own account to open passwords. <Link href="/account#2fa" className={textLink}>Set up 2FA</Link></Notice>}
+      <Card title="Accounts of this site" hint="Where its domain, hosting, DNS and email are, and if we can get in">
+        <ul className="divide-y divide-line">
+          {FOUND_ROLES.map((role) => {
+            const a = linked.find((l) => l.role === role) ?? null;
+            return row(role, role, <SiteAccountLine site={ref} role={role} account={a} manage={choices?.[role] ?? null} change />, found[role]?.[0], a?.accountId);
+          })}
+          {linked.filter((l) => l.role === "other").map((l) => row("other", l.linkId, <SiteAccountLine site={ref} role="other" account={l} manage={null} />, list.find((a) => a.id === l.accountId)?.provider || undefined, l.accountId))}
+        </ul>
+      </Card>
+      <Card
+        title={<>Mailboxes <span className="num text-hint">{boxes.length}</span></>} hint="They belong to this site only"
+        actions={manage && !site.archivedAt && (
+          <div className="flex flex-wrap gap-2">
+            <ImportMailboxes site={mailSite} problem={problem} />
+            <MailboxDialog site={mailSite} problem={problem} trigger={<Button variant="secondary"><Plus /> Add mailbox</Button>} />
+          </div>
+        )}
+      >
+        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} site={mailSite} problem={problem} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
+          : <p className="text-muted">{manage ? "No mailbox yet. Paste what the hosting company sent, or add one by hand." : "No mailbox yet."}</p>}
+        {old.length > 0 && (
+          <details className="mt-4 border-t border-line pt-4">
+            <summary className="type-label w-fit rounded-control text-muted">Archived <span className="num">{old.length}</span></summary>
+            <ul className="mt-3 space-y-2">{old.map((b) => <li key={b.id} className="flex flex-wrap items-center justify-between gap-2"><span className="wrap-anywhere text-fg-2">{b.address}</span><ActionButton action={setMailboxArchivedAction.bind(null, b.id, false)}>Restore</ActionButton></li>)}</ul>
+          </details>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function Mailbox({ box: b, site, problem, who }: { box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
+  return (
+    <li id={b.id} className="scroll-mt-20 space-y-3 py-4 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="type-label flex items-center gap-2 wrap-anywhere"><Mail size={16} aria-hidden className="shrink-0 text-muted" /> {b.address} <CopyButton text={b.address} what="Address" /></h3>
+          <p className="type-hint flex flex-wrap gap-x-3 text-muted">{b.provider}{b.webmailUrl && out("Webmail", b.webmailUrl)}</p>
+        </div>
+        {who && (
+          <div className="flex gap-1">
+            <MailboxDialog site={site} box={b} problem={problem} trigger={<Button variant="ghost" size="icon" aria-label={`Edit ${b.address}`} title="Edit"><Pencil /></Button>} />
+            <ActionButton action={setMailboxArchivedAction.bind(null, b.id, true)} title={`Archive ${b.address}?`} confirm="It leaves the list and the search. You can restore it here." variant="ghost" className="w-9 px-0"><Archive aria-label={`Archive ${b.address}`} /></ActionButton>
+          </div>
+        )}
+      </div>
+      <Details
+        items={[
+          ...(b.username !== b.address ? [["Username", <span key="u" className="inline-flex items-center gap-1 wrap-anywhere">{b.username} <CopyButton text={b.username} what="Username" /></span>] as [string, ReactNode]] : []),
+          ["Password", b.hasPassword ? <Secret key="p" item={{ type: "mailbox", id: b.id }} field="secret" canOpen={b.canReveal} /> : <span key="p" className="text-hint">None saved</span>],
+          ...(b.hasNotes ? [["Private notes", <Secret key="n" item={{ type: "mailbox", id: b.id }} field="notes" canOpen={b.canReveal} />] as [string, ReactNode]] : []),
+          ...(who ? [["Who can see it", <span key="w" className="inline-flex flex-wrap items-center gap-1">{who}</span>] as [string, ReactNode]] : []),
+        ]}
+      />
+    </li>
+  );
+}

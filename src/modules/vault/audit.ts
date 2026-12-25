@@ -4,7 +4,7 @@ import { ForbiddenError } from "@/core/errors";
 import { emitEvent } from "@/core/events/service";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { REVEALS_PER_HOUR, type VaultAction } from "./constants";
-import { vaultAccounts, vaultEvents } from "./schema";
+import { siteMailboxes, vaultAccounts, vaultEvents } from "./schema";
 
 export interface Item {
   type: "account" | "mailbox";
@@ -37,8 +37,9 @@ export async function countReveal(tx: Tx, user: CurrentUser, action: "reveal" | 
 export async function listVaultEvents(user: CurrentUser, f: { userId?: string; itemId?: string; limit?: number }) {
   if (!can(user, "vault.manage")) throw new ForbiddenError();
   return db
-    .select({ id: vaultEvents.id, at: vaultEvents.createdAt, actor: vaultEvents.actor, action: vaultEvents.action, itemType: vaultEvents.itemType, itemId: vaultEvents.itemId, itemName: vaultEvents.itemName, ip: vaultEvents.ip })
+    .select({ id: vaultEvents.id, at: vaultEvents.createdAt, actor: vaultEvents.actor, action: vaultEvents.action, itemType: vaultEvents.itemType, itemId: vaultEvents.itemId, itemName: vaultEvents.itemName, ip: vaultEvents.ip, siteId: siteMailboxes.siteId })
     .from(vaultEvents)
+    .leftJoin(siteMailboxes, eq(siteMailboxes.id, vaultEvents.itemId))
     .where(and(eq(vaultEvents.workspaceId, user.workspace.id), f.userId ? eq(vaultEvents.userId, f.userId) : undefined, f.itemId ? eq(vaultEvents.itemId, f.itemId) : undefined))
     .orderBy(desc(vaultEvents.createdAt))
     .limit(f.limit ?? 500);
@@ -48,11 +49,15 @@ export async function listVaultEvents(user: CurrentUser, f: { userId?: string; i
 export async function openedBy(user: CurrentUser, userId: string) {
   if (!can(user, "vault.manage")) throw new ForbiddenError();
   const rows = await db
-    .select({ id: vaultEvents.itemId, type: vaultEvents.itemType, name: sql<string>`(array_agg(${vaultEvents.itemName} order by ${vaultEvents.createdAt} desc))[1]`, last: max(vaultEvents.createdAt), changedAt: vaultAccounts.passwordChangedAt, hasPassword: sql<boolean>`${vaultAccounts.secretEnc} is not null` })
+    .select({ id: vaultEvents.itemId, type: vaultEvents.itemType, name: sql<string>`(array_agg(${vaultEvents.itemName} order by ${vaultEvents.createdAt} desc))[1]`, last: max(vaultEvents.createdAt), siteId: siteMailboxes.siteId,
+      changedAt: sql<Date | null>`coalesce(${vaultAccounts.passwordChangedAt}, ${siteMailboxes.passwordChangedAt})`.mapWith(vaultAccounts.passwordChangedAt),
+      hasPassword: sql<boolean>`coalesce(${vaultAccounts.secretEnc}, ${siteMailboxes.secretEnc}) is not null`,
+    })
     .from(vaultEvents)
     .leftJoin(vaultAccounts, eq(vaultAccounts.id, vaultEvents.itemId))
+    .leftJoin(siteMailboxes, eq(siteMailboxes.id, vaultEvents.itemId))
     .where(and(eq(vaultEvents.workspaceId, user.workspace.id), eq(vaultEvents.userId, userId), inArray(vaultEvents.action, ["reveal", "copy", "totp"])))
-    .groupBy(vaultEvents.itemId, vaultEvents.itemType, vaultAccounts.id)
+    .groupBy(vaultEvents.itemId, vaultEvents.itemType, vaultAccounts.id, siteMailboxes.id)
     .orderBy(desc(max(vaultEvents.createdAt)));
   return rows.map(({ changedAt, hasPassword, ...r }) => ({ ...r, last: r.last!, sameSince: hasPassword && (!changedAt || changedAt <= r.last!) }));
 }

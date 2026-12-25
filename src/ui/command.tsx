@@ -51,8 +51,8 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
                 <Command.Group key={g.label} heading={g.label} className="[&_[cmdk-group-heading]]:type-hint [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-hint">
                   {g.items.map(({ href, label, hint, keywords, icon: Icon }) => (
                     <Command.Item
-                      key={href}
-                      value={href}
+                      key={`${href} ${label}`}
+                      value={`${href} ${label}`}
                       keywords={[label, hint ?? "", keywords ?? ""]}
                       onSelect={() => {
                         setOpen(false);

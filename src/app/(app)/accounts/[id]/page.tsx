@@ -8,23 +8,24 @@ import { UserError } from "@/core/errors";
 import { can } from "@/core/permissions/can";
 import { listSites } from "@/core/sites/service";
 import { isUuid } from "@/core/validation";
-import { setAccountAccessAction, setAccountArchivedAction } from "@/modules/vault/actions";
+import { setAccountArchivedAction } from "@/modules/vault/actions";
 import { listVaultEvents } from "@/modules/vault/audit";
 import { KIND_LABELS } from "@/modules/vault/constants";
+import { accessOf } from "@/modules/vault/items";
 import { suggest } from "@/modules/vault/match";
-import { accessOptions, accountAccess, getAccount, listAccounts } from "@/modules/vault/service";
+import { accessOptions, getAccount, listAccounts } from "@/modules/vault/service";
 import { AccountDialog } from "@/modules/vault/ui/account-dialog";
+import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { AccessBadge } from "@/modules/vault/ui/labels";
 import { LinkedSites } from "@/modules/vault/ui/linked-sites";
 import { Secret } from "@/modules/vault/ui/secret";
 import { SuggestedSites } from "@/modules/vault/ui/suggested-sites";
 import { CopyButton } from "@/ui/copy-button";
 import { Crumb } from "@/ui/crumbs";
-import { ActionButton, FormDialog } from "@/ui/form";
+import { ActionButton } from "@/ui/form";
 import { formatDate } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
 import { Badge, Button, Card, Details, Notice, PageHeader, textLink } from "@/ui/kit";
-import { PickList } from "@/ui/pick-list";
 import { formContext } from "../context";
 import { EventLine } from "../log/event-line";
 
@@ -48,7 +49,7 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
   const context = await formContext(user, id);
   const opensSites = can(user, "core.sites.read");
   const [manage, accounts, sites] = await Promise.all([
-    context && Promise.all([accountAccess(user, id), accessOptions(user), listVaultEvents(user, { itemId: id, limit: 8 })]),
+    context && Promise.all([accessOf(user, "account", [id]), accessOptions(user), listVaultEvents(user, { itemId: id, limit: 8 })]),
     context ? listAccounts(user) : [],
     context && opensSites ? listSites(user) : [],
   ]);
@@ -79,11 +80,11 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
                 ["Username", a.username && <span className="inline-flex items-center gap-1 wrap-anywhere">{a.username} <CopyButton text={a.username} what="Username" /></span>],
                 ["Password", a.hasPassword ? (
                   <div className="space-y-1">
-                    <Secret accountId={id} field="secret" canOpen={a.canReveal} />
+                    <Secret item={{ type: "account", id }} field="secret" canOpen={a.canReveal} />
                     {a.passwordChangedAt && <p className="type-hint text-hint">Saved <RelativeTime date={a.passwordChangedAt} exact={formatDate(a.passwordChangedAt, tz)} /></p>}
                   </div>
                 ) : <span className="text-hint">None saved</span>],
-                ["Private notes", a.hasNotes ? <Secret accountId={id} field="notes" canOpen={a.canReveal} /> : <span className="text-hint">None</span>],
+                ["Private notes", a.hasNotes ? <Secret item={{ type: "account", id }} field="notes" canOpen={a.canReveal} /> : <span className="text-hint">None</span>],
               ]}
             />
           </Card>
@@ -95,7 +96,11 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
             <AccessBadge status={a.accessStatus} note={a.accessNote} />
             {responsible && <p className="mt-3 text-muted">Responsible: <span className="text-fg-2">{responsible}</span></p>}
           </Card>
-          {manage && <WhoCanSee id={id} given={manage[0]} options={manage[1]} />}
+          {manage && (
+            <Card title="Who can see the password" actions={<GiveAccess item={{ type: "account", id }} given={manage[0][id]!} options={manage[1]} />}>
+              <ul className="space-y-1 text-fg-2">{whoSees(manage[0][id]!, manage[1]).map((n) => <li key={n} className="wrap-anywhere">{n}</li>)}</ul>
+            </Card>
+          )}
           {manage && (
             <Card title="Access log" actions={<Link href={`/accounts/log?item=${id}`} className={textLink}>All</Link>}>
               {manage[2].length ? <ul className="space-y-3">{manage[2].map((e) => <EventLine key={e.id} event={e} tz={tz} short />)}</ul> : <p className="text-muted">Nobody opened it yet.</p>}
@@ -104,31 +109,5 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
         </div>
       </div>
     </>
-  );
-}
-
-function WhoCanSee({ id, given, options: { people, teams } }: { id: string; given: Awaited<ReturnType<typeof accountAccess>>; options: Awaited<ReturnType<typeof accessOptions>> }) {
-  const owners = people.filter((p) => p.isOwner);
-  const names = [...given.flatMap((g) => g.team ?? []).map((t) => `${t} (team)`), ...given.flatMap((g) => (g.user && !owners.some((o) => o.id === g.userId) ? [g.user] : []))];
-  return (
-    <Card
-      title="Who can see the password"
-      actions={
-        <FormDialog label="Change" icon={<Pencil />} compact title="Who can see the password" description="Owners always can. Others also need a role that may see passwords." action={setAccountAccessAction.bind(null, id)} submit="Save" done="Saved.">
-          <PickList name="person" items={people.filter((p) => !p.isOwner).map((p) => ({ id: p.id, name: p.name, hint: p.role }))} chosen={given.flatMap((g) => g.userId ?? [])} search="Name or role" none={{ chosen: "Nobody is chosen.", found: "Nobody matches." }} className="max-h-52" />
-          {teams.length > 0 && (
-            <fieldset className="space-y-2">
-              <legend className="type-label mb-2 text-fg-2">Teams</legend>
-              {teams.map((t) => <label key={t.id} className="flex items-center gap-2 text-fg-2"><input type="checkbox" name="team" value={t.id} defaultChecked={given.some((g) => g.teamId === t.id)} /> {t.name}</label>)}
-            </fieldset>
-          )}
-        </FormDialog>
-      }
-    >
-      <ul className="space-y-1 text-fg-2">
-        {names.map((n) => <li key={n} className="wrap-anywhere">{n}</li>)}
-        <li className="text-muted">{owners.length === 1 ? `${owners[0]!.name} (Owner)` : "All Owners"}</li>
-      </ul>
-    </Card>
   );
 }

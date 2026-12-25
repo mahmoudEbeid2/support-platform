@@ -23,7 +23,7 @@ export default async function AccessLogPage({ searchParams }: PageProps<"/accoun
   const [events, { people }, opened] = await Promise.all([listVaultEvents(user, { userId, itemId, limit: LIMIT }), accessOptions(user), userId ? openedBy(user, userId) : null]);
   const tz = user.workspace.timezone;
   const person = people.find((p) => p.id === userId);
-  const href = (e: { itemType: string; itemId: string }) => (e.itemType === "account" ? `/accounts/${e.itemId}` : null);
+  const href = (e: { itemId: string; siteId: string | null }) => (e.siteId ? `/sites/${e.siteId}/accounts` : `/accounts/${e.itemId}`);
   return (
     <>
       <Crumb href="/accounts/log" name="Access log" />
@@ -43,7 +43,7 @@ export default async function AccessLogPage({ searchParams }: PageProps<"/accoun
               <ul className="divide-y divide-line">
                 {opened.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-                    <span>{href({ itemType: o.type, itemId: o.id }) ? <Link href={href({ itemType: o.type, itemId: o.id })!} className={textLink}>{o.name}</Link> : o.name} <span className="type-hint text-hint">last opened <RelativeTime date={o.last} exact={formatDate(o.last, tz)} /></span></span>
+                    <span><Link href={href({ itemId: o.id, siteId: o.siteId })} className={textLink}>{o.name}</Link> <span className="type-hint text-hint">last opened <RelativeTime date={o.last} exact={formatDate(o.last, tz)} /></span></span>
                     {o.sameSince ? <Badge tone="warn">Password still the same</Badge> : <Badge tone="ok">Changed since</Badge>}
                   </li>
                 ))}
@@ -58,7 +58,7 @@ export default async function AccessLogPage({ searchParams }: PageProps<"/accoun
                 <tr key={e.id}>
                   <td className="whitespace-nowrap"><RelativeTime date={e.at} exact={formatDate(e.at, tz)} /></td>
                   <td className="wrap-anywhere">{e.actor}</td>
-                  <td className="min-w-40 text-fg-2">{VAULT_WORDS[e.action]} {href(e) ? <Link href={href(e)!} className={textLink}>{e.itemName}</Link> : e.itemName}</td>
+                  <td className="min-w-40 text-fg-2">{VAULT_WORDS[e.action]} <Link href={href(e)} className={textLink}>{e.itemName}</Link></td>
                   <td className="num text-muted max-sm:hidden">{e.ip ?? "–"}</td>
                 </tr>
               ))}

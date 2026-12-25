@@ -1,11 +1,11 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
-import { ACCESS_STATUSES, ACCOUNT_KINDS, SITE_ROLES, VAULT_ACTIONS } from "./constants";
+import { ACCESS_STATUSES, ACCOUNT_KINDS, INCOMING_TYPES, SECURITIES, SITE_ROLES, VAULT_ACTIONS } from "./constants";
 
 /** A login somewhere, such as one Hetzner account for eleven sites. */
 export const vaultAccounts = pgTable(
@@ -91,6 +91,59 @@ export const vaultAccess = pgTable(
     index().on(t.userId),
     index().on(t.teamId),
     check("vault_access_one", sql`num_nonnulls(${t.userId}, ${t.teamId}) = 1`),
+  ],
+);
+
+/** An email address of one site. It never belongs to another one. */
+export const siteMailboxes = pgTable(
+  "site_mailboxes",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id),
+    /** Lower case. */
+    address: text().notNull(),
+    provider: text().notNull().default(""),
+    webmailUrl: text(),
+    username: text().notNull(),
+    /** Encrypted, like those of the accounts. */
+    secretEnc: text(),
+    notesEnc: text(),
+    incomingType: text({ enum: INCOMING_TYPES }).notNull().default("imap"),
+    incomingHost: text().notNull().default(""),
+    incomingPort: integer().notNull().default(993),
+    incomingSecurity: text({ enum: SECURITIES }).notNull().default("ssl"),
+    outgoingHost: text().notNull().default(""),
+    outgoingPort: integer().notNull().default(465),
+    outgoingSecurity: text({ enum: SECURITIES }).notNull().default("ssl"),
+    passwordChangedAt: ts(),
+    archivedAt: ts(),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.siteId), uniqueIndex("site_mailboxes_address").on(t.workspaceId, t.address).where(sql`${t.archivedAt} is null`)],
+);
+
+/** Like `vault_access`, for a mailbox. */
+export const mailboxAccess = pgTable(
+  "mailbox_access",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    mailboxId: uuid()
+      .notNull()
+      .references(() => siteMailboxes.id),
+    userId: uuid().references(() => users.id),
+    teamId: uuid().references(() => teams.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.mailboxId, t.userId),
+    unique().on(t.mailboxId, t.teamId),
+    index().on(t.userId),
+    index().on(t.teamId),
+    check("mailbox_access_one", sql`num_nonnulls(${t.userId}, ${t.teamId}) = 1`),
   ],
 );
 

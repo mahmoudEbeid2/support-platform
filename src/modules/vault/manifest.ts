@@ -21,7 +21,7 @@ export const vaultManifest: ModuleManifest = {
     { label: "Add account", href: "/accounts?add=1", icon: "plus", permission: "vault.manage", order: 65, searchOnly: true, keywords: "new password login" },
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
   ],
-  siteTabs: [],
+  siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
   kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" } },
   events: {
     "vault.limit": {

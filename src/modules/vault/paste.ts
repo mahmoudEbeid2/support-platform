@@ -1,0 +1,79 @@
+import type { IncomingType } from "./constants";
+
+/** Runs in the browser only: what someone pasted is never sent or kept. */
+
+export interface PastedMailbox {
+  address: string;
+  username: string;
+  password: string;
+  incomingType: IncomingType;
+  incomingHost: string;
+  incomingPort: number | null;
+  outgoingHost: string;
+  outgoingPort: number | null;
+}
+
+type Slot = "address" | "username" | "password" | "incoming" | "outgoing" | "imap" | "pop3" | "smtp";
+const LABELS: [Slot, string][] = [
+  ["username", "user\\s?name|user|login|kullan[ıi]c[ıi] ad[ıi]|اسم المستخدم"],
+  ["address", "e-?mail address|e-?mail account|e-?mail|address|mailbox|e-?posta(?: adresi)?|البريد(?: الإلكتروني)?|الإيميل"],
+  ["password", "password|pass|şifre|sifre|parola|كلمة (?:المرور|السر)|الباسورد"],
+  ["imap", "imap port"],
+  ["pop3", "pop3? port"],
+  ["smtp", "smtp port"],
+  ["incoming", "incoming(?: mail)? server|imap(?: server| host)?|pop3?(?: server| host)?|gelen(?: posta)? sunucu(?:su)?|(?:خادم|سيرفر) (?:البريد )?الوارد"],
+  ["outgoing", "outgoing(?: mail)? server|smtp(?: server| host)?|giden(?: posta)? sunucu(?:su)?|(?:خادم|سيرفر) (?:البريد )?الصادر"],
+];
+const LABEL = new RegExp(`(?<=^|[\\s,;|•*-])(?:${LABELS.map(([slot, words]) => `(?<${slot}>${words})`).join("|")})\\*{0,2}\\s*[:：]\\*{0,2}`, "giu");
+const EMAIL = /[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[a-z]{2,}/i;
+
+const port = (text: string | undefined) => {
+  const n = Number(/\d{2,5}/.exec(text ?? "")?.[0]);
+  return n > 0 && n < 65_536 ? n : null;
+};
+/** "mail.example.com:993 (SSL)" → the name and the number. */
+const host = (text: string | undefined) => {
+  const m = /([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::(\d{2,5}))?/i.exec(text ?? "");
+  return { name: m?.[1]?.toLowerCase() ?? "", port: port(m?.[2]) };
+};
+
+/** One or several blocks such as "Username: … Password: … Incoming Server: … Outgoing Server: …", also when each is on one line. */
+export function readMailboxes(text: string): PastedMailbox[] {
+  const found = [...text.matchAll(LABEL)].map((m) => ({ slot: LABELS.find(([slot]) => m.groups![slot] !== undefined)![0], label: m[0].toLowerCase(), from: m.index, to: m.index + m[0].length }));
+  const blocks: Partial<Record<Slot, string>>[] = [];
+  let now: Partial<Record<Slot, string>> = {};
+  let type: IncomingType = "imap";
+  const types: IncomingType[] = [];
+  const close = () => {
+    if (Object.keys(now).length) {
+      blocks.push(now);
+      types.push(type);
+    }
+    now = {};
+    type = "imap";
+  };
+  found.forEach((f, i) => {
+    // A value ends with its line, or where the next label starts.
+    const value = text.slice(f.to, found[i + 1]?.from).trim().split(/\r?\n/)[0]!.trim();
+    const who = f.slot === "username" || f.slot === "address";
+    // The next one starts with a name again.
+    if (now[f.slot] !== undefined ? f.slot !== "incoming" : who && now.password !== undefined && (now.username ?? now.address) !== undefined) close();
+    if (f.slot === "incoming" && now.incoming !== undefined) return;
+    if (f.slot === "incoming" && f.label.startsWith("pop")) type = "pop3";
+    now[f.slot] = value;
+  });
+  close();
+  return blocks.flatMap((b, i) => {
+    const address = (EMAIL.exec(b.address ?? "") ?? EMAIL.exec(b.username ?? ""))?.[0].toLowerCase() ?? "";
+    if (!address) return [];
+    const [incoming, outgoing] = [host(b.incoming), host(b.outgoing)];
+    const only = b.pop3 !== undefined && b.imap === undefined ? "pop3" : types[i]!;
+    // cPanel writes this sentence where the password would be.
+    const password = /^use the e-?mail account/i.test(b.password ?? "") ? "" : (b.password ?? "");
+    return [{
+      address, username: b.username || address, password,
+      incomingType: only, incomingHost: incoming.name, incomingPort: incoming.port ?? port(only === "pop3" ? b.pop3 : b.imap),
+      outgoingHost: outgoing.name, outgoingPort: outgoing.port ?? port(b.smtp),
+    }];
+  });
+}

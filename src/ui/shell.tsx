@@ -1,6 +1,6 @@
 "use client";
 
-import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, List, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, List, LogOut, Mail, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -17,7 +17,7 @@ import { DropdownMenu } from "./menu";
 import { RAIL_COOKIE, type RailState } from "./rail";
 import { Tooltip } from "./tooltip";
 
-const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound };
+const icons: Record<string, LucideIcon> = { dashboard: LayoutDashboard, calendar: CalendarClock, globe: Globe, building: Building, users: Users, shield: Shield, clock: Clock, list: List, plus: Plus, settings: Settings, ticket: Ticket, key: KeyRound, mail: Mail };
 interface Page { label: string; href: string; icon: string; keywords?: string }
 interface Nav { main: Page[]; admin: Page[]; searchOnly: Page[] }
 interface Person { name: string; email: string; role: string }
@@ -100,10 +100,12 @@ const Brand = ({ title, full }: { title: string; full?: boolean }) => (
 );
 
 /** The frame around every page: the rail (a sheet on a phone), the top bar and the content. */
-export function Shell({ title, nav, sites, person, live, rail, inbox, signOut, children }: {
+export function Shell({ title, nav, sites, found, person, live, rail, inbox, signOut, children }: {
   title: string;
   nav: Nav;
   sites: { id: string; name: string; domain: string }[];
+  /** What else the search finds. */
+  found: { label: string; icon: string; items: { href: string; label: string; hint?: string; keywords?: string }[] }[];
   person: Person;
   live: LiveStatus | null;
   rail: RailState;
@@ -160,6 +162,7 @@ export function Shell({ title, nav, sites, person, live, rail, inbox, signOut, c
               groups={[
                 { label: "Pages", items: [...pages, ...nav.searchOnly].map((p) => ({ href: p.href, label: p.label, keywords: p.keywords, icon: icons[p.icon] ?? Circle })) },
                 { label: "Sites", items: sites.map((s) => ({ href: `/sites/${s.id}`, label: s.name, hint: s.domain, icon: Globe })) },
+                ...found.map((g) => ({ label: g.label, items: g.items.map((i) => ({ ...i, icon: icons[g.icon] ?? Circle })) })),
               ]}
             />
           </header>

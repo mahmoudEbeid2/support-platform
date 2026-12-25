@@ -16,7 +16,8 @@ import { listTeams, saveTeam } from "@/core/teams/service";
 import { users } from "@/core/users/schema";
 import { listVaultEvents } from "@/modules/vault/audit";
 import { vaultAccounts, vaultEvents } from "@/modules/vault/schema";
-import { linkSite, listAccounts, logCopy, reveal, saveAccount, setAccountAccess, setAccountArchived, type AccountInput } from "@/modules/vault/service";
+import { logItemCopy, openItem, setItemAccess } from "@/modules/vault/items";
+import { linkSite, listAccounts, saveAccount, setAccountArchived, type AccountInput } from "@/modules/vault/service";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
 const KEY = parseKey(process.env.VAULT_KEY);
@@ -25,6 +26,9 @@ const PASSWORD = "fake-password-123";
 const NOTES = "fake recovery notes";
 const at = { table: "vault_accounts", column: "secret_enc", id: "1" };
 const yes = { confirmed: true };
+const reveal = (user: CurrentUser, id: string, field: "secret" | "notes", c: { confirmed: boolean }) => openItem(user, { type: "account", id }, field, c);
+const logCopy = (user: CurrentUser, id: string) => logItemCopy(user, { type: "account", id });
+const setAccountAccess = (user: CurrentUser, id: string, to: { userIds: string[]; teamIds: string[] }) => setItemAccess(user, { type: "account", id }, to);
 
 const account = (extra: Partial<AccountInput> = {}): AccountInput => ({ kind: "hosting", name: "Hetzner main", provider: "Hetzner", loginUrl: "https://accounts.example.com", username: "ops@example.com", password: PASSWORD, notes: NOTES, ownerId: null, ...extra });
 
