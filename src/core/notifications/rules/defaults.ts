@@ -22,7 +22,7 @@ export const DEFAULT_RULES: DefaultRule[] = [
   { key: "speed", category: "speed", name: "", targets: alerts, channels: ALL },
   { key: "renewals", category: "renewals", name: "", targets: alerts, channels: ALL },
   { key: "content", category: "content", name: "", targets: alerts, channels: ALL },
-  { key: "design", category: "design", name: "Everyone who sees the site", kinds: ["links.new_version", "links.review_requested", "links.review_done", "links.archived"], targets: [{ type: "everyone" }], channels: ["in_app"] },
+  { key: "design", category: "design", name: "Everyone who sees the site", kinds: ["links.new_version", "links.review_requested", "links.review_done", "links.archived", "links.page_status"], targets: [{ type: "everyone" }], channels: ["in_app"] },
   { key: "design.review", category: "design", name: "Whoever looks after the design", kinds: ["links.review_requested", "links.review_done"], targets: [{ type: "site_responsible", responsibility: "design" }], channels: ["email"] },
   { key: "design.broken", category: "design", name: "Links and staging sites that stopped opening", kinds: ["links.stopped_opening", "links.staging_down"], targets: alerts, channels: ALL },
   { key: "email", category: "email", name: "", targets: alerts, channels: ALL },

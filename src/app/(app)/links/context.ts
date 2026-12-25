@@ -1,6 +1,7 @@
 import "server-only";
 import { can, type CurrentUser } from "@/core/permissions/can";
 import { figmaOn } from "@/modules/links/figma";
+import { openPages } from "@/modules/links/redesign";
 import { linkOptions } from "@/modules/links/service";
 import { ticketChoices } from "@/modules/tickets/service";
 import { listAccounts } from "@/modules/vault/service";
@@ -9,8 +10,8 @@ import { listAccounts } from "@/modules/vault/service";
 export async function linkContext(user: CurrentUser) {
   const options = await linkOptions(user);
   if (!options) return null;
-  const [accounts, tickets] = await Promise.all([accountNames(user), ticketChoices(user)]);
-  return { ...options, me: user.id, accounts, mayAddAccount: can(user, "vault.manage"), tickets, figma: figmaOn() };
+  const [accounts, tickets, pages] = await Promise.all([accountNames(user), ticketChoices(user), openPages(user)]);
+  return { ...options, me: user.id, accounts, mayAddAccount: can(user, "vault.manage"), tickets, pages, figma: figmaOn() };
 }
 export type LinkContext = NonNullable<Awaited<ReturnType<typeof linkContext>>>;
 

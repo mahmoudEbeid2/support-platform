@@ -59,6 +59,16 @@ const Check = ({ name, children, defaultChecked, checked, onChange }: { name: st
   <label className="flex items-start gap-2 text-fg-2"><input type="checkbox" name={name} defaultChecked={defaultChecked} checked={checked} onChange={onChange && ((e) => onChange(e.target.checked))} className="mt-0.5" /> <span>{children}</span></label>
 );
 
+/** A design for a page of the redesign moves that page on. */
+function PageField({ context, siteId }: { context: LinkContext; siteId: string }) {
+  const list = context.pages.filter((p) => p.siteId === siteId);
+  return list.length > 0 && (
+    <Field label="Redesign page (optional)">
+      <Select name="page" key={siteId}><option value="">None</option>{list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.linkId ? " (has a design)" : ""}</option>)}</Select>
+    </Field>
+  );
+}
+
 function TicketField({ context, siteId }: { context: LinkContext; siteId: string }) {
   const list = context.tickets.filter((t) => !siteId || !t.siteId || t.siteId === siteId);
   return list.length > 0 && (
@@ -139,6 +149,7 @@ function AddForm({ context, siteId, start, onDone }: { context: LinkContext; sit
         <Field label="Status"><Select name="status" defaultValue="current"><option value="current">Current</option><option value="in_review">Waiting for a review</option></Select></Field>
         <AccountField key={look.source?.key} context={context} source={look.source?.key ?? null} />
         <TicketField context={context} siteId={site} />
+        {type === "design" && <PageField context={context} siteId={site} />}
       </div>
       <Field label="Note (optional)"><Textarea name="note" dir="auto" rows={2} maxLength={2000} defaultValue={start?.note} /></Field>
       <div className="grid gap-2 sm:grid-cols-2">

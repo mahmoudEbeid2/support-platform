@@ -169,6 +169,13 @@
       "when": 1798162319076,
       "tag": "0023_links",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798163403709,
+      "tag": "0024_redesigns",
+      "breakpoints": true
     }
   ]
 }

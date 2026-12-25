@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
 import { FILE_ROLES, HEALTH_STATES, LINK_KINDS, LINK_STATUSES } from "./constants";
+import { PAGE_STATUSES } from "./redesign-status";
 import { SOURCES, type SourceMeta } from "./source";
 
 export const links = pgTable(
@@ -107,4 +108,47 @@ export const linkFiles = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.linkId), index().on(t.versionId)],
+);
+
+export const redesigns = pgTable(
+  "redesigns",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id),
+    title: text().notNull(),
+    ownerId: uuid().references(() => users.id),
+    /** A day. */
+    dueOn: date(),
+    status: text({ enum: ["running", "finished", "stopped"] }).notNull().default("running"),
+    endedAt: ts(),
+    createdBy: uuid().references(() => users.id),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.workspaceId, t.siteId), uniqueIndex("redesigns_one_running").on(t.siteId).where(sql`${t.status} = 'running'`)],
+);
+
+export const redesignPages = pgTable(
+  "redesign_pages",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    redesignId: uuid()
+      .notNull()
+      .references(() => redesigns.id),
+    name: text().notNull(),
+    /** Where it is now. */
+    currentUrl: text(),
+    linkId: uuid().references(() => links.id),
+    assigneeId: uuid().references(() => users.id),
+    status: text({ enum: PAGE_STATUSES }).notNull().default("waiting_design"),
+    notes: text().notNull().default(""),
+    position: integer().notNull().default(0),
+    /** The first time. It is in the work log since then. */
+    liveAt: ts(),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.redesignId), index().on(t.linkId)],
 );

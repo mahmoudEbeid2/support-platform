@@ -4,8 +4,12 @@ import Link from "next/link";
 import { ackEventAction } from "@/core/events/actions";
 import { listSiteEvents } from "@/core/events/inbox";
 import { can } from "@/core/permissions/can";
+import { localDay } from "@/core/validation";
 import { dnsAnswer, dnsRows, expiryAnswer, missingAnswer, onlineAnswer, untilWords } from "@/modules/monitoring/answers";
 import { currentDesign } from "@/modules/links/current";
+import { linkPath } from "@/modules/links/constants";
+import { getRedesign, type RedesignView } from "@/modules/links/redesign";
+import { RedesignProgress } from "@/modules/links/ui/redesign-card";
 import { listLinks } from "@/modules/links/service";
 import { getSiteContent } from "@/modules/monitoring/content";
 import { siteEventText } from "@/modules/monitoring/problem-text";
@@ -35,19 +39,21 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
   const { user, site } = loaded;
   const summary = await loadSummary(site.id);
   const resource = { siteId: site.id };
-  const [providers, work, requests, accounts, design] = await Promise.all([
+  const [providers, work, requests, accounts, design, redesign] = await Promise.all([
     summary && getSiteProviders(user, site.id),
     can(user, "worklog.read", resource) ? getWorkSummary(user, site.id) : null,
     can(user, "tickets.read", resource) ? openRequests(user, site.id) : null,
     accountsOf(user, site.id),
     can(user, "links.read", resource) ? listLinks(user, { siteId: site.id }).then(currentDesign) : undefined,
+    can(user, "links.read", resource) ? getRedesign(user, site.id, { running: true }) : null,
   ]);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
       <SiteCard {...loaded} providers={providers} work={work} accounts={accounts} design={design} />
-      {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} /> : (
+      {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} redesign={redesign} /> : (
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <Notice tone="warn">You don&apos;t see the checks of this site.</Notice>
+          {redesign && <RunningRedesign redesign={redesign} tz={user.workspace.timezone} />}
           {requests && <OpenRequests siteId={site.id} requests={requests} />}
         </div>
       )}
@@ -79,7 +85,17 @@ function OpenRequests({ siteId, requests: { open, onMe, waiting } }: { siteId: s
   );
 }
 
-async function Answers({ user, site, summary: s, providers, requests }: Loaded & { requests: Requests | null; summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
+/** How far the redesign is, and what waits for someone. */
+function RunningRedesign({ redesign: r, tz }: { redesign: RedesignView; tz: string }) {
+  const waiting = [["waiting_design", "waiting for a design"], ["implemented", "to review"]].flatMap(([status, words]) => { const n = r.pages.filter((p) => p.status === status).length; return n ? [`${n} ${words}`] : []; });
+  return (
+    <QuestionCard question="How far is the redesign?" answer={`${r.live} of ${r.pages.length} pages live`} tone={r.pages.length > 0 && r.live === r.pages.length ? "ok" : "neutral"} href={`${linkPath(r.siteId)}#redesign`} more="Design & links" hint={<Numbers>{[r.title, ...waiting].join(" · ")}</Numbers>}>
+      <RedesignProgress said redesign={r} today={localDay(new Date(), tz)} />
+    </QuestionCard>
+  );
+}
+
+async function Answers({ user, site, summary: s, providers, requests, redesign }: Loaded & { redesign: RedesignView | null; requests: Requests | null; summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
   const [content, { dns }, events, tickets] = await Promise.all([
     getSiteContent(user, site.id),
     getSiteRenewals(user, site.id),
@@ -127,6 +143,7 @@ async function Answers({ user, site, summary: s, providers, requests }: Loaded &
           question="DNS & email" answer={records.text} tone={records.tone} href={`${tab("renewals")}#dns`} more="Renewals"
           hint={join(known("dns") && `DNS at ${known("dns")}`, known("email") && `email at ${known("email")}`)}
         />
+        {redesign && <div className="col-span-full grid"><RunningRedesign redesign={redesign} tz={tz} /></div>}
         {requests && <div className="col-span-full grid"><OpenRequests siteId={site.id} requests={requests} /></div>}
       </div>
       <Card title="Latest events" actions={<Link href={tab("history")} className={`${textLink} inline-flex items-center gap-1`}>History <ArrowRight size={14} aria-hidden className="rtl:rotate-180" /></Link>}>

@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
-import { authorize, type CurrentUser } from "@/core/permissions/can";
+import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { sites } from "@/core/sites/schema";
 import type { NoindexSummary } from "./hourly/noindex";
@@ -63,4 +63,11 @@ export async function getSiteContent(user: CurrentUser, siteId: string) {
     } : null,
     noindex: snapshot<NoindexSummary>("noindex"),
   };
+}
+
+/** The addresses in the sitemap, as we last saw them. */
+export async function sitemapPages(user: CurrentUser, siteId: string): Promise<string[]> {
+  if (!can(user, "monitoring.read", { siteId })) return [];
+  const [row] = await db.select({ urls: sql<string[] | null>`${snapshots.data}->'urls'` }).from(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, "sitemap"), eq(snapshots.workspaceId, user.workspace.id)));
+  return row?.urls ?? [];
 }
