@@ -172,12 +172,13 @@ export interface WorkDone {
   title: string;
   description?: string;
   /** What wrote it down. Work of the same ticket stays one entry. */
-  source: "ticket" | "detected";
+  source: "ticket" | "detected" | "link" | "redesign";
   ticketId?: string;
   ticketNumber?: number;
   /** Who did it. Null when we only saw that it was done. */
   authorId: string | null;
   at: Date;
+  links?: { label: string; url: string }[];
 }
 
 /**

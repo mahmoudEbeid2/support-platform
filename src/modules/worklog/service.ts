@@ -140,7 +140,7 @@ export async function recordWork(tx: Tx, w: WorkDone) {
   const doneAt = localDay(w.at, workspace!.timezone);
   const [saved] = await tx
     .insert(workLogEntries)
-    .values({ workspaceId: w.workspaceId, siteId: w.siteId, type: w.type, title: w.title.slice(0, 200), description: w.description, source: w.source, doneAt, authorId: w.authorId, ticketId: w.ticketId, ticketNumber: w.ticketNumber })
+    .values({ workspaceId: w.workspaceId, siteId: w.siteId, type: w.type, title: w.title.slice(0, 200), description: w.description, source: w.source, doneAt, authorId: w.authorId, ticketId: w.ticketId, ticketNumber: w.ticketNumber, links: w.links })
     .onConflictDoUpdate({ target: [workLogEntries.workspaceId, workLogEntries.ticketId], set: { doneAt, updatedAt: new Date() } })
     .returning({ id: workLogEntries.id, title: workLogEntries.title, isNew: sql<boolean>`xmax = 0` });
   if (saved!.isNew) {

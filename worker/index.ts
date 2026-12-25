@@ -11,6 +11,7 @@ import { pollTelegram } from "@/core/telegram/service";
 import { coreWorker } from "@/core/worker";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
 import { chatWorker } from "@/modules/chat/worker";
+import { linksWorker } from "@/modules/links/worker";
 import { monitoringWorker } from "@/modules/monitoring/worker";
 import { ticketsWorker } from "@/modules/tickets/worker";
 import { vaultWorker } from "@/modules/vault/worker";
@@ -19,7 +20,7 @@ import { jobDefs } from "@/registry";
 
 const startedAt = new Date();
 const stopping = new AbortController();
-const workers = [coreWorker(startedAt), monitoringWorker, ticketsWorker, worklogWorker, vaultWorker, chatWorker];
+const workers = [coreWorker(startedAt), monitoringWorker, ticketsWorker, worklogWorker, vaultWorker, chatWorker, linksWorker];
 const handlers = Object.assign({}, ...workers.map((w) => w.handlers)) as (typeof monitoringWorker)["handlers"];
 const boss = createBoss("worker");
 
