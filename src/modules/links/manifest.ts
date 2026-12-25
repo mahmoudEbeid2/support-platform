@@ -22,7 +22,7 @@ export const linksManifest: ModuleManifest = {
   ],
   defaultGrants: { admin: ["links.read", "links.manage"], developer: ["links.read", "links.manage"], designer: ["links.read", "links.manage"] },
   nav: [],
-  siteTabs: [],
+  siteTabs: [{ key: "links", label: "Design & links", permission: "links.read", order: 27 }],
   kinds: {
     "links.new_version": { category: "design", label: "New version" },
     "links.review_requested": { category: "design", label: "Waiting for review" },

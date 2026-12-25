@@ -3,7 +3,6 @@ import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
 import { db, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
-import { removeFile } from "@/core/files/store";
 import type { Fetcher } from "@/core/http/safe-fetch";
 import { runHooks } from "@/core/modules/hooks";
 import { can, type CurrentUser } from "@/core/permissions/can";
@@ -14,13 +13,13 @@ import { teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { httpUrl, optionalUuid, uuid } from "@/core/validation";
 import { findLink, linkScope, mayDo } from "./access";
-import { LINK_KINDS, LINK_STATUSES, MAX_NOTE, type LinkStatus } from "./constants";
-import { dropOldThumbs, placeFiles, savePicture } from "./files";
+import { LINK_KINDS, LINK_STATUSES, MAX_NOTE, type FileRole, type LinkStatus } from "./constants";
+import { placeFiles, savePicture } from "./files";
 import { tell, type Link } from "./news";
 import { fetchPicture, look } from "./preview";
 import { linkAccess, linkFiles, links, linkVersions } from "./schema";
 import { figmaProject } from "./figma";
-import { detectSource, kindOf } from "./source";
+import { detectSource, kindOf, SOURCE_INFO } from "./source";
 
 type Version = typeof linkVersions.$inferSelect;
 const NAME = sql<string | null>`coalesce(nullif(${users.name}, ''), ${users.email})`;
@@ -41,7 +40,7 @@ export async function listLinks(user: CurrentUser, f: { siteId?: string; id?: st
   const ids = rows.map((r) => r.link.id);
   const [versions, thumbs] = await Promise.all([
     db.select({ v: linkVersions, by: NAME }).from(linkVersions).leftJoin(users, eq(users.id, linkVersions.createdBy)).where(inArray(linkVersions.linkId, ids)).orderBy(desc(linkVersions.number)),
-    db.select({ id: linkFiles.id, linkId: linkFiles.linkId }).from(linkFiles).where(and(inArray(linkFiles.linkId, ids), eq(linkFiles.role, "thumb"))),
+    db.select({ id: linkFiles.id, versionId: linkFiles.versionId }).from(linkFiles).where(and(inArray(linkFiles.linkId, ids), eq(linkFiles.role, "thumb"))),
   ]);
   return rows.map(({ link: l, by, site, domain, icon }) => {
     const mine = versions.filter((x) => x.v.linkId === l.id);
@@ -50,7 +49,7 @@ export async function listLinks(user: CurrentUser, f: { siteId?: string; id?: st
       id: l.id, siteId: l.siteId, type: l.type, name: l.name, status: l.status, isPinned: l.isPinned, private: l.private, source: l.source, sourceMeta: l.sourceMeta, sourceAccountId: l.sourceAccountId,
       health: l.health, healthNote: l.healthNote, healthCheckedAt: l.healthCheckedAt, brokenSince: l.brokenSince, createdAt: l.createdAt, createdBy: by,
       site: l.siteId ? { id: l.siteId, name: site!, domain: domain!, icon: iconSrc(l.siteId, icon) } : null,
-      thumb: thumbs.find((t) => t.linkId === l.id)?.id ?? null,
+      thumb: thumbs.find((t) => t.versionId === current.v.id)?.id ?? null,
       url: current.v.url,
       version: { id: current.v.id, number: current.v.number, note: current.v.note, at: current.v.createdAt, by: current.by },
       versions: mine.length,
@@ -72,10 +71,10 @@ export async function getLink(user: CurrentUser, id: string) {
     db.select({ userId: linkAccess.userId, teamId: linkAccess.teamId }).from(linkAccess).where(eq(linkAccess.linkId, id)),
   ]);
   if (!view) throw new UserError("Link not found.");
-  const file = (versionId: string, role: "before" | "after") => files.find((f) => f.versionId === versionId && f.role === role)?.id ?? null;
+  const file = (versionId: string, role: FileRole) => files.find((f) => f.versionId === versionId && f.role === role)?.id ?? null;
   return {
     ...view,
-    history: versions.map(({ v, by }) => ({ id: v.id, number: v.number, url: v.url, note: v.note, isCurrent: v.isCurrent, review: v.review, ticketNumber: v.ticketNumber, at: v.createdAt, by, before: file(v.id, "before"), after: file(v.id, "after") })),
+    history: versions.map(({ v, by }) => ({ id: v.id, number: v.number, url: v.url, note: v.note, isCurrent: v.isCurrent, review: v.review, ticketNumber: v.ticketNumber, at: v.createdAt, by, thumb: file(v.id, "thumb"), before: file(v.id, "before"), after: file(v.id, "after") })),
     access: { userIds: access.flatMap((a) => a.userId ?? []), teamIds: access.flatMap((a) => a.teamId ?? []) },
   };
 }
@@ -101,7 +100,7 @@ export async function previewLink(user: CurrentUser, address: string, o: { get?:
   const seen = await look(url, o.get);
   const picture = o.picture !== false && seen.opens === "ok" ? await fetchPicture(url, seen.image, o.get) : null;
   const project = source.key === "figma" && source.meta.file ? await figmaProject(source.meta.file, o.get) : null;
-  return { url, source: source.key, meta: { ...source.meta, ...(project && { project }) }, type: kindOf(source), title: seen.title, opens: seen.opens, note: seen.note, thumb: picture && (await savePicture(user.workspace.id, user.id, picture)) };
+  return { url, source: source.key, meta: { ...source.meta, ...(project && { project }) }, type: kindOf(source, url), title: seen.title, opens: seen.opens, note: seen.note, thumb: picture && (await savePicture(user.workspace.id, user.id, picture)) };
 }
 export type LinkPreview = Awaited<ReturnType<typeof previewLink>>;
 
@@ -179,15 +178,17 @@ const me = (user: CurrentUser) => user.name || user.email;
 const askReview = (tx: Tx, user: CurrentUser, l: Link, v: Version) =>
   tell(tx, l, "review_requested", { actorId: user.id, title: `${l.name} v${v.number} is waiting for a review`, payload: { who: me(user), number: v.number, note: v.note } });
 
-export async function updateLink(user: CurrentUser, id: string, input: z.input<typeof linkInput>) {
-  const fields = linkInput.omit({ status: true }).parse(input);
+const editInput = linkInput.pick({ siteId: true, type: true, name: true, sourceAccountId: true });
+
+/** Without `sourceAccountId` the account stays: not everyone sees the accounts. */
+export async function updateLink(user: CurrentUser, id: string, input: z.input<typeof editInput>) {
+  const { sourceAccountId, ...rest } = editInput.parse(input);
+  const fields = { ...rest, ...(input.sourceAccountId !== undefined && { sourceAccountId }) };
   await db.transaction(async (tx) => {
     const before = await findLink(tx, user, id, { manage: true });
     if (fields.siteId !== before.siteId) await assertSite(tx, user, fields.siteId);
-    // Only who may see it can close it to others.
     if (before.status === "current") await makeRoom(tx, user, { ...fields, id });
     await tx.update(links).set(fields).where(eq(links.id, id));
-    if (fields.private && !before.private) await tx.insert(linkAccess).values({ workspaceId: before.workspaceId, linkId: id, userId: user.id }).onConflictDoNothing();
     await logUserAction(tx, user, { action: "link.update", target: target({ id, name: fields.name }), data: { ...at(fields), ...diff(before as Record<string, unknown>, fields) } });
   });
 }
@@ -195,24 +196,21 @@ export async function updateLink(user: CurrentUser, id: string, input: z.input<t
 /** The next version of a link: v2, v3… The older ones stay. */
 export async function addVersion(user: CurrentUser, id: string, input: z.input<typeof versionInput>, about: About = {}) {
   const { url, note: text, thumb, before, after, makeCurrent: current, review, logWork: log } = versionInput.parse(input);
-  const { result, old } = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const link = await findLink(tx, user, id, { manage: true });
     if (link.status === "archived") throw new UserError("Restore the link first.");
     const [last] = await tx.select({ n: sql<number>`max(${linkVersions.number})` }).from(linkVersions).where(eq(linkVersions.linkId, id));
     const [version] = await tx.insert(linkVersions).values({ workspaceId: link.workspaceId, linkId: id, number: (last?.n ?? 0) + 1, url, note: text, review: review && !current ? "waiting" : "none", ticketId: about.ticket?.id, ticketNumber: about.ticket?.number, createdBy: user.id }).returning();
-    await placeFiles(tx, user, id, version!.id, { before, after, ...(current && { thumb }) });
-    const gone = current && thumb ? await dropOldThumbs(tx, id, thumb) : [];
-    const after2 = current ? await setCurrent(tx, user, link, version!) : link;
+    await placeFiles(tx, user, id, version!.id, { thumb, before, after });
+    const now = current ? await setCurrent(tx, user, link, version!) : link;
     await tx.update(links).set({ updatedAt: new Date() }).where(eq(links.id, id));
     await logUserAction(tx, user, { action: "link.version", target: target(link), data: { ...at(link), version: version!.number } });
     if (review && !current) await askReview(tx, user, link, version!);
     else await tell(tx, link, "new_version", { actorId: user.id, title: `${link.name} has a new version: v${version!.number}`, payload: { who: me(user), number: version!.number, note: text, current } });
-    if (log) await logWork(tx, user, after2, version!);
-    await about.also?.(tx, after2, version!);
-    return { result: { link: after2, version: version! }, old: gone };
+    if (log) await logWork(tx, user, now, version!);
+    await about.also?.(tx, now, version!);
+    return { link: now, version: version! };
   });
-  for (const key of old) await removeFile(key).catch((err: Error) => console.error("[links] file not removed:", err.message));
-  return result;
 }
 
 /** The link shows this version from now on. */
@@ -221,8 +219,10 @@ async function setCurrent(tx: Tx, user: CurrentUser, link: Link, v: Version): Pr
   await tx.update(linkVersions).set({ isCurrent: false }).where(and(eq(linkVersions.linkId, link.id), eq(linkVersions.isCurrent, true)));
   await tx.update(linkVersions).set({ isCurrent: true }).where(eq(linkVersions.id, v.id));
   const source = detectSource(v.url)!;
+  // An account at Figma says nothing about a file on Drive.
+  const moved = SOURCE_INFO[source.key].company[0] !== SOURCE_INFO[link.source].company[0];
   // It is another address, so what we knew about the old one doesn't count.
-  const [after] = await tx.update(links).set({ status: "current", archivedAt: null, source: source.key, sourceMeta: source.meta, health: "unknown", healthFailures: 0, healthNote: null, healthCheckedAt: null, brokenSince: null }).where(eq(links.id, link.id)).returning();
+  const [after] = await tx.update(links).set({ status: "current", archivedAt: null, source: source.key, sourceMeta: source.meta, ...(moved && { sourceAccountId: null }), health: "unknown", healthFailures: 0, healthNote: null, healthCheckedAt: null, brokenSince: null }).where(eq(links.id, link.id)).returning();
   return after!;
 }
 

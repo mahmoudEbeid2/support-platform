@@ -88,7 +88,7 @@ export const linkAccess = pgTable(
   (t) => [unique().on(t.linkId, t.userId), unique().on(t.linkId, t.teamId), index().on(t.userId), index().on(t.teamId), check("link_access_one", sql`num_nonnulls(${t.userId}, ${t.teamId}) = 1`)],
 );
 
-/** Pictures of a link: the preview, and before and after of a version. The files are on disk, see `core/files`. */
+/** Pictures of a version: the preview, before and after. The files are on disk, see `core/files`. */
 export const linkFiles = pgTable(
   "link_files",
   {
@@ -97,7 +97,6 @@ export const linkFiles = pgTable(
     role: text({ enum: FILE_ROLES }).notNull(),
     /** Null while the dialog is still open. */
     linkId: uuid().references(() => links.id),
-    /** Only of before and after. */
     versionId: uuid().references(() => linkVersions.id),
     fileName: text().notNull(),
     mime: text().notNull(),

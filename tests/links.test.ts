@@ -16,7 +16,9 @@ import { accountsFor } from "@/modules/links/match";
 import { look, nextHealth, readAnswer } from "@/modules/links/preview";
 import { linkFiles, links, linkVersions } from "@/modules/links/schema";
 import { addLink, addVersion, approve, getLink, listLinks, makeCurrent, previewLink, requestReview, setLinkAccess, setLinkStatus, setPinned, updateLink } from "@/modules/links/service";
-import { detectSource, kindOf, type SourceKey, type SourceMeta } from "@/modules/links/source";
+import { knownLinks } from "@/modules/links/ui/link-card";
+import { detectSource, kindOf, nameFromAddress, type SourceKey, type SourceMeta } from "@/modules/links/source";
+import { createTicket, getTicket, linkToTicket, ticketChoices } from "@/modules/tickets/service";
 import { workLogEntries } from "@/modules/worklog/schema";
 import { addSite, reload, setupWorkspace } from "./helpers";
 
@@ -65,6 +67,13 @@ describe("where a link is from", () => {
   });
   it("suggests what to save it as", () => {
     expect([TABLE[0]![0], "https://drive.google.com/drive/folders/1", "https://example.com"].map((u) => kindOf(detectSource(u)))).toEqual(["design", "files", "other"]);
+  });
+  it("knows a staging site, and the name some addresses carry", () => {
+    expect(["https://staging.example.com", "https://dev2.example.com/a", "https://example.com/dev"].map((u) => kindOf(detectSource(u), u))).toEqual(["staging", "staging", "other"]);
+    expect([`https://www.figma.com/design/${K}/Shop-page-v2?node-id=1-2`, `https://www.figma.com/design/${K}`, "https://www.dropbox.com/s/xyz/logo%20final.zip?dl=0", "https://www.dropbox.com/sh/xyz/abc", "https://example.com/a-b"].map(nameFromAddress)).toEqual(["Shop page v2", "", "logo final.zip", "", ""]);
+  });
+  it("finds the links in a message that get a card", () => {
+    expect(knownLinks(`New one (https://www.figma.com/file/${K}/A). Old: https://example.com, and **https://drive.google.com/drive/folders/1f** twice https://drive.google.com/drive/folders/1f`)).toEqual([`https://www.figma.com/file/${K}/A`, "https://drive.google.com/drive/folders/1f"]);
   });
   it("finds the accounts it can be from", () => {
     const accounts = [{ id: "1", name: "Design", provider: "Figma" }, { id: "2", name: "Office", provider: "Google Workspace" }, { id: "3", name: "Second", provider: "figma" }];
@@ -236,6 +245,22 @@ describe("saved links", () => {
     expect((await getLink(dev, link.id)).private).toBe(false);
   });
 
+  it("shows a version on the ticket it was made for", async () => {
+    const t = await createTicket(owner, { siteId: site.id, type: "design", title: "New header", description: "x" } as Parameters<typeof createTicket>[1]);
+    expect((await ticketChoices(designer)).map((c) => c.number)).toEqual([t.number]);
+    const { version } = await addLink(designer, { siteId: site.id, type: "design", name: "Homepage", url }, { ticket: t, also: (tx, l, v) => linkToTicket(tx, designer, t.id, { kind: "link", refId: v.id, title: `${l.name} v${v.number}`, href: "/x" }) });
+    expect(version.ticketNumber).toBe(t.number);
+    expect((await getTicket(owner, t.number)).links.map((l) => l.title)).toEqual(["Homepage v1"]);
+    // Changing the name keeps what the form didn't have.
+    await db.update(links).set({ sourceAccountId: other.id, isPinned: true }).where(eq(links.id, version.linkId));
+    await updateLink(designer, version.linkId, { siteId: site.id, type: "design", name: "Home" });
+    expect(await getLink(designer, version.linkId)).toMatchObject({ name: "Home", sourceAccountId: other.id, isPinned: true });
+    await addVersion(designer, version.linkId, { url: `${url}?v=2` });
+    expect((await getLink(designer, version.linkId)).sourceAccountId).toBe(other.id);
+    await addVersion(designer, version.linkId, { url: "https://www.canva.com/design/DAFfake/view" });
+    expect((await getLink(designer, version.linkId)).sourceAccountId).toBeNull();
+  });
+
   it("follows the sites of people, also for links of the whole workspace", async () => {
     const client = await ws.add("client");
     const all = await add(owner, { siteId: null, type: "brand" });
@@ -279,8 +304,11 @@ describe("saved links", () => {
     const [file] = await db.select().from(linkFiles).where(eq(linkFiles.id, seen.thumb!));
     expect(file!.mime).toBe("image/webp");
     const next = await previewLink(designer, url, { get });
-    await addVersion(designer, link.id, { url, thumb: next.thumb });
-    expect((await db.select({ id: linkFiles.id }).from(linkFiles).where(eq(linkFiles.linkId, link.id))).map((f) => f.id)).toEqual([next.thumb]);
+    // Every version has its own, and the link shows the one of the current version.
+    const { version } = await addVersion(designer, link.id, { url, thumb: next.thumb, makeCurrent: false });
+    expect((await getLink(dev, link.id)).thumb).toBe(seen.thumb);
+    await makeCurrent(designer, version.id);
+    expect((await getLink(dev, link.id)).thumb).toBe(next.thumb);
     await expect(previewLink(designer, "javascript:alert(1)", { get })).rejects.toThrow();
   });
 

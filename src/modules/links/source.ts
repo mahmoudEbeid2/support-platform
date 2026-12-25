@@ -86,10 +86,26 @@ export function detectSource(address: string): Source | null {
 }
 
 /** What someone most likely saves it as. */
-export function kindOf(s: Source | null): LinkKind {
+export function kindOf(s: Source | null, address = ""): LinkKind {
   if (!s) return "other";
+  if (s.key === "web" && /^https?:\/\/(www\.)?(staging|stage|dev|test|demo|preview)\d*[.-]/i.test(address.trim())) return "staging";
   if (["figma", "canva", "adobe_xd", "behance"].includes(s.key)) return "design";
   return s.key === "web" ? "other" : "files";
+}
+
+/** The name some addresses carry: ".../design/<id>/Homepage-v2" is "Homepage v2". For what doesn't tell its name. */
+export function nameFromAddress(address: string): string {
+  const s = detectSource(address);
+  if (!s) return "";
+  const path = new URL(address.trim()).pathname.split("/").filter(Boolean);
+  const last = path.at(-1) ?? "";
+  const named = s.key === "figma" ? path.length > 2 && !["branch", s.meta.file].includes(last) : s.key === "dropbox" ? /\.\w{2,5}$/.test(last) : s.key === "behance" && path.length > 2;
+  if (!named) return "";
+  try {
+    return decodeURIComponent(last).replace(/[-_+]+/g, " ").trim().slice(0, 120);
+  } catch {
+    return "";
+  }
 }
 
 export const sourceText = (key: SourceKey, meta: SourceMeta) => (meta.what ? `${SOURCE_INFO[key].label} · ${meta.what}` : SOURCE_INFO[key].label);

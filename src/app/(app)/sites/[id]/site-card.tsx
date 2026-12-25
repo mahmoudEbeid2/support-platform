@@ -2,6 +2,8 @@ import { ExternalLink, Pencil } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { can } from "@/core/permissions/can";
+import { linkPath } from "@/modules/links/constants";
+import type { LinkView } from "@/modules/links/service";
 import { quickLinks } from "@/modules/monitoring/quick-links";
 import { Company } from "@/modules/monitoring/ui/bought-at";
 import { EditPay, EditProvider, ProviderValue, Sourced, type Providers } from "@/modules/monitoring/ui/site-providers";
@@ -39,7 +41,7 @@ const Row = ({ label, edit, children }: { label: string; edit?: ReactNode; child
 const none = (text: string) => <span className="text-hint">{text}</span>;
 
 /** Who, where, and the links: what people look for first. `providers` is null for people who don't see the monitoring, `work` for those who don't see the work log, `accounts` for those who don't see those. */
-export function SiteCard({ user, site, providers, work, accounts }: Loaded & { providers: Providers | null; work: WorkSummary | null; accounts: AccountsOf | null }) {
+export function SiteCard({ user, site, providers, work, accounts, design }: Loaded & { /** Undefined: there is none, or they don't see it. */ design?: LinkView; providers: Providers | null; work: WorkSummary | null; accounts: AccountsOf | null }) {
   const resource = { siteId: site.id };
   const manage = can(user, "monitoring.renewals.manage", resource);
   const edit = (label: string) => can(user, "core.sites.write", resource) && (
@@ -80,6 +82,14 @@ export function SiteCard({ user, site, providers, work, accounts }: Loaded & { p
           </Row>
         )}
       </Section>
+      {design && (
+        <Section title="Current design">
+          <Row label={`v${design.version.number} since ${formatDate(design.version.at, tz, false)}`}>
+            <Link href={linkPath(site.id, design.id)} className={textLink}>{design.name}</Link>
+            <span className="type-hint mt-1 block">{out("Open the design", design.url)}</span>
+          </Row>
+        </Section>
+      )}
       {work && (
         <Section title="Last worked on">
           <Row label="Last design update"><LastWork summary={work} type="design" /></Row>

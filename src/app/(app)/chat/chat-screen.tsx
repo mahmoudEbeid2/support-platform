@@ -4,22 +4,30 @@ import { useEffect, useState } from "react";
 import { MAX_MESSAGE } from "@/modules/chat/constants";
 import type { MessageView } from "@/modules/chat/service";
 import { ChatView, type ChatViewProps } from "@/modules/chat/ui/chat-view";
+import { knownLinks, LinkCard } from "@/modules/links/ui/link-card";
 import { NewTicketDialog, type TicketStart } from "@/modules/tickets/ui/new-ticket";
 import { readLogin, readMailboxes } from "@/modules/vault/paste";
 import { AccountDialog } from "@/modules/vault/ui/account-dialog";
 import { ImportMailboxes } from "@/modules/vault/ui/mailbox-dialog";
 import { toast } from "@/ui/toast";
+import { linkContextAction } from "../links/actions";
+import { AddLinkDialog } from "../links/link-dialogs";
 import { prepareTicketAction, saveContextAction, turnIntoTicketAction } from "./actions";
 
 /** The chat together with what it opens from the other modules. */
-export function ChatScreen({ mayTicket, maySave, ...chat }: Omit<ChatViewProps, "ticket" | "save"> & { mayTicket: boolean; maySave: boolean }) {
+export function ChatScreen({ mayTicket, maySave, mayLink, ...chat }: Omit<ChatViewProps, "ticket" | "save" | "cards"> & { mayTicket: boolean; maySave: boolean; /** Keep a link with the links of the site. */ mayLink: boolean }) {
   const { siteId } = chat.channel;
+  const [url, setUrl] = useState<string | null>(null);
   return (
-    <ChatView
-      {...chat}
-      ticket={mayTicket ? (m, close) => <TurnIntoTicket key={m.id} message={m} siteId={siteId} close={close} /> : null}
-      save={maySave ? (text, close, saved) => <SaveSecret text={text} siteId={siteId} close={close} saved={saved} /> : null}
-    />
+    <>
+      <ChatView
+        {...chat}
+        ticket={mayTicket ? (m, close) => <TurnIntoTicket key={m.id} message={m} siteId={siteId} close={close} /> : null}
+        save={maySave ? (text, close, saved) => <SaveSecret text={text} siteId={siteId} close={close} saved={saved} /> : null}
+        cards={(m) => knownLinks(m.body).map((u) => <LinkCard key={u} url={u} onSave={mayLink && siteId ? () => setUrl(u) : null} />)}
+      />
+      {url && siteId && <SaveLink key={url} url={url} siteId={siteId} close={() => setUrl(null)} />}
+    </>
   );
 }
 
@@ -48,6 +56,11 @@ function TurnIntoTicket({ message: m, siteId, close }: { message: MessageView; s
   if (!ready) return null;
   const start: TicketStart = { title: titleOf(m.body), description: m.body.slice(0, MAX_MESSAGE), files: ready.files, action: turnIntoTicketAction.bind(null, m.id) };
   return <NewTicketDialog options={ready.options} siteId={siteId ?? undefined} start={start} open onOpenChange={(open) => !open && close()} />;
+}
+
+function SaveLink({ url, siteId, close }: { url: string; siteId: string; close: () => void }) {
+  const context = useAnswer(linkContextAction, close);
+  return context && <AddLinkDialog context={context} siteId={siteId} start={{ url }} open onClose={close} />;
 }
 
 /** A mailbox when the text has one and this is the channel of a site, otherwise an account. */

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { logActivity } from "@/core/activity/service";
@@ -210,6 +210,22 @@ export type NewTicket = Pick<TicketFields, "type" | "title"> & Partial<TicketFie
 export interface TicketLink { kind: string; refId: string; title: string; href: string }
 
 /** `also`: what else has to be saved with it, or not at all. */
+/** The tickets something else can be about: the open ones, and what was finished in the last month. */
+export async function ticketChoices(user: CurrentUser) {
+  if (!can(user, "tickets.read")) return [];
+  return db
+    .select({ id: tickets.id, number: tickets.number, title: tickets.title, siteId: tickets.siteId })
+    .from(tickets)
+    .where(and(ticketScope(user), or(ne(tickets.status, "done"), gt(tickets.updatedAt, new Date(Date.now() - 30 * 86_400_000)))))
+    .orderBy(desc(tickets.updatedAt))
+    .limit(300);
+}
+
+/** Shows on the ticket what was made for it. */
+export async function linkToTicket(tx: Tx, user: CurrentUser, ticketId: string, link: TicketLink) {
+  await tx.insert(ticketLinks).values({ ...link, workspaceId: user.workspace.id, ticketId, createdBy: user.id }).onConflictDoNothing();
+}
+
 export async function createTicket(user: CurrentUser, input: NewTicket, { links = [], also }: { links?: TicketLink[]; also?: (tx: Tx, ticket: Ticket) => Promise<void> } = {}) {
   const { files, ...data } = ticketInput.parse(input);
   if (!mayDo(user, "create", data.siteId)) throw data.siteId || !can(user, "tickets.create") ? new ForbiddenError() : new UserError("Choose a site.");

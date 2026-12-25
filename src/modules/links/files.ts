@@ -1,5 +1,5 @@
 import type { ReadableStream } from "node:stream/web";
-import { and, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { ForbiddenError, UserError } from "@/core/errors";
 import { removeFile, saveFile } from "@/core/files/store";
@@ -35,19 +35,12 @@ export const savePicture = async (workspaceId: string, userId: string | null, we
   (await store({ workspaceId, userId, role: "thumb", name: "preview.webp", body: new Blob([new Uint8Array(webp)]).stream() as ReadableStream, linkId })).id;
 
 /** Gives pictures of this person their place. */
-export async function placeFiles(tx: Tx, user: CurrentUser, linkId: string, versionId: string | null, files: Partial<Record<FileRole, string | null>>) {
+export async function placeFiles(tx: Tx, user: CurrentUser, linkId: string, versionId: string, files: Partial<Record<FileRole, string | null>>) {
   for (const [role, id] of Object.entries(files) as [FileRole, string | null][]) {
     if (!id) continue;
-    const done = await tx.update(linkFiles).set({ linkId, versionId: role === "thumb" ? null : versionId }).where(and(eq(linkFiles.id, id), eq(linkFiles.role, role), eq(linkFiles.uploadedBy, user.id), isNull(linkFiles.linkId))).returning({ id: linkFiles.id });
+    const done = await tx.update(linkFiles).set({ linkId, versionId }).where(and(eq(linkFiles.id, id), eq(linkFiles.role, role), eq(linkFiles.uploadedBy, user.id), isNull(linkFiles.linkId))).returning({ id: linkFiles.id });
     if (!done.length) throw new UserError("One of the pictures is not there any more. Add it again.");
   }
-}
-
-/** Takes the old preview away. Its file is removed after the database agreed. */
-export async function dropOldThumbs(tx: Tx, linkId: string, keep: string) {
-  const old = (await tx.select({ id: linkFiles.id, key: linkFiles.storageKey }).from(linkFiles).where(and(eq(linkFiles.linkId, linkId), eq(linkFiles.role, "thumb")))).filter((f) => f.id !== keep);
-  if (old.length) await tx.delete(linkFiles).where(inArray(linkFiles.id, old.map((f) => f.id)));
-  return old.map((f) => f.key);
 }
 
 /** Null when it isn't there or this person may not see it. */

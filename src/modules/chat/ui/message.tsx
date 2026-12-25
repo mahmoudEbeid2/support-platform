@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, Link as LinkIcon, Pencil, Reply, SmilePlus, Ticket, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { deleteAction, editAction, reactAction } from "@/modules/chat/actions";
 import { MAX_MESSAGE, messagePath, GENERAL, REACTIONS } from "@/modules/chat/constants";
 import type { MessageView } from "@/modules/chat/service";
@@ -17,7 +17,7 @@ import { Tooltip } from "@/ui/tooltip";
 
 const time = (at: string, timeZone: string) => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 
-export function Message({ message: m, first, marked, tz, people, mayWrite, touch, onReply, onTicket, onJump }: {
+export function Message({ message: m, first, marked, tz, people, mayWrite, touch, cards, onReply, onTicket, onJump }: {
   message: MessageView;
   /** Shows who wrote it. The next ones of the same person don't. */
   first: boolean;
@@ -28,6 +28,8 @@ export function Message({ message: m, first, marked, tz, people, mayWrite, touch
   mayWrite: boolean;
   /** No mouse: everything is in the menu. */
   touch: boolean;
+  /** What the text is about, under it. */
+  cards?: (m: MessageView) => ReactNode;
   onReply: () => void;
   onTicket: (() => void) | null;
   onJump: (seq: number) => void;
@@ -62,6 +64,7 @@ export function Message({ message: m, first, marked, tz, people, mayWrite, touch
         {m.deleted ? <p className="text-hint italic">Message deleted</p> : editing ? <Edit message={m} people={people} onDone={() => setEditing(false)} /> : (
           <>
             {m.body && <div className="flex flex-wrap items-end gap-x-2"><div className="max-w-full min-w-0"><Markdown text={m.body} names={names} /></div>{m.edited && <span className="type-hint text-hint">edited</span>}</div>}
+            {cards?.(m)}
             <Attachments files={m.files} area="chat" />
           </>
         )}

@@ -13,6 +13,7 @@ export async function loadChat(user: CurrentUser, siteId: string | null, m: stri
     return {
       channel, start, at, me: user.id, tz: user.workspace.timezone,
       mayTicket: siteId ? mayTicket(user, "create", siteId) : can(user, "tickets.create"),
+      mayLink: !!siteId && can(user, "links.manage", { siteId }),
       maySave: can(user, "vault.manage", siteId ? { siteId } : undefined),
     };
   } catch (err) {

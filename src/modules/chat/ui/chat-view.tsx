@@ -32,10 +32,11 @@ export interface ChatViewProps {
   /** The dialog that makes a ticket from a message. Null for people who can't. */
   ticket: ((m: MessageView, close: () => void) => ReactNode) | null;
   save: Parameters<typeof Composer>[0]["save"];
+  cards?: Parameters<typeof Message>[0]["cards"];
 }
 
 /** One channel: what was said, and the field to say something. */
-export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save }: ChatViewProps) {
+export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save, cards }: ChatViewProps) {
   const list = useMessages(c.key, start);
   const { messages, hasOlder, hasNewer } = list;
   const { connected, online } = useLiveState();
@@ -221,6 +222,7 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
                     {newDay && <li className="type-hint flex items-center gap-3 px-4 pt-4 pb-1 text-hint"><hr className="flex-1 border-line" /><span suppressHydrationWarning>{day(m.at) === day(new Date().toISOString()) ? "Today" : day(m.at)}</span><hr className="flex-1 border-line" /></li>}
                     {isNew && <li data-new className="type-hint flex items-center gap-3 px-4 pt-3 font-medium text-brand"><hr className="flex-1 border-brand" />New messages<hr className="flex-1 border-brand" /></li>}
                     <Message
+                      cards={cards}
                       message={m} first={first} marked={m.seq === marked} tz={tz} people={c.people} mayWrite={c.mayWrite} touch={touch} onJump={(seq) => void jump(seq)}
                       onReply={() => { setReplyTo(m); setTimeout(() => composer.current?.focus()); }}
                       onTicket={ticket && (() => setTimeout(() => setTurning(m)))}
