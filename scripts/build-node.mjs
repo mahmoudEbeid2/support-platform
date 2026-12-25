@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { build } from "esbuild";
 
 // One self-contained file per entry point: the Docker image has no dev dependencies.
@@ -11,6 +13,9 @@ await build({
   format: "esm",
   sourcemap: true,
   external: ["pg-native"],
-  // CommonJS dependencies still call require().
-  banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
+  // CommonJS dependencies still call require(). Its own name: a dependency may import createRequire too.
+  banner: { js: 'import { createRequire as bannerRequire } from "node:module"; const require = bannerRequire(import.meta.url);' },
 });
+
+// esbuild doesn't look at the banner, so a name used twice only shows when the file is loaded.
+for (const file of readdirSync("dist").filter((f) => f.endsWith(".mjs"))) execFileSync(process.execPath, ["--check", `dist/${file}`], { stdio: "inherit" });
