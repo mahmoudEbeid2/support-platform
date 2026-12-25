@@ -134,6 +134,7 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     "monitoring.products_dropped": { category: "content", label: "Products dropped" },
     "monitoring.store_api": { category: "content", label: "Store doesn't answer us" },
     "monitoring.noindex": { category: "content", label: "Hidden from Google" },
+    "monitoring.contact_mismatch": { category: "content", label: "Contact info mismatch" },
     "monitoring.sitemap_broken": { category: "content", label: "Sitemap is broken" },
     "monitoring.page_shrunk": { category: "content", label: "Homepage got much smaller" },
     "monitoring.network": { category: "system", label: "Our own network has a problem" },
@@ -264,6 +265,11 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     {
       key: "monitoring.whois_refresh", label: "Domain lookup", cron: "20 4 * * *",
       perSite: true, onNewSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 3000, retries: 0,
+    },
+    {
+      // Slow on purpose: up to 500 pages of a site, two at a time.
+      key: "monitoring.contacts", label: "Contact info check", cron: "15 2 * * *",
+      perSite: true, staleAfterMinutes: 36 * 60, timeoutSeconds: 4 * 3600, retries: 0,
     },
     { key: "monitoring.cleanup", label: "Monitoring cleanup", cron: "45 3 * * *", timeoutSeconds: 300, retries: 2 },
   ],

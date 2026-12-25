@@ -23,6 +23,7 @@ const TITLES: Record<string, string> = {
   woo: "Products are missing",
   woo_api: "Product list can't be read",
   noindex: "Site is hidden from Google",
+  contact: "Contact info is not the same everywhere",
   blocked: "Site blocks our checks",
 };
 /** Under a status or in a list, where it is clear that it is about the site. */
@@ -31,6 +32,7 @@ const SHORT: Record<string, string> = {
   slow: "Loads slowly",
   redirect: "Redirects to another domain",
   noindex: "Hidden from Google",
+  contact: "Contact info mismatch",
   domain_status: "Blocked by the registry",
   blocked: "Blocks our checks",
   expiry_domain: "Domain expired",

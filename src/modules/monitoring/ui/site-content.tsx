@@ -17,7 +17,7 @@ const Fact = ({ question, answer, tone, children }: { question: string; answer: 
   <section className="space-y-2 rounded-card border border-line bg-surface-1 p-4"><Question question={question} answer={answer} tone={tone} /><div className="type-hint space-y-1 text-muted">{children}</div></section>
 );
 
-export function SiteContent({ siteId, data, problems, at, timezone, canAccept }: {
+export function SiteContent({ siteId, data, problems, at, timezone, canAccept, contact }: {
   siteId: string;
   data: Awaited<ReturnType<typeof getSiteContent>>;
   problems: OpenProblem[];
@@ -25,6 +25,8 @@ export function SiteContent({ siteId, data, problems, at, timezone, canAccept }:
   at: Date;
   timezone: string;
   canAccept: boolean;
+  /** The contact info card. */
+  contact: ReactNode;
 }) {
   const { sitemap, woo, noindex } = data;
   const { seen } = sitemap;
@@ -86,6 +88,7 @@ export function SiteContent({ siteId, data, problems, at, timezone, canAccept }:
           )}
         </Fact>
       </div>
+      {contact}
       {woo && (
         <section id="woo" className="scroll-mt-20">
           <Card

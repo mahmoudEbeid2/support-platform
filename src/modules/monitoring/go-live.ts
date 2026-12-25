@@ -4,7 +4,7 @@ import { events } from "@/core/events/schema";
 import { closeEvents } from "@/core/events/service";
 import type { ModuleHooks } from "@/core/modules/types";
 import { BLOCKED, DOWN_KINDS } from "./checks/meta";
-import { baselines, checkState, incidents, siteState } from "./schema";
+import { baselines, checkState, incidents, siteState, snapshots } from "./schema";
 
 /**
  * Nobody was told about what broke while the site wasn't live. That is closed
@@ -14,7 +14,11 @@ async function siteLive(tx: Tx, { id: siteId, workspaceId }: { id: string; works
   // The checks write under the same lock.
   await tx.select({ id: siteState.siteId }).from(siteState).where(eq(siteState.siteId, siteId)).for("update");
   // The next hourly run takes new ones.
-  if (fresh) await tx.delete(baselines).where(eq(baselines.siteId, siteId));
+  if (fresh) {
+    await tx.delete(baselines).where(eq(baselines.siteId, siteId));
+    // The pages of before are not the pages of now. The right contact info itself is written by people, so it stays.
+    await tx.delete(snapshots).where(and(eq(snapshots.siteId, siteId), eq(snapshots.kind, "contact")));
+  }
 
   const now = new Date();
   const open = await tx.select({ type: events.type, payload: events.payload }).from(events).where(and(eq(events.siteId, siteId), eq(events.module, "monitoring"), eq(events.quiet, true), isNull(events.resolvedAt)));

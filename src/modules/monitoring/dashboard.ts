@@ -87,7 +87,7 @@ export async function getDashboard(user: CurrentUser, now = new Date()) {
   const checks = {
     online: passing(active.filter((s) => recent(s.lastCheckedAt) && s.status !== "blocked").map((s) => s.id), DOWN_KINDS),
     domain: passing([...domains, ...certificates].filter((d) => recent(d.at)).map((d) => d.siteId), ["domain_status", "domain_lock", "domain_ns", "ssl", "expiry_domain"]),
-    content: passing(snap("sitemap", "woo", "noindex"), ["sitemap_broken", "sitemap_pages", "woo", "woo_api", "noindex"]),
+    content: passing(snap("sitemap", "woo", "noindex"), ["sitemap_broken", "sitemap_pages", "woo", "woo_api", "noindex", "contact"]),
     dns: passing(snap("dns"), ["dns_a", "dns_mx"]),
   };
 

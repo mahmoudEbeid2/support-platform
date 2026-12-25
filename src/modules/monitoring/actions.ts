@@ -51,6 +51,7 @@ export async function saveSiteChecksAction(siteId: string, _: FormState, fd: For
       sitemap: { enabled: enabled("sitemap"), config: { manyPagesPercent: fd.get("manyPagesPercent"), sitemapSample: fd.get("sitemapSample") } },
       woo: { enabled: enabled("woo"), config: { wooDropPercent: fd.get("wooDropPercent"), wooMinDrop: fd.get("wooMinDrop") } },
       noindex: { enabled: enabled("noindex") },
+      contact: { enabled: enabled("contact") },
     };
     await saveSiteChecks(await requireUser(), siteId, input);
     return "Saved. The next run uses it.";

@@ -75,6 +75,7 @@ export const siteConfigSchemas = {
   sitemap: z.object({ manyPagesPercent: optional(manyPagesPercent), sitemapSample: optional(sitemapSample) }),
   woo: z.object({ wooDropPercent: optional(wooDropPercent), wooMinDrop: optional(wooMinDrop) }),
   noindex: z.object({}),
+  contact: z.object({}),
   page_size: z.object({ pageSizeDropPercent: optional(pageSizeDropPercent) }),
 } satisfies Record<SettingKey, z.ZodType>;
 

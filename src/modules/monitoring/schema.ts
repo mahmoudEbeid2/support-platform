@@ -216,7 +216,7 @@ export const snapshots = pgTable(
   "snapshots",
   {
     siteId: siteId(),
-    kind: text({ enum: ["sitemap", "woo", "dns", "noindex", "wordpress"] }).notNull(),
+    kind: text({ enum: ["sitemap", "woo", "dns", "noindex", "wordpress", "contact"] }).notNull(),
     workspaceId: workspaceId(),
     data: jsonb().$type<Json>().notNull(),
     /** Small numbers and lists for the pages; `data` can be megabytes. */
@@ -240,3 +240,18 @@ export const baselines = pgTable(
   },
   (t) => [unique().on(t.siteId, t.kind)],
 );
+
+/** The right contact info of a site. The daily check compares its pages with this. */
+export const contactProfiles = pgTable("contact_profiles", {
+  siteId: sitePk(),
+  workspaceId: workspaceId(),
+  emails: text().array().notNull().default([]),
+  phones: text().array().notNull().default([]),
+  whatsapp: text().array().notNull().default([]),
+  address: text().notNull().default(""),
+  social: text().array().notNull().default([]),
+  /** `kind:value` of extra ones that are fine. */
+  ignored: text().array().notNull().default([]),
+  updatedBy: uuid().references(() => users.id),
+  ...timestamps(),
+});

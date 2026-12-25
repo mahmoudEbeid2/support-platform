@@ -1,7 +1,9 @@
 import { db } from "@/core/db/client";
 import { getSettings } from "@/core/settings/service";
 import { changedChecks } from "@/modules/monitoring/checks/changed";
+import { getContactInfo } from "@/modules/monitoring/contact/service";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
+import { ContactForm } from "@/modules/monitoring/ui/contact-form";
 import { SiteChecksForm } from "@/modules/monitoring/ui/site-checks-form";
 import type { WorklogSettings } from "@/modules/worklog/config";
 import { getSiteReminders } from "@/modules/worklog/service";
@@ -14,7 +16,7 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
   const { user, site, may } = await loadTab((await params).id, "monitoring.settings");
   // Without `monitoring.read` there is nothing to set.
   await loadTab(site.id);
-  const data = await getSiteMonitoring(user, site.id);
+  const [data, contact] = await Promise.all([getSiteMonitoring(user, site.id), getContactInfo(user, site.id)]);
   const [reminders, defaults] = await Promise.all([may("worklog.manage") ? getSiteReminders(user, site.id) : null, getSettings<WorklogSettings>(db, user.workspace.id, "worklog")]);
   const changed = changedChecks(data.switches, data.config, data.defaults);
   return (
@@ -25,6 +27,7 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
         hint="Leave a number empty to use the default one."
       />
       <SiteChecksForm siteId={site.id} data={data} changed={changed} />
+      <ContactForm key={JSON.stringify(contact.values)} siteId={site.id} values={contact.values} />
       {reminders && <SiteRemindersCard siteId={site.id} own={reminders} defaults={defaults} />}
       <DangerZone siteId={site.id} status={site.status} archived={!!site.archivedAt} canWrite={may("core.sites.write")} canArchive={may("core.sites.delete")} />
     </div>

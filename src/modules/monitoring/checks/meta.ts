@@ -32,6 +32,7 @@ export const HOURLY = {
   ssl: { label: "SSL certificate", hint: "The certificate is valid, and not about to expire." },
   sitemap: { label: "Sitemap and pages", hint: "Pages that are not found any more, in the sitemap or after they left it." },
   woo: { label: "WooCommerce products", hint: "Categories that lose products or disappear. Only for WooCommerce sites." },
+  contact: { label: "Contact info", hint: "Once a day: every page shows the right phones, emails and address. Only when they are written below." },
   noindex: { label: "Visible to Google", hint: "No noindex, and robots.txt doesn't close the whole site." },
 } as const satisfies Record<string, { label: string; hint: string }>;
 export type HourlyKey = keyof typeof HOURLY;
@@ -55,6 +56,7 @@ export const KIND_LABELS: Record<string, string> = {
   woo: "Products",
   woo_api: "Store API",
   noindex: "Google visibility",
+  contact: "Contact info",
   expiry_domain: "Domain expired",
   expiry_renewal: "Renewal overdue",
 };

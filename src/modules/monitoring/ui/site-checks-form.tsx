@@ -82,7 +82,7 @@ export function SiteChecksForm({ siteId, data: { switches, config, defaults }, c
   return (
     <SettingsForm action={saveSiteChecksAction.bind(null, siteId)} submit="Save check settings">
       {group("Every 5 minutes", "Is the site up, fast and as usual?", CHECK_KEYS)}
-      {group("Every hour", "Domain, certificate, pages and products.", HOURLY_KEYS)}
+      {group("Every hour", "Domain, certificate, pages and products. The contact info once a day.", HOURLY_KEYS)}
     </SettingsForm>
   );
 }

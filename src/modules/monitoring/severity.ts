@@ -35,6 +35,7 @@ export const SEVERITY = {
   woo: "critical",
   woo_api: "warning",
   noindex: "critical",
+  contact: "warning",
   // Dates. Urgent: 7 days or less, or expired.
   expiry_soon: "warning",
   expiry_urgent: "critical",

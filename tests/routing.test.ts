@@ -57,7 +57,7 @@ it("every event that reaches people is in the catalog, under its own module", ()
     const kind = modules.find((m) => m.key === "monitoring")!.events[type]!.kind!;
     return typeof kind === "function" ? kind(payload as never) : kind;
   };
-  for (const check of ["redirect", "must_contain", "slow", "page_size", "domain_status", "domain_lock", "domain_ns", "dns_a", "dns_mx", "ssl", "sitemap_broken", "sitemap_pages", "woo", "woo_api", "noindex"]) {
+  for (const check of ["redirect", "must_contain", "slow", "page_size", "domain_status", "domain_lock", "domain_ns", "dns_a", "dns_mx", "ssl", "sitemap_broken", "sitemap_pages", "woo", "woo_api", "noindex", "contact"]) {
     expect(kindDefs.has(kindOf("monitoring.check_failing", { check })), check).toBe(true);
     expect(kindOf("monitoring.check_failing", { check }), check).not.toBe("monitoring.down");
     expect(kindOf("monitoring.check_recovered", { check })).toBe(kindOf("monitoring.check_failing", { check }));
