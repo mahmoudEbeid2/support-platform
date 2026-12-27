@@ -1,5 +1,5 @@
-import { load } from "cheerio";
 import { findPhoneNumbersInText, isSupportedCountry, parsePhoneNumberFromString, type CountryCode, type PhoneNumber } from "libphonenumber-js/max";
+import { loadPage } from "@/core/html/load";
 import type { ContactKind } from "./kinds";
 
 export interface Found {
@@ -122,7 +122,7 @@ function ldAddresses(node: unknown, depth = 0): string[] {
 
 /** All the contact info on a page, each value once. */
 export function extractContacts(html: string, country?: CountryCode): Found[] {
-  const $ = load(html);
+  const $ = loadPage(html);
   const out = new Map<string, Found>();
   const add = (kind: ContactKind, v: { key: string; value: string } | null, text?: string) => {
     if (!v) return;

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
@@ -6,6 +7,8 @@ import { dbUrl, SEED_DB, TEMPLATE, workerDb, WORKERS } from "./db-url";
 // Recreates the test databases on every run. Never point it at real data.
 export default async function setup() {
   if (!TEMPLATE.endsWith("_test")) throw new Error(`Refusing to reset "${TEMPLATE}": the name must end with _test`);
+  // Pages are read in a thread, which needs its file. See src/core/html/page-thread.ts
+  execFileSync(process.execPath, ["scripts/build-node.mjs", "html-thread"], { stdio: "inherit" });
   const admin = new Client({ connectionString: dbUrl("postgres") });
   await admin.connect();
   const recreate = async (name: string, options = "") => {

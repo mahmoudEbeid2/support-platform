@@ -1,6 +1,11 @@
 import { connect } from "node:tls";
+import { inPageThread } from "@/core/html/page-thread";
+import type { pageTitle } from "@/core/html/title";
+import { readOr } from "@/core/html/unreadable";
 import { describeError, safeFetch, safeLookup, type Fetcher } from "@/core/http/safe-fetch";
 import { parseDomain } from "./domain";
+
+const readTitle = inPageThread<typeof pageTitle>("pageTitle");
 
 export interface Discovery {
   at: string;
@@ -133,7 +138,7 @@ export async function discoverSite(
   out.httpStatus = home.status;
   out.finalHost = final.hostname;
   out.url = `${final.origin}/`;
-  out.title = decodeEntities(home.body.match(/<title[^>]*>([^<]*)/i)?.[1] ?? "").trim().slice(0, 200) || null;
+  out.title = decodeEntities(await readOr(readTitle(home.body), "")).trim().slice(0, 200) || null;
   if (home.status === 403 || home.headers.get("cf-mitigated") === "challenge") {
     out.warnings.push("The site blocks our requests. Allow our User-Agent in its firewall or Cloudflare.");
   } else if (home.status >= 400) {

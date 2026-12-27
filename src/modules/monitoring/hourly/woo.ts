@@ -3,7 +3,9 @@ import { z } from "zod";
 import { db } from "@/core/db/client";
 import { isSilent } from "@/core/events/silent";
 import { describeError, type Fetcher } from "@/core/http/safe-fetch";
-import { wpRoot, type PageFinding } from "@/core/pages/findings";
+import { inPageThread } from "@/core/html/page-thread";
+import { readOr } from "@/core/html/unreadable";
+import type { PageFinding, wpRoot } from "@/core/pages/findings";
 import { decodeEntities } from "@/core/sites/discovery";
 import { isStale, readBaseline, readSnapshot, saveBaseline, saveSnapshot, syncProblem } from "../problems";
 import type { HourlyCheck } from "./types";
@@ -86,6 +88,8 @@ export function findDrops(normal: Category[], now: Category[], percent: number, 
   });
 }
 
+const readRoot = inPageThread<typeof wpRoot>("wpRoot");
+
 export const wooCheck: HourlyCheck = {
   key: "woo",
   kinds: ["woo", "woo_api"],
@@ -93,7 +97,7 @@ export const wooCheck: HourlyCheck = {
     const page = await home();
     if (!page) return null;
     const { origin } = new URL(site.url);
-    const root = wpRoot(page.body, site.url);
+    const root = await readOr(readRoot(page.body, site.url), origin);
     const stored = await readBaseline<WooData>(db, site.id, "woo");
     const base = stored?.data.domain === site.domain ? stored : null;
     const last = await readSnapshot<WooData, WooSummary>(db, site.id, "woo");

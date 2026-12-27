@@ -1,4 +1,4 @@
-import { load } from "cheerio";
+import { loadPage } from "@/core/html/load";
 
 export interface PageIdea { name: string; url: string }
 
@@ -22,7 +22,7 @@ const nameOf = (path: string) => {
 
 /** The menu of the homepage, with the names visitors see. */
 export function menuPages(html: string, siteUrl: string): PageIdea[] {
-  const $ = load(html);
+  const $ = loadPage(html);
   const site = new URL(siteUrl);
   return $("header a[href], nav a[href], [role=navigation] a[href]").toArray().flatMap((a) => {
     const url = own($(a).attr("href")!, site);

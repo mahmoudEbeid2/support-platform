@@ -45,6 +45,7 @@ interface Target {
   attempts: number;
   failedAt?: Date;
   crash?: string;
+  unreadable?: string;
 }
 
 async function loadTargets(workspaceId: string, siteId: string | undefined, settings: MonitoringSettings): Promise<Target[]> {
@@ -160,8 +161,9 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
           signal.throwIfAborted();
           const at = deps.now();
           t.attempts = attempt;
+          t.unreadable = undefined;
           try {
-            t.results = await probeSite(t.site, { ...deps, config: t.config, active: t.active, previous: t.previous, signal });
+            t.results = await probeSite(t.site, { ...deps, config: t.config, active: t.active, previous: t.previous, signal, onUnreadable: (err) => { t.unreadable = err.message; } });
             t.crash = undefined;
           } catch (err) {
             // A bug or a strange page in one site must not stop the others.
@@ -205,6 +207,8 @@ export async function runUptime({ workspaceId, siteId, signal }: JobContext, dep
     try {
       await applyOutcome(t.site, { results: t.results, active: t.active, attempts: t.attempts, failedAt: t.failedAt, now, blockedAlertMinutes: settings.blockedAlertMinutes });
       processed++;
+      // Not a problem of the site: its state stays as it was.
+      if (t.unreadable) errors.push({ siteId: t.site.id, message: `${t.site.domain}: ${t.unreadable}` });
     } catch (err) {
       errors.push({ siteId: t.site.id, message: `${t.site.domain}: ${(err as Error).message}` });
     }

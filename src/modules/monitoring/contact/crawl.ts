@@ -1,11 +1,13 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { load } from "cheerio";
+import { inPageThread } from "@/core/html/page-thread";
+import { PageUnreadable, readOr } from "@/core/html/unreadable";
 import type { Fetcher, FetchResult } from "@/core/http/safe-fetch";
-import { wpObject } from "@/core/pages/findings";
 import { blockedReason } from "../checks/http";
 import { pageKey } from "../hourly/sitemap";
 import { collectValues, type ContactData } from "./compare";
-import { countryOf, extractContacts } from "./extract";
+import { CONTACT, FILE, pathOf, type contactLinks } from "./contact-links";
+import { countryOf } from "./extract";
+import type { readContactPage } from "./read-page";
 
 export const MAX_PAGES = 500;
 /** At once, for one site, with a pause after each. We are a guest there. */
@@ -14,28 +16,8 @@ const PAUSE_MS = 300;
 const BUDGET_MS = 12 * 60_000;
 /** So many failures in a row, and the site has enough of us. */
 const GIVE_UP = 8;
-const FILE = /\.(pdf|jpe?g|png|gif|webp|svg|zip|xml|mp4|docx?)$/i;
-const CONTACT = /contact|kontakt|contacto|iletisim|iletişim|bize-ulas|اتصل|تواصل/i;
-
-const pathOf = (url: string) => {
-  const { pathname } = new URL(url);
-  try { return decodeURIComponent(pathname); } catch { return pathname; }
-};
-
-/** Links to the contact page, by its address or its name. */
-export function contactLinks(html: string, home: string): string[] {
-  const $ = load(html);
-  const here = new URL(home);
-  return [...new Set($("a[href]").toArray().flatMap((a) => {
-    try {
-      const u = new URL($(a).attr("href")!, home);
-      u.hash = "";
-      return /^https?:$/.test(u.protocol) && u.host === here.host && !FILE.test(u.pathname) && (CONTACT.test(pathOf(u.href)) || (CONTACT.test($(a).text()) && $(a).text().length < 40)) ? [u.href] : [];
-    } catch {
-      return [];
-    }
-  }))];
-}
+const readLinks = inPageThread<typeof contactLinks>("contactLinks");
+const readPage = inPageThread<typeof readContactPage>("readContactPage");
 
 /** The homepage, the contact page, then the pages at the top. Products and posts repeat the same header and footer, so they are the ones that are left out of a big site. */
 export function pagesToRead(home: string, contact: string[], sitemap: string[]) {
@@ -51,17 +33,23 @@ export function pagesToRead(home: string, contact: string[], sitemap: string[]) 
 
 const isHtml = (r: FetchResult) => /html/i.test(r.headers.get("content-type") ?? "text/html");
 
-/** Null when too little could be read to say anything. `last`: pages that fail today keep what they had. */
-export async function crawlContacts(home: FetchResult, siteUrl: string, sitemap: string[], o: { get: Fetcher; signal: AbortSignal; pauseMs?: number; last?: ContactData | null }): Promise<ContactData | null> {
+/** Null when too little could be read to say anything. `last`: pages that fail today keep what they had. `onUnreadable`: a page that answered, but that we can't look into. It counts as one that failed. */
+export async function crawlContacts(home: FetchResult, siteUrl: string, sitemap: string[], o: { get: Fetcher; signal: AbortSignal; pauseMs?: number; last?: ContactData | null; onUnreadable?(url: string, err: PageUnreadable): void }): Promise<ContactData | null> {
   const country = countryOf(new URL(siteUrl).hostname);
-  const { urls, total } = pagesToRead(siteUrl, contactLinks(home.body, home.url), sitemap);
+  const { urls, total } = pagesToRead(siteUrl, await readOr(readLinks(home.body, home.url), []), sitemap);
   const until = Date.now() + BUDGET_MS;
   const read = new Map<string, FetchResult | null>([[urls[0]!, home]]);
   const pages = new Map<string, Parameters<typeof collectValues>[1][number]>();
-  const keep = (url: string, page: FetchResult) => {
-    pages.set(url, { url, object: wpObject(page.body, page.url) ?? undefined, found: extractContacts(page.body, country) });
+  const keep = async (url: string, page: FetchResult) => {
+    try {
+      pages.set(url, { url, ...(await readPage(page.body, page.url, country)) });
+    } catch (err) {
+      if (!(err instanceof PageUnreadable)) throw err;
+      read.set(url, null);
+      o.onUnreadable?.(url, err);
+    }
   };
-  keep(urls[0]!, home);
+  await keep(urls[0]!, home);
   const queue = urls.slice(1);
   let bad = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
@@ -73,7 +61,7 @@ export async function crawlContacts(home: FetchResult, siteUrl: string, sitemap:
         const ok = page.status < 300 && !blockedReason(page);
         read.set(url, ok || gone ? page : null);
         bad = ok || gone ? 0 : bad + 1;
-        if (ok && isHtml(page) && new URL(page.url).host.replace(/^www\./, "") === new URL(siteUrl).host.replace(/^www\./, "")) keep(url, page);
+        if (ok && isHtml(page) && new URL(page.url).host.replace(/^www\./, "") === new URL(siteUrl).host.replace(/^www\./, "")) await keep(url, page);
       } catch {
         o.signal.throwIfAborted();
         read.set(url, null);

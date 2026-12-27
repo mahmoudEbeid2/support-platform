@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
-import { load } from "cheerio";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/core/db/client";
+import { inPageThread } from "@/core/html/page-thread";
+import { readOr } from "@/core/html/unreadable";
 import { safeFetch, type Fetcher } from "@/core/http/safe-fetch";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
+import type { iconUrls } from "./icon-urls";
 import { siteIcons, sites } from "./schema";
 
 const DAY = 86_400_000;
 export const MAX_ICON_BYTES = 256 * 1024;
-/** Shown at 24 px at most, so this is sharp on every screen. */
-const ENOUGH = 48;
 
 /** What the file really is. The site's own content type can say anything, and we send this file from our own address. */
 export function imageType(b: Buffer): string | null {
@@ -24,28 +24,7 @@ export function imageType(b: Buffer): string | null {
   return null;
 }
 
-/** Where the icon can be, the best first: what the page names, then the usual place. */
-export function iconUrls(html: string, pageUrl: string): string[] {
-  const $ = load(html);
-  const found = $("link[rel][href]").toArray().flatMap((el) => {
-    const rel = ($(el).attr("rel") ?? "").toLowerCase().split(/\s+/);
-    const touch = rel.includes("apple-touch-icon");
-    if (!touch && !rel.includes("icon")) return [];
-    let url: URL;
-    try {
-      url = new URL($(el).attr("href")!.trim(), pageUrl);
-    } catch {
-      return [];
-    }
-    if (url.protocol !== "https:" && url.protocol !== "http:") return [];
-    const sizes = ($(el).attr("sizes") ?? "").toLowerCase();
-    const size = sizes === "any" ? ENOUGH : Math.max(0, ...[...sizes.matchAll(/(\d+)x\d+/g)].map((m) => Number(m[1]))) || (touch ? 180 : 16);
-    return [{ url: url.href, size }];
-  });
-  // The smallest one that is sharp enough. Without one, the largest.
-  found.sort((a, b) => Number(b.size >= ENOUGH) - Number(a.size >= ENOUGH) || (a.size >= ENOUGH ? a.size - b.size : b.size - a.size));
-  return [...new Set([...found.map((f) => f.url).slice(0, 4), new URL("/favicon.ico", pageUrl).href])];
-}
+const readIconUrls = inPageThread<typeof iconUrls>("iconUrls");
 
 async function download(url: string, get: Fetcher) {
   // One byte more than fits, to notice a file that is cut.
@@ -56,7 +35,8 @@ async function download(url: string, get: Fetcher) {
 }
 
 export async function findIcon(html: string, pageUrl: string, get: Fetcher) {
-  for (const url of iconUrls(html, pageUrl)) {
+  // The usual place needs no page.
+  for (const url of await readOr(readIconUrls(html, pageUrl), [new URL("/favicon.ico", pageUrl).href])) {
     const icon = await download(url, get);
     if (icon) return { ...icon, url };
   }

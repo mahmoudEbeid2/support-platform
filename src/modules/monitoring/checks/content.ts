@@ -1,5 +1,8 @@
-import { load } from "cheerio";
+import { inPageThread } from "@/core/html/page-thread";
 import { fail, pass, type Check } from "./types";
+import type { visibleText } from "./visible-text";
+
+const readText = inPageThread<typeof visibleText>("visibleText");
 
 const bare = (host: string) => host.toLowerCase().replace(/^www\./, "");
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -18,8 +21,8 @@ export const mustContainCheck: Check = {
   async run(_site, ctx) {
     const { body } = await ctx.page();
     const wanted = squash(ctx.config.text);
-    // The raw HTML first, then the text as a visitor reads it (entities, tags inside a sentence).
-    if (squash(body).includes(wanted) || squash(load(body)("body").text()).includes(wanted)) return pass();
+    // The raw HTML first, then the text as a visitor reads it.
+    if (squash(body).includes(wanted) || (await readText(body)).includes(wanted)) return pass();
     return fail("Required text is missing", `the text "${wanted}" is not on the homepage`, { finding: { expected: `the text "${wanted}"` } });
   },
 };

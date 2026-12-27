@@ -3,6 +3,8 @@ import { z } from "zod";
 import { diff, logUserAction } from "@/core/activity/service";
 import { db, type Tx } from "@/core/db/client";
 import { UserError } from "@/core/errors";
+import { inPageThread } from "@/core/html/page-thread";
+import { readOr } from "@/core/html/unreadable";
 import { safeFetch, type Fetcher } from "@/core/http/safe-fetch";
 import { authorize, can, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
@@ -12,10 +14,13 @@ import { problemPath } from "../paths";
 import { readSnapshot } from "../problems";
 import { contactProfiles, incidents, siteCheckSettings, snapshots } from "../schema";
 import { idOf, type ContactData } from "./compare";
-import { contactLinks } from "./crawl";
-import { countryOf, extractContacts, readPhone, readValue, type Found } from "./extract";
+import type { contactLinks } from "./contact-links";
+import { countryOf, readPhone, type extractContacts, readValue, type Found } from "./extract";
 import { CONTACT_KINDS, KIND_WORDS, NO_VALUES, type ContactKind, type ContactSummary, type ContactValues } from "./kinds";
 import { hasValues, judgeContacts, readProfile } from "./run";
+
+const readLinks = inPageThread<typeof contactLinks>("contactLinks");
+const readContacts = inPageThread<typeof extractContacts>("extractContacts");
 
 const MAX_VALUES = 30;
 const target = (s: { id: string; domain: string }) => ({ type: "site", id: s.id, name: s.domain });
@@ -134,11 +139,12 @@ export async function suggestContactInfo(user: CurrentUser, siteId: string, get:
 export async function findContactInfo(url: string, get: Fetcher): Promise<Suggested> {
   const home = await get(url, { timeoutMs: 15_000 }).catch(() => null);
   if (!home || home.status >= 400) throw new UserError("The homepage doesn't answer us now. Write the values by hand.");
-  const more = await Promise.all(contactLinks(home.body, home.url).slice(0, 4).map((page) => get(page, { timeoutMs: 15_000 }).catch(() => null)));
-  const pages = [home, ...more.filter((p) => p && p.status < 300)] as { body: string }[];
+  const more = await Promise.all((await readOr(readLinks(home.body, home.url), [])).slice(0, 4).map((page) => get(page, { timeoutMs: 15_000 }).catch(() => null)));
   const country = countryOf(new URL(url).hostname);
   const count = new Map<string, { v: Found; n: number }>();
-  for (const page of pages) for (const v of extractContacts(page.body, country)) count.set(idOf(v), { v, n: (count.get(idOf(v))?.n ?? 0) + 1 });
+  const pages = (await Promise.all([home, ...more].flatMap((p, i) => (p && (!i || p.status < 300) ? [readOr(readContacts(p.body, country), null)] : [])))).filter((found) => found !== null);
+  if (!pages.length) throw new UserError("We couldn't read the pages. Write the values by hand.");
+  for (const found of pages) for (const v of found) count.set(idOf(v), { v, n: (count.get(idOf(v))?.n ?? 0) + 1 });
   // On the most pages first.
   const all = [...count.values()].sort((a, b) => b.n - a.n).map((x) => x.v);
   return { values: Object.fromEntries(CONTACT_KINDS.map((kind) => [kind, all.filter((v) => v.kind === kind).slice(0, kind === "address" ? 1 : 10).map((v) => v.value)])) as ContactValues, pages: pages.length };

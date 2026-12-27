@@ -5,6 +5,8 @@ import { errorMessage, formFields, mutate, type FormState } from "@/core/actions
 import { requireUser } from "@/core/auth/session";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
+import { inPageThread } from "@/core/html/page-thread";
+import { readOr } from "@/core/html/unreadable";
 import { safeFetch } from "@/core/http/safe-fetch";
 import { getSite } from "@/core/sites/service";
 import { uuid } from "@/core/validation";
@@ -12,7 +14,7 @@ import { can, type CurrentUser } from "@/core/permissions/can";
 import { checkOne } from "@/modules/links/health";
 import { linkPath } from "@/modules/links/constants";
 import { attachDesign } from "@/modules/links/redesign";
-import { menuPages, suggestPages, type PageIdea } from "@/modules/links/redesign-pages";
+import { suggestPages, type menuPages, type PageIdea } from "@/modules/links/redesign-pages";
 import { addLink, addVersion, updateLink, type About } from "@/modules/links/service";
 import { sitemapPages } from "@/modules/monitoring/content";
 import { probeAddresses } from "@/modules/monitoring/uptime";
@@ -74,6 +76,7 @@ export async function editLinkAction(linkId: string, _: FormState, fd: FormData)
   });
 }
 
+const readMenu = inPageThread<typeof menuPages>("menuPages");
 /** For a new redesign: what is in the menu and in the sitemap of the site now. */
 export async function suggestPagesAction(siteId: string): Promise<{ value?: PageIdea[]; error?: string }> {
   try {
@@ -81,7 +84,7 @@ export async function suggestPagesAction(siteId: string): Promise<{ value?: Page
     const site = await getSite(user, uuid.parse(siteId));
     if (!can(user, "links.manage", { siteId })) throw new UserError("You can't start a redesign.");
     const [home, urls] = await Promise.all([safeFetch(site.url, { timeoutMs: 10_000 }).catch(() => null), sitemapPages(user, siteId)]);
-    return { value: suggestPages(site.url, home && home.status < 400 ? menuPages(home.body, home.url) : [], urls) };
+    return { value: suggestPages(site.url, home && home.status < 400 ? await readOr(readMenu(home.body, home.url), []) : [], urls) };
   } catch (err) {
     return { error: errorMessage(err) };
   }

@@ -1,4 +1,6 @@
-import { wpObject } from "@/core/pages/findings";
+import { inPageThread } from "@/core/html/page-thread";
+import { PageUnreadable, readOr } from "@/core/html/unreadable";
+import type { wpObject } from "@/core/pages/findings";
 import { mustContainCheck, pageSizeCheck, redirectCheck, slowCheck } from "./content";
 import { dnsCheck } from "./dns";
 import { blockedReason, httpCheck } from "./http";
@@ -16,18 +18,22 @@ export const checks: Record<CheckKey, Check> = {
   page_size: pageSizeCheck,
 };
 
+const readObject = inPageThread<typeof wpObject>("wpObject");
+
 export type Results = Partial<Record<CheckKey, CheckResult>>;
 
 export interface ProbeOptions extends Omit<CheckCtx, "page" | "previous"> {
   active: ReadonlySet<CheckKey>;
   previous: Partial<Record<CheckKey, Record<string, number>>>;
+  /** Hears why the page could not be read. The checks that need its content are left out then. */
+  onUnreadable?(err: PageUnreadable): void;
 }
 
 /**
  * Runs the checks of one site on one page fetch. A check is left out when an
  * earlier failure already explains it, so one problem gives one alert.
  */
-export async function probeSite(site: Site, { active, previous, ...base }: ProbeOptions): Promise<Results> {
+export async function probeSite(site: Site, { active, previous, onUnreadable, ...base }: ProbeOptions): Promise<Results> {
   let fetched: Promise<Page> | undefined;
   const page = () =>
     (fetched ??= (async () => {
@@ -38,10 +44,17 @@ export async function probeSite(site: Site, { active, previous, ...base }: Probe
   const results: Results = {};
   const run = async (key: CheckKey) => {
     if (!active.has(key)) return undefined;
-    const result = await checks[key].run(site, { ...base, page, previous: previous[key] });
+    let result: CheckResult;
+    try {
+      result = await checks[key].run(site, { ...base, page, previous: previous[key] });
+    } catch (err) {
+      if (!(err instanceof PageUnreadable)) throw err;
+      onUnreadable?.(err);
+      return undefined;
+    }
     if (result.finding) {
       const { body } = await page();
-      result.finding = { ...result.finding, url: site.url, object: wpObject(body, site.url) ?? undefined };
+      result.finding = { ...result.finding, url: site.url, object: (await readOr(readObject(body, site.url), null)) ?? undefined };
     }
     return (results[key] = result);
   };

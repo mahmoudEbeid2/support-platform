@@ -1,10 +1,13 @@
-import { load } from "cheerio";
+import { inPageThread } from "@/core/html/page-thread";
+import { PageUnreadable, readOr } from "@/core/html/unreadable";
 import type { FetchResult } from "@/core/http/safe-fetch";
-import { wpObject, type PageFinding } from "@/core/pages/findings";
+import type { PageFinding, wpObject } from "@/core/pages/findings";
 import { saveSnapshot, syncProblem } from "../problems";
+import { hides, type metaHides } from "./meta-robots";
 import type { HourlyCheck } from "./types";
 
-const hides = (directives: string) => directives.split(",").some((d) => /^(noindex|none)$/i.test(d.trim()));
+const readMeta = inPageThread<typeof metaHides>("metaHides");
+const readObject = inPageThread<typeof wpObject>("wpObject");
 
 /** `X-Robots-Tag: noindex` or `googlebot: noindex`. Other bots don't matter. */
 export function headerHides(value: string | null) {
@@ -16,11 +19,6 @@ export function headerHides(value: string | null) {
     if ((!bot || bot === "googlebot") && hides(named ? named[2]! : part)) return true;
   }
   return false;
-}
-
-export function metaHides(html: string) {
-  const $ = load(html);
-  return $("meta[name]").get().some((el) => /^(robots|googlebot)$/i.test($(el).attr("name")!.trim()) && hides($(el).attr("content") ?? ""));
 }
 
 /** The whole site is closed: `Disallow: /` for Google, or for everyone when Google has no rules of its own. */
@@ -63,19 +61,25 @@ export const noindexCheck: HourlyCheck = {
     });
     const hidden: string[] = [];
     const pages: PageFinding[] = [];
-    const homepage = (found: string) => pages.push({ url: site.url, object: wpObject(page.body, site.url) ?? undefined, found });
-    if (metaHides(page.body)) {
+    const homepage = async (found: string) => pages.push({ url: site.url, object: (await readOr(readObject(page.body, site.url), null)) ?? undefined, found });
+    const meta = await readMeta(page.body).catch((err: unknown) => {
+      if (err instanceof PageUnreadable) return err;
+      throw err;
+    });
+    if (meta === true) {
       hidden.push("a noindex meta tag on the homepage");
-      homepage('<meta name="robots" content="noindex">');
+      await homepage('<meta name="robots" content="noindex">');
     }
     if (headerHides(page.headers.get("x-robots-tag"))) {
       hidden.push("an X-Robots-Tag: noindex header on the homepage");
-      homepage("the header X-Robots-Tag: noindex");
+      await homepage("the header X-Robots-Tag: noindex");
     }
     if (robots?.status === 200 && robotsBlocksAll(robots.body)) {
       hidden.push("Disallow: / in robots.txt");
       pages.push({ url: `${new URL(site.url).origin}/robots.txt`, found: "Disallow: /", text: "Disallow: /" });
     }
+    // The others can still say that it is hidden, but not that it isn't.
+    if (!hidden.length && meta instanceof PageUnreadable) throw meta;
     // Without an answer we can't say that robots.txt is fine again.
     const unsure = !hidden.length && (!robots || robots.status === 429 || robots.status === 403 || robots.status >= 500);
     return async (tx, now) => {

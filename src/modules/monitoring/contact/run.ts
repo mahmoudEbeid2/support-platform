@@ -6,7 +6,7 @@ import type { JobError } from "@/core/jobs/schema";
 import type { JobContext, JobResult } from "@/core/modules/types";
 import { sites } from "@/core/sites/schema";
 import { blockedReason } from "../checks/http";
-import { MAX_FINDINGS } from "@/core/pages/findings";
+import { MAX_FINDINGS, pageName } from "@/core/pages/findings";
 import type { SitemapSnapshot } from "../hourly/sitemap";
 import { readSnapshot, saveSnapshot, syncProblem } from "../problems";
 import { contactProfiles, siteCheckSettings, siteState } from "../schema";
@@ -63,7 +63,10 @@ export async function runContacts({ workspaceId, siteId, signal }: JobContext, {
       // The uptime check says it when the homepage fails.
       if (!home || home.status >= 400 || blockedReason(home)) return;
       const [map, last] = await Promise.all([readSnapshot<SitemapSnapshot, object>(db, site.id, "sitemap"), readSnapshot<ContactData, ContactSummary>(db, site.id, "contact")]);
-      const data = await crawlContacts(home, site.url, map?.data.urls ?? [], { get, signal, pauseMs, last: last?.data });
+      const data = await crawlContacts(home, site.url, map?.data.urls ?? [], {
+        get, signal, pauseMs, last: last?.data,
+        onUnreadable: (url, err) => void errors.push({ siteId: site.id, message: `${site.domain}, ${pageName(url)}: ${err.message}` }),
+      });
       if (!data) return void errors.push({ siteId: site.id, message: `${site.domain}: too many pages didn't answer, so the contact info wasn't judged` });
       await db.transaction(async (tx) => {
         const [live] = await tx.select({ id: sites.id }).from(sites).where(and(eq(sites.id, site.id), isNull(sites.archivedAt)));

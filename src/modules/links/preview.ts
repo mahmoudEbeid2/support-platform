@@ -1,11 +1,14 @@
-import { load } from "cheerio";
+import { inPageThread } from "@/core/html/page-thread";
+import { PageUnreadable } from "@/core/html/unreadable";
 import { findIcon } from "@/core/sites/icons";
 import { describeError, safeFetch, type Fetcher, type FetchResult } from "@/core/http/safe-fetch";
 import type { HealthState } from "./constants";
+import type { pageMeta } from "./page-meta";
 import { detectSource, type Source, type SourceKey } from "./source";
 
 /** `unsure`: it refuses programs, so we learn nothing. `gone`: the source says there is nothing. `down`: no answer now, which can pass. */
 export type Opens = "ok" | "private" | "unsure" | "gone" | "down";
+const readMeta = inPageThread<typeof pageMeta>("pageMeta");
 export interface Look { opens: Opens; note: string; title: string | null; image: string | null }
 
 const HTML = { maxBytes: 1024 * 1024, timeoutMs: 12_000, headers: { accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", "accept-language": "en" } };
@@ -46,10 +49,14 @@ export async function look(url: string, get: Fetcher = safeFetch): Promise<Look>
     const res = await get(url, HTML);
     const answer = readAnswer(key, res);
     if (answer.opens !== "ok") return { ...answer, title: null, image: null };
-    const $ = load(res.body);
-    const meta = (name: string) => $(`meta[property="${name}"], meta[name="${name}"]`).first().attr("content");
-    const title = tidy(meta("og:title") ?? meta("twitter:title") ?? $("title").first().text())?.replace(SUFFIX, "") ?? null;
-    return { ...answer, title: title && NOTHING.test(title) ? null : title, image: web(meta("og:image") ?? meta("twitter:image"), res.url) };
+    // It answered, so it opens. That we can't look inside is not the fault of the link.
+    const meta = await readMeta(res.body).catch((err: unknown) => {
+      if (err instanceof PageUnreadable) return err;
+      throw err;
+    });
+    if (meta instanceof PageUnreadable) return { opens: "ok", note: meta.message, title: null, image: null };
+    const title = tidy(meta.title)?.replace(SUFFIX, "") ?? null;
+    return { ...answer, title: title && NOTHING.test(title) ? null : title, image: web(meta.image, res.url) };
   } catch (err) {
     const note = describeError(err);
     return { opens: /ENOTFOUND/.test(note) ? "gone" : "down", note, title: null, image: null };
