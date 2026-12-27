@@ -1,3 +1,4 @@
+# Only for a server without Traefik: docker compose --profile standalone
 {$APP_DOMAIN} {
 	# The live stream has to arrive at once, and compressing would hold it back.
 	@still not path /api/live/stream

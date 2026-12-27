@@ -17,7 +17,7 @@ export const SESSION_DAYS = { normal: 1, remembered: 30 } as const;
 const toUser = (u: SignedIn | null) => u && { id: u.id, email: u.email, sessionVersion: u.sessionVersion };
 
 export const authConfig = (days: number): NextAuthConfig => ({
-  trustHost: true, // Only reachable through Caddy.
+  trustHost: true, // AUTH_URL is the address. See src/instrumentation-node.ts for the headers of the proxy.
   // For the cookie, and for the token in it: a copied cookie ends on the same day.
   session: { strategy: "jwt", maxAge: days * 24 * 60 * 60 },
   pages: { signIn: "/login", error: "/login" },

@@ -1,3 +1,7 @@
+# Production runs behind a Traefik that is already on the server. No service publishes a port.
+# Without one: `docker compose --profile standalone`, and Caddy takes ports 80 and 443. See DEPLOY.md.
+#
+# The fixed name keeps our containers, volumes and networks apart from the other projects on the server.
 name: support
 
 x-app: &app
@@ -17,6 +21,10 @@ x-app: &app
 services:
   db:
     image: postgres:16-alpine
+    networks:
+      default:
+        # `web` is on Traefik's network too, where another project can have a `db` of its own.
+        aliases: [support-db]
     restart: unless-stopped
     environment:
       POSTGRES_USER: support
@@ -36,9 +44,30 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+    networks: [default, traefik]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-support-standalone}"
+      - "traefik.http.routers.support.rule=Host(`${APP_DOMAIN}`)"
+      - "traefik.http.routers.support.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.support.tls=true"
+      - "traefik.http.routers.support.tls.certresolver=${TRAEFIK_CERTRESOLVER:-}"
+      - "traefik.http.routers.support.service=support"
+      # Only HSTS: next.config.ts sets the other security headers. And never a `compress` here, it holds back the live stream.
+      - "traefik.http.routers.support.middlewares=support-hsts"
+      - "traefik.http.middlewares.support-hsts.headers.stsSeconds=31536000"
+      - "traefik.http.services.support.loadbalancer.server.port=3000"
+      # From http to https. Without TRAEFIK_HTTP_ENTRYPOINT the names don't start with "traefik.", so Traefik doesn't see them.
+      - "${TRAEFIK_HTTP_ENTRYPOINT:+traefik.}http.routers.support-http.rule=Host(`${APP_DOMAIN}`)"
+      - "${TRAEFIK_HTTP_ENTRYPOINT:+traefik.}http.routers.support-http.entrypoints=${TRAEFIK_HTTP_ENTRYPOINT:-}"
+      - "${TRAEFIK_HTTP_ENTRYPOINT:+traefik.}http.routers.support-http.service=support"
+      - "${TRAEFIK_HTTP_ENTRYPOINT:+traefik.}http.routers.support-http.middlewares=support-https"
+      - "${TRAEFIK_HTTP_ENTRYPOINT:+traefik.}http.middlewares.support-https.redirectscheme.scheme=https"
+      - "${TRAEFIK_HTTP_ENTRYPOINT:+traefik.}http.middlewares.support-https.redirectscheme.permanent=true"
+    # Traefik only sends visitors to a healthy container, so it asks often.
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
       start_period: 20s
 
@@ -48,6 +77,7 @@ services:
     stop_grace_period: 15s
 
   caddy:
+    profiles: [standalone]
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -82,6 +112,12 @@ services:
       db:
         condition: service_healthy
     logging: *logging
+
+networks:
+  # Traefik's own, made outside this project: we only join it. Standalone uses an empty one: `docker network create support-standalone`.
+  traefik:
+    name: ${TRAEFIK_NETWORK:-support-standalone}
+    external: true
 
 volumes:
   db-data:

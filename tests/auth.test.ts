@@ -93,7 +93,7 @@ describe("links", () => {
     await expect(resetPassword(token, PASS)).rejects.toThrow("no longer valid");
   });
 
-  it("trusts only the address Caddy added", () => {
+  it("trusts only the address our proxy added", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": "6.6.6.6, 1.2.3.4" }))).toBe("1.2.3.4");
   });
 });
