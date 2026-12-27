@@ -6,6 +6,7 @@ import { inPageThread, READ_LIMIT_MS } from "@/core/html/page-thread";
 import { PageUnreadable } from "@/core/html/unreadable";
 import type { FetchResult } from "@/core/http/safe-fetch";
 import { wpObject } from "@/core/pages/findings";
+import { findSitemap } from "@/core/sites/discovery";
 import { findIcon } from "@/core/sites/icons";
 import { updateModuleSettings } from "@/core/settings/service";
 import { look } from "@/modules/links/preview";
@@ -59,6 +60,12 @@ describe("reading in a thread", () => {
     // Millions of nodes. A slow computer runs out of time first.
     await expect(read("<b>x</b>".repeat(650_000))).rejects.toThrow(/too much memory|longer than/);
     expect(await read("<p>fine</p>")).toBe("fine");
+  });
+  it("isn't held up by a robots.txt with nothing but empty lines", async () => {
+    const started = performance.now();
+    const get = async (url: string) => answer(url.endsWith("robots.txt") ? `${"\n".repeat(1_000_000)}  Sitemap: /map.xml` : url.endsWith("/map.xml") ? "<urlset>" : "", url);
+    expect(await findSitemap("https://a.test", get)).toBe("https://a.test/map.xml");
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
   it("tells a mistake of ours from a bad page", async () => {
     const err = await inPageThread<typeof visibleText>("nothing")("").catch((e: Error) => e);

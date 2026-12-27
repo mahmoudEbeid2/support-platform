@@ -31,7 +31,7 @@ export async function findSitemap(origin: string, get: Fetcher) {
   const candidates: string[] = [];
   const robots = await get(`${origin}/robots.txt`).catch(() => null);
   if (robots?.status === 200) {
-    for (const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim)) {
+    for (const m of robots.body.matchAll(/^[ \t]*sitemap:[ \t]*(\S+)/gim)) {
       try {
         candidates.push(new URL(m[1]!, origin).href);
       } catch {
