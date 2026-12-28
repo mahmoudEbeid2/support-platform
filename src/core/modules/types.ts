@@ -110,6 +110,8 @@ export interface EventTypeDef {
    * a locked screen, so never what a person wrote.
    */
   push?(event: EventRecord): { title?: string; body?: string; url?: string; tag?: string; category?: NewsCategory };
+  /** For the email, which shows more. `tag` and `about` make the subject: "[Down] Eurovet · eurovet.com.tr". With `facts` or `lines`, those take the place of the usual ones. */
+  mail?(event: EventRecord): { tag?: string; about?: string; facts?: [label: string, value: string][]; lines?: string[]; category?: NewsCategory };
   /** `link` turns an app path into an absolute URL, `date` formats in the workspace timezone. */
   render(event: EventRecord, ctx: { link(path: string): string; date(d: Date): string }): RenderedEvent;
 }

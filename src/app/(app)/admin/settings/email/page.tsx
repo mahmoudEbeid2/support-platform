@@ -41,7 +41,7 @@ export default async function EmailSettingsPage() {
   return (
     <SettingsFrame user={user} here="/admin/settings/email" title="Email" sub="Who sends our emails. When the first one fails, the other one sends.">
       {s.locked && <VaultLocked problem={s.locked} />}
-      {!s.primary && <Notice tone="warn" title="Emails can't be sent yet">Fill in one of the two. Until then, news only shows up in the app.</Notice>}
+      {!s.primary && !user.isOwner && <Notice tone="warn" title="Emails can't be sent yet">Fill in one of the two. Until then, news only shows up in the app.</Notice>}
       {s.primary && first?.failing && first.failed?.sentWith && (
         <Notice tone="warn" title={`${providerName[s.primary]} failed the last time, sent with ${providerName[first.failed.sentWith]}`}>{first.failed.plain ?? first.failed.error}</Notice>
       )}

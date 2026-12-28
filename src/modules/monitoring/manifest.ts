@@ -5,6 +5,7 @@ import { monitoringDefaults, monitoringSettingsSchema, type MonitoringSettings }
 import { duration } from "./duration";
 import { changePath } from "./paths";
 import { placeOf, problemInfo } from "./problem-info";
+import { shortTitle } from "./problem-text";
 import type { RenewAt } from "./providers/service";
 import { eventSeverity, severityOf } from "./severity";
 
@@ -67,6 +68,32 @@ const expiry: EventTypeDef["render"] = (e, ctx) => {
   };
 };
 
+const siteAbout = (e: EventRecord) => (!e.site ? undefined : e.site.name === e.site.domain ? e.site.domain : `${e.site.name} · ${e.site.domain}`);
+const TAGS: Record<string, string> = {
+  site_down: "Down", site_up: "Back online", site_blocked: "Blocks our checks", site_unblocked: "Answers again", registrar_changed: "Registrar changed", email_provider_changed: "Email provider changed", hosting_changed: "Hosting changed",
+  expiry_renewed: "Renewed", monitor_network_issue: "Our network is down", monitor_network_recovered: "Our network is back",
+};
+/** The subject, in all the emails of the monitor. */
+const mail: NonNullable<EventTypeDef["mail"]> = (e) => {
+  const { payload: p } = e;
+  const type = e.type.replace("monitoring.", "");
+  const what = `${p.name}${p.kind === "domain" ? " domain" : p.kind === "ssl" ? " SSL certificate" : e.site ? ` · ${e.site.name}` : ""}`;
+  switch (type) {
+    case "check_failing":
+    case "check_critical": return { tag: shortTitle(String(p.check)), about: siteAbout(e) };
+    case "check_recovered": return { tag: `Solved: ${shortTitle(String(p.check))}`, about: siteAbout(e) };
+    case "reminder": return { tag: p.status === "down" ? "Still down" : "Still open", about: siteAbout(e) };
+    case "expiry_renewed": return { tag: TAGS[type], about: what };
+    case "expiry_soon":
+    case "expiry_urgent": {
+      const days = Number(p.daysLeft);
+      const n = Math.abs(days);
+      return { tag: days > 0 ? `Expires in ${n} day${n === 1 ? "" : "s"}` : days === 0 ? "Expired today" : `Expired ${n} day${n === 1 ? "" : "s"} ago`, about: what };
+    }
+    default: return { tag: TAGS[type], about: siteAbout(e) };
+  }
+};
+
 const isExpired = (p: Record<string, unknown>) => Number(p.daysLeft) <= 0;
 /** A reminder repeats several problems. It counts as the worst one. */
 const reminderKind = (p: Record<string, unknown>) => {
@@ -83,11 +110,11 @@ const path: EventTypeDef["path"] = (e) => placeOf(e).href;
 
 const alert = (type: string) => ({
   severity: (payload: Record<string, unknown>) => eventSeverity({ type, payload }),
-  readPermission: "monitoring.read", ackPermission: "monitoring.ack", problem: problemInfo, path,
+  readPermission: "monitoring.read", ackPermission: "monitoring.ack", problem: problemInfo, path, mail,
   kind: KIND_OF[type.replace("monitoring.", "")],
 } as const);
 /** The end of a problem reaches the people who heard about its start. */
-const notice = (kind: EventTypeDef["kind"], weight: EventTypeDef["weight"] = "info") => ({ severity: "info", readPermission: "monitoring.read", path, kind, weight }) as const;
+const notice = (kind: EventTypeDef["kind"], weight: EventTypeDef["weight"] = "info") => ({ severity: "info", readPermission: "monitoring.read", path, kind, weight, mail }) as const;
 
 export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
   key: "monitoring",

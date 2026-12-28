@@ -2,19 +2,11 @@ import type { RenderedEvent } from "@/core/modules/types";
 import { telegramApi } from "@/core/telegram/api";
 import { emailSetup, providerName } from "./email/config";
 import { deliver, type Delivery, type DeliverOptions } from "./email/deliver";
+import { type Email, emailHtml, emailText } from "./email/template";
 
 export const appUrl = (path = "/") => new URL(path, process.env.AUTH_URL ?? "http://localhost:3000").href;
 
-export interface Email {
-  to: string;
-  subject: string;
-  lines: string[];
-  actions?: { label: string; href: string }[];
-  /** Links to the pages it is about. */
-  pages?: RenderedEvent["pages"];
-  /** The same key is never sent twice by Resend. For SMTP, `dispatchNotifications` takes care of it. */
-  idempotencyKey?: string;
-}
+export { type Email, emailHtml, emailText };
 
 /** Filled instead of sending when NODE_ENV=test. */
 export const testOutbox: Email[] = [];
@@ -24,26 +16,11 @@ const esc = (s: string) =>
 
 const linkHtml = (href: string, label: string) => `<a href="${esc(href)}">${esc(label)}</a>`;
 type Pages = NonNullable<RenderedEvent["pages"]>;
-/** Each page with its links, then "and 9 more". The same for email and Telegram. */
+/** Each page with its links, then "and 9 more". For Telegram. */
 const pageRows = ({ shown, more }: Pages) => [
   ...shown.map((p) => `• ${esc(p.name)}${p.note ? `: ${esc(p.note)}` : ""}\n${[linkHtml(p.open, "Open page"), ...(p.edit ? [linkHtml(p.edit, "Edit in WordPress")] : [])].join(" · ")}`),
   ...(more ? [linkHtml(more.href, `and ${more.count} more`)] : []),
 ];
-const pageTexts = ({ shown, more }: Pages) => [
-  ...shown.map((p) => `- ${p.name}${p.note ? `: ${p.note}` : ""}\n  Open page: ${p.open}${p.edit ? `\n  Edit in WordPress: ${p.edit}` : ""}`),
-  ...(more ? [`and ${more.count} more: ${more.href}`] : []),
-];
-
-export const emailHtml = (m: Email) => `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#18181b;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">
-<h2 style="font-size:18px;margin:0 0 16px">${esc(m.subject)}</h2>
-${m.lines.map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join("\n")}
-${(m.pages ? pageRows(m.pages) : []).map((r) => `<p style="margin:0 0 8px;overflow-wrap:anywhere">${r.replace("\n", "<br>")}</p>`).join("\n")}
-${(m.actions ?? []).map((a) => `<p style="margin:20px 0"><a href="${esc(a.href)}" style="background:#18181b;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${esc(a.label)}</a></p>`).join("\n")}
-</body></html>`;
-
-export const emailText = (m: Email) =>
-  [m.subject, "", ...m.lines, "", ...(m.pages ? [...pageTexts(m.pages), ""] : []), ...(m.actions ?? []).map((a) => `${a.label}: ${a.href}`)].join("\n");
-
 /** With the primary provider, or the fallback when that one fails. Throws a `DeliveryError` when nobody could send it. */
 export async function sendEmail(m: Email, options: DeliverOptions): Promise<Delivery> {
   const { primary } = emailSetup(options.config);

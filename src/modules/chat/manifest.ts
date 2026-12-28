@@ -21,6 +21,7 @@ export const chatManifest: ModuleManifest = {
     "chat.mentioned": {
       severity: "info", readPermission: "chat.read",
       push: ({ payload: p }) => ({ title: `${p.who} mentioned you`, body: `In ${p.channel}`, url: messagePath((p.siteId as string | null) ?? null, Number(p.seq)), tag: `chat:${p.messageId}`, category: "chat" }),
+      mail: ({ payload: p }) => ({ category: "chat", tag: "Mention", about: `${p.who} in ${p.channel}`, lines: [String(p.text)], facts: [] }),
       render: ({ payload: p }, { link }) => ({
         title: `${p.who} mentioned you in ${p.channel}`,
         lines: [String(p.text)],

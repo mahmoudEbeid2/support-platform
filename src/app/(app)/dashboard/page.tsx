@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePage } from "@/core/auth/session";
 import { ackEventAction } from "@/core/events/actions";
+import { EmailOff } from "@/core/notifications/email-off";
 import { can, canEverywhere } from "@/core/permissions/can";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { Problems } from "@/modules/monitoring/ui/problems";
@@ -46,6 +47,7 @@ export default async function DashboardPage() {
         <h1 className="type-title">Dashboard</h1>
         <LiveRefresh at={data.at.toISOString()} />
       </header>
+      <EmailOff user={user} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
         <div className="grid items-start gap-4 md:max-xl:grid-cols-2">

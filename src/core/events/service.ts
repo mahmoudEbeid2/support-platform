@@ -99,9 +99,9 @@ async function queue(tx: Executor, e: EventRow, to: Recipient[], o: { onlyProvid
 }
 
 /** Hands an event to the people the rules found: in the app at once, and to the outbox for the rest. */
-export async function deliver(tx: Executor, e: EventRow, kind: string, to: Omit<Routed, "escalations">, o: { sendAt?: Date; escalated?: boolean } = {}) {
+export async function deliver(tx: Executor, e: EventRow, kind: string, to: Omit<Routed, "escalations">, o: { sendAt?: Date; escalated?: boolean; /** Also in the quiet hours. */ now?: boolean } = {}) {
   const out: Recipient[] = [...to.emails.map((recipient) => ({ channel: "email" as const, recipient, reason: to.why?.[recipient] })), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient })), ...(await pushRecipients(tx, e.workspaceId, to.pushes))];
-  if (out.length) await queue(tx, e, out, { ...o, held: await heldUntil(tx, e.workspaceId, e.severity) });
+  if (out.length) await queue(tx, e, out, { ...o, held: o.now ? null : await heldUntil(tx, e.workspaceId, e.severity) });
   if (!to.inApp.length) return;
   const def = eventDef(e.module, e.type)!;
   const [w] = await tx.select({ timezone: workspaces.timezone }).from(workspaces).where(eq(workspaces.id, e.workspaceId));

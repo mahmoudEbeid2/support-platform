@@ -8,23 +8,30 @@ import { hashToken, newToken } from "@/core/auth/tokens";
 import { db } from "@/core/db/client";
 import { ConfirmError, ForbiddenError, UserError } from "@/core/errors";
 import { addToInbox } from "@/core/inbox/service";
+import { shareEmail } from "@/core/notifications/email/direct";
 import { appUrl } from "@/core/notifications/send";
+import { sendDirectEmail } from "@/core/notifications/service";
 import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { decrypt } from "@/core/secrets/crypto";
-import { uuid } from "@/core/validation";
+import { emailConfigured } from "@/core/settings/sending";
+import { email, uuid } from "@/core/validation";
+import { formatDate } from "@/ui/format";
 import { countReveal, logVault } from "./audit";
 import { PIN_TRIES, REVEALS_PER_HOUR, SHARE_HOURS } from "./constants";
 import { activityTarget, findAccount, findItem, findMailbox, itemRef, mayOpen, place, type ItemRef } from "./items";
 import { vaultEvents, vaultShares } from "./schema";
 import type { MailSettings } from "./setup-text";
 
-const input = z.object({ hours: z.coerce.number().refine((h) => (SHARE_HOURS as readonly number[]).includes(h), "Choose how long it works"), pin: z.boolean() });
+const input = z.object({ hours: z.coerce.number().refine((h) => (SHARE_HOURS as readonly number[]).includes(h), "Choose how long it works"), pin: z.boolean(), /** Whoever gets the link by email. The PIN never goes with it. */ to: z.union([z.literal(""), email]).default("") });
 
 /** The link and the PIN are answered once and can't be found again. The token is behind the #, so no server log has it. */
 export async function createShare(user: CurrentUser, ref: ItemRef, options: z.input<typeof input>, { confirmed }: { confirmed: boolean }) {
   authorize(user, "vault.share");
   const item = itemRef.parse(ref);
-  const { hours, pin: withPin } = input.parse(options);
+  const { hours, pin, to } = input.parse(options);
+  // An email stays in a mailbox, so the link in it is never enough by itself.
+  const withPin = pin || to !== "";
+  if (to && !(await emailConfigured(user.workspace.id))) throw new UserError("Email isn't set up yet, so copy the link instead.");
   const made = await db.transaction(async (tx) => {
     const row = await findItem(tx, user, item);
     if (!(await mayOpen(tx, user, "vault.share", item))) throw new ForbiddenError(`You weren't given this ${item.type}. Ask whoever manages the accounts.`);
@@ -34,13 +41,20 @@ export async function createShare(user: CurrentUser, ref: ItemRef, options: z.in
     // Whoever has the link sees the password, so it counts like opening it.
     if (!(await countReveal(tx, user, "share_create", { ...item, name: row.name }))) return null;
     const token = newToken();
+    const expiresAt = new Date(Date.now() + hours * 3_600_000);
     const pin = withPin ? String(randomInt(0, 1_000_000)).padStart(6, "0") : null;
-    await tx.insert(vaultShares).values({ workspaceId: user.workspace.id, itemType: item.type, itemId: item.id, tokenHash: hashToken(token), pinHash: pin && hashToken(`${token}:${pin}`), createdBy: user.id, expiresAt: new Date(Date.now() + hours * 3_600_000) });
-    await logUserAction(tx, user, { action: "vault.share", target: activityTarget(item.type, item.id, row.name), data: { hours, pin: withPin } });
-    return { url: `${appUrl("/share")}#${token}`, pin };
+    await tx.insert(vaultShares).values({ workspaceId: user.workspace.id, itemType: item.type, itemId: item.id, tokenHash: hashToken(token), pinHash: pin && hashToken(`${token}:${pin}`), createdBy: user.id, expiresAt });
+    await logUserAction(tx, user, { action: "vault.share", target: activityTarget(item.type, item.id, row.name), data: { hours, pin: withPin, ...(to && { emailedTo: to }) } });
+    return { url: `${appUrl("/share")}#${token}`, pin, expiresAt };
   });
   if (!made) throw new UserError(`You opened ${REVEALS_PER_HOUR} passwords in the last hour. Wait a while. The Owners were told.`);
-  return made;
+  const { url, pin: code, expiresAt } = made;
+  if (!to) return { url, pin: code, sent: null };
+  const by = user.name || user.email;
+  const until = formatDate(expiresAt, user.workspace.timezone);
+  // The link works anyway, so it is shown when the email fails.
+  const sent = await sendDirectEmail(user.workspace.id, "share_link", shareEmail({ to, by, workspace: user.workspace.name, until, href: url })).then(() => to, () => false as const);
+  return { url, pin: code, sent };
 }
 
 /** The links that still work. */

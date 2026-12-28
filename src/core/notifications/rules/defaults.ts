@@ -81,8 +81,7 @@ const sorted = (v: unknown): string => JSON.stringify(Array.isArray(v) ? v.map((
 export function differs(rule: Rule) {
   const d = DEFAULT_RULES.find((x) => x.key === rule.key);
   if (!d) return false;
-  const { name: _, ...values } = defaultValues(d);
-  return Object.entries(values).some(([k, v]) => sorted(rule[k as keyof Rule]) !== sorted(v));
+  return Object.entries(defaultValues(d)).some(([k, v]) => k !== "name" && sorted(rule[k as keyof Rule]) !== sorted(v));
 }
 
 export const RULE_UPDATE = "notifications.rule_update";

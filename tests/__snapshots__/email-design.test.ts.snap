@@ -1,0 +1,382 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the design of the emails > content has every part, as HTML and as text > content 1`] = `
+"Warning: Eurovet: Contact info problem
+
+Two pages show another email address.
+
+Site: Eurovet · eurovet.com.tr
+What happened: Contact info is not the same everywhere
+Since: 28 Dec 08:30
+How bad: Warning
+
+- /contact: found info@old.example, expected info@eurovet.com.tr
+  Open page: https://eurovet.com.tr/contact
+  Edit in WordPress: https://eurovet.com.tr/wp-admin/post.php?post=40&action=edit
+- /about: found info@old.example, expected info@eurovet.com.tr
+  Open page: https://eurovet.com.tr/about
+  Edit in WordPress: https://eurovet.com.tr/wp-admin/post.php?post=41&action=edit
+
+Open site: https://support.test/sites/00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > content has every part, as HTML and as text > content subject 1`] = `"[Contact info mismatch] Eurovet · eurovet.com.tr"`;
+
+exports[`the design of the emails > dns has every part, as HTML and as text > dns 1`] = `
+"Warning: Eurovet: A record problem
+
+The address changed from 192.0.2.10 to 198.51.100.7.
+
+Site: Eurovet · eurovet.com.tr
+What happened: DNS address changed
+Since: 28 Dec 09:00
+How bad: Warning
+
+Open site: https://support.test/sites/00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > dns has every part, as HTML and as text > dns subject 1`] = `"[DNS address changed] Eurovet · eurovet.com.tr"`;
+
+exports[`the design of the emails > down has every part, as HTML and as text > down 1`] = `
+"Critical: Eurovet is down
+
+The site answers with HTTP 500. We checked it 3 times to be sure.
+
+Site: Eurovet · eurovet.com.tr
+What happened: Site is down
+Since: 28 Dec 09:56
+How bad: Critical
+
+Open site: https://support.test/sites/00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > down has every part, as HTML and as text > down subject 1`] = `"[Down] Eurovet · eurovet.com.tr"`;
+
+exports[`the design of the emails > expiry has every part, as HTML and as text > expiry 1`] = `
+"Critical: Domain eurovet.com.tr expires in 7 days
+
+eurovet.com.tr expires on 04 Jan 2027.
+
+Site: Eurovet · eurovet.com.tr
+What happened: Domain expires in 7 days
+Expires: 04 Jan 10:00 2027
+Source: RDAP
+Registrar: Natro
+We pay at: Natro
+How bad: Critical
+
+Open site: https://support.test/sites/00000000-0000-4000-8000-000000000000
+Upcoming renewals: https://support.test/renewals
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > expiry has every part, as HTML and as text > expiry subject 1`] = `"[Expires in 7 days] eurovet.com.tr domain"`;
+
+exports[`the design of the emails > invite has every part, as HTML and as text > invite 1`] = `
+"Join Dossira
+
+Amr invited you to join Dossira.
+
+The link works for 7 days.
+
+Accept invitation: https://support.test/login
+
+--
+You got this because Amr invited this address.
+Dossira"
+`;
+
+exports[`the design of the emails > invite has every part, as HTML and as text > invite subject 1`] = `"You're invited to Dossira"`;
+
+exports[`the design of the emails > job has every part, as HTML and as text > job 1`] = `
+"Critical: Job "Uptime checks" is not running
+
+Expected at least every 15 minutes.
+
+Last successful run: 28 Dec 09:20
+How bad: Critical
+
+Open jobs: https://support.test/admin/jobs
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > job has every part, as HTML and as text > job subject 1`] = `"[System] Job "Uptime checks" is not running"`;
+
+exports[`the design of the emails > mailbox has every part, as HTML and as text > mailbox 1`] = `
+"Warning: info@eurovet.com.tr is 92% full
+
+920 of 1,000 MB used.
+
+Site: Eurovet · eurovet.com.tr
+How bad: Warning
+
+When it is full, new emails are sent back. Empty it, or give it more space.
+
+Open the mailbox: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts#00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > mailbox has every part, as HTML and as text > mailbox subject 1`] = `"[Email] info@eurovet.com.tr is 92% full"`;
+
+exports[`the design of the emails > mention has every part, as HTML and as text > mention 1`] = `
+"Amr mentioned you in #Eurovet
+
+Can you look at the footer?
+
+Site: Eurovet · eurovet.com.tr
+
+Open the chat: https://support.test/chat/00000000-0000-4000-8000-000000000000?m=1
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > mention has every part, as HTML and as text > mention subject 1`] = `"[Mention] Amr in #Eurovet"`;
+
+exports[`the design of the emails > reset has every part, as HTML and as text > reset 1`] = `
+"Reset your password
+
+The link works once, for 60 minutes.
+
+If you didn't ask for it, ignore this email.
+
+Choose a new password: https://support.test/login
+
+--
+You got this because someone asked for it with this address.
+Dossira"
+`;
+
+exports[`the design of the emails > reset has every part, as HTML and as text > reset subject 1`] = `"Reset your password"`;
+
+exports[`the design of the emails > share has every part, as HTML and as text > share 1`] = `
+"Amr shared a login with you
+
+The link shows the username and the password one time. Open it when you are ready to save them.
+
+Works until: 29 Dec 10:00
+
+Ask Amr for the PIN. It is not in this email.
+
+Show the login: https://support.test/login
+
+--
+You got this because Amr sent it to this address.
+Dossira"
+`;
+
+exports[`the design of the emails > share has every part, as HTML and as text > share subject 1`] = `"Amr shared a login with you"`;
+
+exports[`the design of the emails > sign_in has every part, as HTML and as text > sign_in 1`] = `
+"Your sign-in link
+
+The link works once, for 15 minutes.
+
+If you didn't ask for it, ignore this email.
+
+Sign in: https://support.test/login
+
+--
+You got this because someone asked for it with this address.
+Dossira"
+`;
+
+exports[`the design of the emails > sign_in has every part, as HTML and as text > sign_in subject 1`] = `"Your sign-in link"`;
+
+exports[`the design of the emails > slow has every part, as HTML and as text > slow 1`] = `
+"Warning: Eurovet: Response time problem
+
+The homepage took 8.2 seconds, 3 times in a row.
+
+Site: Eurovet · eurovet.com.tr
+What happened: Site is slow
+Since: 28 Dec 09:45
+How bad: Warning
+
+Open site: https://support.test/sites/00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > slow has every part, as HTML and as text > slow subject 1`] = `"[Loads slowly] Eurovet · eurovet.com.tr"`;
+
+exports[`the design of the emails > staging has every part, as HTML and as text > staging 1`] = `
+"Warning: Eurovet: Staging is down
+
+It is a staging site, so visitors don't notice.
+
+Site: Eurovet · eurovet.com.tr
+Reason: The site answers with HTTP 503
+How bad: Warning
+
+Open it: https://support.test/sites/00000000-0000-4000-8000-000000000000/links?open=00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > staging has every part, as HTML and as text > staging subject 1`] = `"[Design & links] Eurovet: Staging is down"`;
+
+exports[`the design of the emails > summary has every part, as HTML and as text > summary 1`] = `
+"2 updates from the quiet hours
+
+28 Dec 05:00 · 🟡 Eurovet is slow
+
+28 Dec 08:00 · 🟢 Eurovet is back after 12 minutes
+
+Open notifications: https://support.test/notifications
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > summary has every part, as HTML and as text > summary subject 1`] = `"[Summary] 2 updates from the quiet hours"`;
+
+exports[`the design of the emails > test has every part, as HTML and as text > test 1`] = `
+"Test email from Dossira
+
+SMTP works.
+
+Sent by: Amr
+Sent with: SMTP
+
+--
+You got this because Amr tested the email settings.
+Dossira"
+`;
+
+exports[`the design of the emails > test has every part, as HTML and as text > test subject 1`] = `"Test email from Dossira"`;
+
+exports[`the design of the emails > ticket has every part, as HTML and as text > ticket 1`] = `
+"Amr opened: #12 The contact form doesn't send
+
+Amr opened: Nothing arrives since this morning.
+
+Site: Eurovet · eurovet.com.tr
+Priority: High
+Status: Open
+Assigned to: Basma
+
+Open the ticket: https://support.test/tickets/12
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > ticket has every part, as HTML and as text > ticket subject 1`] = `"[Ticket #12] The contact form doesn't send · Eurovet"`;
+
+exports[`the design of the emails > ticket_ar has every part, as HTML and as text > ticket_ar 1`] = `
+"رد من عمرو: #12 النموذج لا يرسل
+
+رد من عمرو: تم إصلاح المشكلة، برجاء المراجعة.
+
+Site: Eurovet · eurovet.com.tr
+Priority: High
+Status: Open
+Assigned to: Basma
+
+Open the ticket: https://support.test/tickets/12
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > ticket_ar has every part, as HTML and as text > ticket_ar subject 1`] = `"[Ticket #12] النموذج لا يرسل · Eurovet"`;
+
+exports[`the design of the emails > ticket_urgent has every part, as HTML and as text > ticket_urgent 1`] = `
+"Critical: Amr opened: #12 The contact form doesn't send
+
+Amr opened: The checkout is broken.
+
+Site: Eurovet · eurovet.com.tr
+Priority: Urgent
+Status: Open
+Assigned to: Basma
+How bad: Critical
+
+Open the ticket: https://support.test/tickets/12
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > ticket_urgent has every part, as HTML and as text > ticket_urgent subject 1`] = `"[Ticket #12] The contact form doesn't send · Eurovet"`;
+
+exports[`the design of the emails > up has every part, as HTML and as text > up 1`] = `
+"Solved: Eurovet is back after 17 minutes
+
+Down from 28 Dec 09:39 to 28 Dec 09:56
+
+Site: Eurovet · eurovet.com.tr
+
+Open site: https://support.test/sites/00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > up has every part, as HTML and as text > up subject 1`] = `"[Back online] Eurovet · eurovet.com.tr"`;
+
+exports[`the design of the emails > vault has every part, as HTML and as text > vault 1`] = `
+"Critical: amr@example.com opened 30 passwords or codes in one hour
+
+They can't open more until the hour is over.
+
+At: 28 Dec 10:00
+How bad: Critical
+
+If you didn't expect this, disable the user and change those passwords.
+
+Open the users: https://support.test/admin/users
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > vault has every part, as HTML and as text > vault subject 1`] = `"[Vault security] amr@example.com opened 30 passwords or codes in one hour"`;

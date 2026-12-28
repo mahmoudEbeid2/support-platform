@@ -130,7 +130,7 @@ export async function setMailboxArchivedAction(mailboxId: string, archived: bool
 }
 
 /** The link and the PIN go to the screen of who made them, once. */
-export async function createShareAction(ref: ItemRef, options: { hours: number; pin: boolean }): Promise<Revealed & { link?: { url: string; pin: string | null } }> {
+export async function createShareAction(ref: ItemRef, options: { hours: number; pin: boolean; to: string }): Promise<Revealed & { link?: Awaited<ReturnType<typeof createShare>> }> {
   try {
     const user = await requireUser();
     const link = await createShare(user, ref, options, await confirmedNow(user));

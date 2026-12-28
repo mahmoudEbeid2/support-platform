@@ -83,7 +83,7 @@ describe("sending alerts", () => {
     const where = eq(notifications.workspaceId, ws.workspace.id);
     const row = async () => (await db.select().from(notifications).where(where))[0]!;
     const due = () => db.update(notifications).set({ nextAttemptAt: new Date(0) }).where(where);
-    const dispatch = (f: ReturnType<typeof fakes>) => dispatchNotifications({ ...silent, email: (to, m, id, o) => realSenders.email(to, m, id, { ...o, transports: f.transports }) });
+    const dispatch = (f: ReturnType<typeof fakes>) => dispatchNotifications({ ...silent, email: (to, m, id, o, mail) => realSenders.email(to, m, id, { ...o, transports: f.transports }, mail) });
     return { ws, row, due, dispatch, status: () => emailSettings(ws.owner.ctx) };
   }
 

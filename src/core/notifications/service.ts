@@ -13,6 +13,8 @@ import { isLive } from "@/core/sites/live";
 import { eventDef, kindDefs } from "@/registry";
 import { LIVE_ONLY } from "./categories";
 import { type EmailProvider, emailSetup, type MailConfig, providerName } from "./email/config";
+import { testEmail } from "./email/direct";
+import { eventEmail } from "./email/event-email";
 import { explain } from "./email/explain";
 import { type Delivery, DeliveryError, type DeliverOptions } from "./email/deliver";
 import { pushMessage, type PushPayload } from "@/core/push/message";
@@ -20,21 +22,22 @@ import { deviceLabels, sendToDevice } from "@/core/push/devices";
 import { PushError } from "@/core/push/send";
 import { deliverTo } from "./rules/route";
 import { eventEscalations, notificationRules } from "./schema";
-import { type Email, sendEmail, sendTelegram } from "./send";
+import { appUrl, type Email, sendEmail, sendTelegram } from "./send";
 
 const MAX_ATTEMPTS = 8;
 /** If the worker dies mid-send, the row becomes due again after this. */
 const CLAIM_MINUTES = 5;
 
 export interface Senders {
-  email(to: string, m: RenderedEvent, notificationId: string, options: DeliverOptions): Promise<Delivery | void>;
+  /** `mail` is the same message, laid out for an email. */
+  email(to: string, m: RenderedEvent, notificationId: string, options: DeliverOptions, mail: Email): Promise<Delivery | void>;
   telegram(chatId: string, m: RenderedEvent, token: string): Promise<void>;
   /** `make` writes the message for the owner of the device, or null when they may not see it any more. */
   push(deviceId: string, make: (user: CurrentUser) => PushPayload | null): Promise<void>;
 }
 
 export const realSenders: Senders = {
-  email: (to, m, id, options) => sendEmail({ to, subject: m.title, lines: m.lines, actions: m.actions, pages: m.pages, idempotencyKey: id }, options),
+  email: (_to, _m, id, options, mail) => sendEmail({ ...mail, idempotencyKey: id }, options),
   telegram: (chatId, m, token) => sendTelegram(token, chatId, m),
   push: (deviceId, make) => sendToDevice(deviceId, make),
 };
@@ -63,7 +66,7 @@ async function logDelivery(n: Row, recipient: string, about: string, result: Par
  * the next attempt, the worker died in between. Resend knows the email by its key,
  * so asking it again is safe. SMTP can't tell, so then we stop.
  */
-async function attempt(n: Row, message: RenderedEvent, push: Parameters<Senders["push"]>[1], senders: Senders, config: MailConfig): Promise<Partial<Row> & { gone?: true }> {
+async function attempt(n: Row, message: RenderedEvent, mail: Email, push: Parameters<Senders["push"]>[1], senders: Senders, config: MailConfig): Promise<Partial<Row> & { gone?: true }> {
   const done = { status: "sent" as const, sentAt: new Date(), error: null };
   if (n.trying === "smtp") {
     return { status: "failed", trying: null, error: "SMTP: the worker stopped while it was sending, so the email may have arrived. It was not sent again." };
@@ -81,7 +84,7 @@ async function attempt(n: Row, message: RenderedEvent, push: Parameters<Senders[
       config,
       only: n.onlyProvider ?? n.trying ?? undefined,
       beforeTry: async (provider) => void (await change(n.id, { trying: provider })),
-    });
+    }, mail);
     return { ...done, sentAt: new Date(), trying: null, provider: sent?.provider, failures: sent?.failures.length ? sent.failures : null };
   } catch (err) {
     const again = !n.onlyProvider && (err instanceof DeliveryError ? err.again : err instanceof PushError ? err.kind === "again" : true) && n.attempts < MAX_ATTEMPTS;
@@ -183,7 +186,7 @@ export async function dispatchNotifications(senders: Senders = realSenders) {
   if (!claimed.length) return 0;
 
   const rows = await db
-    .select({ n: notifications, e: events, timezone: workspaces.timezone, site: { id: sites.id, name: sites.name, domain: sites.domain } })
+    .select({ n: notifications, e: events, timezone: workspaces.timezone, workspace: workspaces.name, site: { id: sites.id, name: sites.name, domain: sites.domain } })
     .from(notifications)
     .innerJoin(events, eq(events.id, notifications.eventId))
     .innerJoin(workspaces, eq(workspaces.id, notifications.workspaceId))
@@ -193,11 +196,12 @@ export async function dispatchNotifications(senders: Senders = realSenders) {
   // Looked up before: a device that is gone has no name any more.
   const device = await deviceLabels(rows.flatMap(({ n }) => (n.channel === "push" ? n.recipient : [])));
   await Promise.all(
-    rows.map(async ({ n, e, timezone, site }) => {
+    rows.map(async ({ n, e, timezone, workspace, site }) => {
       const recipient = n.channel === "push" ? device(n.recipient) : n.recipient;
       const message = renderEvent(e.module, { ...e, site }, timezone);
+      const mail = eventEmail(e.module, { ...e, site }, message, { to: n.recipient, workspace, timezone, link: appUrl, reason: n.reason, escalated: n.escalated });
       if (n.escalated) message.title = `Nobody is on it yet: ${message.title}`;
-      const { gone, ...result } = await attempt(n, message, (user) => pushMessage(user, n, e, site, timezone), senders, await mailConfig(n.workspaceId));
+      const { gone, ...result } = await attempt(n, message, mail, (user) => pushMessage(user, n, e, site, timezone), senders, await mailConfig(n.workspaceId));
       await change(n.id, result);
       await logDelivery(n, recipient, e.type, result);
       // Somebody removed the app or cleared the browser. Nothing is broken.
@@ -265,9 +269,7 @@ export async function sendTestEmail(user: CurrentUser, provider: EmailProvider, 
   if (![primary, fallback].includes(provider)) throw new UserError(`${providerName[provider]} isn't fully set yet.`);
   await checkTestLimit(user);
   try {
-    await sendDirectEmail(user.workspace.id, "test", {
-      to: address, subject: `Test email from ${user.workspace.name}`, lines: [`${providerName[provider]} works.`, `Sent by ${user.name || user.email} from the settings.`],
-    }, { only: provider, transports });
+    await sendDirectEmail(user.workspace.id, "test", testEmail({ to: address, by: user.name || user.email, workspace: user.workspace.name, provider: providerName[provider] }), { only: provider, transports });
   } catch (err) {
     if (!(err instanceof DeliveryError)) throw err;
     const said = err.failures[0]!.error;

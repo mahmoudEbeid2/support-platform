@@ -136,6 +136,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
       readPermission: "core.sites.read",
       path: () => "/notifications",
       push: () => ({ body: "Open the app to see them." }),
+      mail: () => ({ tag: "Summary" }),
       render: (e, { link, date }) => {
         const items = (e.payload.items ?? []) as { title: string; at: string }[];
         return {
@@ -145,7 +146,16 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
         };
       },
     },
+    /** Made-up news that someone sends from the settings, to see who gets it. */
+    "news.sample": {
+      severity: (p) => (p.severity === "critical" || p.severity === "warning" ? p.severity : "info"),
+      readPermission: "core.sites.read", kind: (p) => String(p.kind), path: () => "/notifications", history: false,
+      push: ({ payload: p }) => ({ title: String(p.title).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ""), body: "Nothing is wrong." }),
+      mail: ({ payload: p }) => ({ tag: String(p.tag), about: String(p.about), lines: [String((p.lines as string[])[0])], facts: (p.facts ?? []) as [string, string][] }),
+      render: ({ payload: p }, { link }) => ({ title: String(p.title), lines: p.lines as string[], actions: [{ label: "Open notifications", href: link("/notifications") }] }),
+    },
     "alert.test": {
+      mail: () => ({ tag: "Test" }),
       severity: "info",
       readPermission: "core.settings.manage",
       render: (e, { link, date }) => ({

@@ -67,8 +67,8 @@ describe("pages in a message", () => {
     expect(text).toContain("and 9 more: https://app.test/sites/1/problems/2");
     expect(text).not.toContain("/p6");
     const html = emailHtml({ to: "", subject: message.title, ...message });
-    expect(html).toContain('<a href="https://a.test/wp-admin/post.php?post=1&amp;action=edit">Edit in WordPress</a>');
-    expect(html).toContain('<a href="https://app.test/sites/1/problems/2">and 9 more</a>');
+    expect(html).toMatch(/<a href="https:\/\/a\.test\/wp-admin\/post\.php\?post=1&amp;action=edit"[^>]*>Edit in WordPress<\/a>/);
+    expect(html).toMatch(/<a href="https:\/\/app\.test\/sites\/1\/problems\/2"[^>]*>and 9 more<\/a>/);
   });
   it("never cuts a Telegram message in the middle of a link", () => {
     const long = showPages(many.map((p) => ({ ...p, url: `${p.url}/${"x".repeat(900)}` })));

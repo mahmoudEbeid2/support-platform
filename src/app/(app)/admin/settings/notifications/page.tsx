@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Fragment } from "react";
 import { requirePage } from "@/core/auth/session";
 import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITY_LABELS } from "@/core/notifications/categories";
 import { deleteOverrideAction, deleteRuleAction, resetRuleAction } from "@/core/notifications/rules/actions";
 import { pushSettings } from "@/core/push/keys";
 import { listRules, ruleOptions, usedCategories, type RuleView } from "@/core/notifications/rules/service";
+import { whoHears } from "@/core/notifications/audience";
 import { ActionButton } from "@/ui/form";
-import { Badge, Card, Table } from "@/ui/kit";
+import { Badge, Card, Notice, Table, textLink } from "@/ui/kit";
 import { NewsIcon } from "@/ui/news";
 import { TargetChips } from "@/ui/target-chip";
 import { SettingsFrame } from "../settings-frame";
+import { AudienceCard } from "./audience";
 import { ChannelSwitch, RuleSwitch } from "./channel-switch";
 import { PushCard } from "./push-card";
 import { QuietForm } from "./quiet-form";
@@ -19,9 +22,11 @@ export const metadata: Metadata = { title: "Who hears about what" };
 
 const minutes = (n: number) => (n % 60 ? `${n} min` : `${n / 60} h`);
 
-export default async function NotificationRulesPage() {
+export default async function NotificationRulesPage({ searchParams }: { searchParams: Promise<{ site?: string }> }) {
   const user = await requirePage("core.settings.manage");
   const [{ rules, overrides, kinds, quiet }, options] = await Promise.all([listRules(user), ruleOptions(user)]);
+  const wanted = (await searchParams).site;
+  const audience = await whoHears(user, options.sites.some((s) => s.id === wanted) ? wanted! : null);
   const push = user.isOwner ? await pushSettings(user) : null;
   const categories = usedCategories(user);
   const label = (r: RuleView) => [CATEGORY_LABELS[r.category].label, r.name].filter(Boolean).join(": ");
@@ -69,6 +74,8 @@ export default async function NotificationRulesPage() {
           </Fragment>
         ))}
       </Table>
+      {(audience.warnings.bot || audience.warnings.group) && <Notice tone="warn" title={audience.warnings.bot ? "Telegram isn't set up" : "The Telegram group isn't set"}><Link href="/admin/settings/telegram" className={textLink}>{audience.warnings.bot ? "Add the bot" : "Add the group"}</Link>. {audience.warnings.bot ? "Until then nobody gets anything on Telegram." : "Until then only people who connected their own Telegram get it there."}</Notice>}
+      <div id="who"><AudienceCard list={audience.list} siteId={audience.site?.id ?? null} sites={options.sites} /></div>
       <Card title="Sites with their own people" hint="For these sites, they hear about it instead of the people above" actions={<OverrideDialog categories={categories} options={options} />}>
         {overrides.length ? (
           <ul className="divide-y divide-line">

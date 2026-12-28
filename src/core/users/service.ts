@@ -6,6 +6,7 @@ import { consumeAuthToken, createAuthToken, hashToken, newToken, TOKEN_MINUTES }
 import { clients } from "@/core/clients/schema";
 import { db, type Executor, type Tx } from "@/core/db/client";
 import { ConfirmError, ForbiddenError, UserError } from "@/core/errors";
+import { inviteEmail, resetEmail, signInEmail } from "@/core/notifications/email/direct";
 import { appUrl } from "@/core/notifications/send";
 import { sendDirectEmail } from "@/core/notifications/service";
 import { emailConfigured } from "@/core/settings/sending";
@@ -206,12 +207,7 @@ const inviteExpiry = () => new Date(Date.now() + INVITE_DAYS * 86_400_000);
 async function sendInvite(to: string, inviter: CurrentUser, token: string) {
   const workspace = inviter.workspace.name;
   try {
-    await sendDirectEmail(inviter.workspace.id, "invitation", {
-      to,
-      subject: `You're invited to ${workspace}`,
-      lines: [`${inviter.name || inviter.email} invited you to join ${workspace}.`, `The link works for ${INVITE_DAYS} days.`],
-      actions: [{ label: "Accept invitation", href: appUrl(`/invite?token=${token}`) }],
-    });
+    await sendDirectEmail(inviter.workspace.id, "invitation", inviteEmail({ to, by: inviter.name || inviter.email, workspace, days: INVITE_DAYS, href: appUrl(`/invite?token=${token}`) }));
   } catch (err) {
     console.error("[invite] email failed:", (err as Error).message);
     throw new UserError("The invitation was saved, but the email could not be sent. Check the email settings, then use Resend.");
@@ -370,18 +366,12 @@ export async function acceptInvitation(token: string, input: z.input<typeof acce
 
 async function emailLoginLink(account: { id: string; email: string }, kind: "magic" | "reset", workspaceId: string) {
   const token = await createAuthToken(db, account.id, kind);
-  const lines = [`The link works once, for ${TOKEN_MINUTES[kind]} minutes.`, "If you didn't ask for it, ignore this email."];
+  const [w] = await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  const about = { to: account.email, minutes: TOKEN_MINUTES[kind], workspace: w?.name };
   await sendDirectEmail(
     workspaceId,
     kind === "magic" ? "sign_in_link" : "password_reset",
-    kind === "magic"
-      ? { to: account.email, subject: "Your sign-in link", lines, actions: [{ label: "Sign in", href: appUrl(`/magic?token=${token}`) }] }
-      : {
-          to: account.email,
-          subject: "Reset your password",
-          lines,
-          actions: [{ label: "Choose a new password", href: appUrl(`/reset?token=${token}`) }],
-        },
+    kind === "magic" ? signInEmail({ ...about, href: appUrl(`/magic?token=${token}`) }) : resetEmail({ ...about, href: appUrl(`/reset?token=${token}`) }),
   );
 }
 
