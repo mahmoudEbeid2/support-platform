@@ -8,12 +8,16 @@ import { can, canEverywhere } from "@/core/permissions/can";
 import { getDashboard, slowest } from "@/modules/monitoring/dashboard";
 import { Problems } from "@/modules/monitoring/ui/problems";
 import { ticketsOfEvents } from "@/modules/tickets/auto";
+import { type OpenBySite, openByType } from "@/modules/tickets/open";
+import { LiveTickets } from "@/modules/tickets/ui/live-tickets";
+import { OpenBadges, siteTicketsPath, TypePill } from "@/modules/tickets/ui/open-badges";
 import { BarChart, KpiCard, Ring, ShareBar } from "@/ui/charts";
 import { formatSeconds } from "@/ui/format";
 import { CountUp, HealthOrb } from "@/ui/health";
 import { Card, Empty, LinkButton, PageHeader, textLink } from "@/ui/kit";
 import { LiveRefresh } from "@/ui/live-refresh";
 import { Sparkline } from "@/ui/sparkline";
+import { loadOpenTickets } from "../open-tickets";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -28,6 +32,7 @@ export default async function DashboardPage() {
   const user = await requirePage("monitoring.read");
   const data = await getDashboard(user);
   const tickets = can(user, "tickets.read") ? await ticketsOfEvents(user.workspace.id, data.problems.open.map((p) => p.id)) : {};
+  const open = await loadOpenTickets();
   const { health, load, online, problems, checks, kpis, glance } = data;
   if (!data.total) {
     return (
@@ -47,6 +52,7 @@ export default async function DashboardPage() {
         <h1 className="type-title">Dashboard</h1>
         <LiveRefresh at={data.at.toISOString()} />
       </header>
+      <LiveTickets />
       <EmailOff user={user} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
@@ -119,10 +125,32 @@ export default async function DashboardPage() {
               </div>
             </Card>
           </div>
+          {open && <OpenTicketsCard open={open} names={data.names} />}
           <Problems title="Problems that need you" empty="Nothing needs you right now." problems={problems.open} tickets={tickets} opensSites={opensSites} ack={ackEventAction} />
         </div>
       </div>
     </div>
+  );
+}
+
+/** What people asked for, by type, and where most of it is. */
+function OpenTicketsCard({ open, names }: { open: OpenBySite; names: Record<string, string> }) {
+  const types = openByType(open);
+  const most = Object.entries(open).filter(([id]) => names[id]).sort(([, a], [, b]) => b.urgent - a.urgent || b.total - a.total).slice(0, 5);
+  return (
+    <Card title="Open tickets by type" hint="On all sites. They don't change the health" actions={<Link href="/tickets" className={`${textLink} type-label inline-flex items-center gap-1`}>Tickets <ArrowRight size={14} aria-hidden className="rtl:rotate-180" /></Link>}>
+      {types.length ? (
+        <div className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:gap-8">
+          <ul className="flex flex-wrap content-start gap-2 md:flex-col">{types.map((t) => <li key={t.type}><TypePill of={t} /></li>)}</ul>
+          {most.length > 0 && (
+            <div className="min-w-0 space-y-2">
+              <h3 className="type-label text-muted">Sites with the most</h3>
+              <ul className="space-y-2">{most.map(([id, o]) => <li key={id} className="flex flex-wrap items-center justify-between gap-2"><Link href={siteTicketsPath(id)} dir="auto" className="min-w-0 truncate rounded-control text-fg-2 hover:underline">{names[id]}</Link><OpenBadges siteId={id} open={o} short /></li>)}</ul>
+            </div>
+          )}
+        </div>
+      ) : <p className="text-muted">No open tickets on any site.</p>}
+    </Card>
   );
 }
 

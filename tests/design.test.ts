@@ -11,7 +11,9 @@ const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
 /** Raw colors that can't be tokens. The exact values, so nothing else gets through in the same file. */
 const ALLOWED: Record<string, string[]> = {
   // Mail programs don't know CSS variables.
-  "core/notifications/send.ts": ["#18181b", "#fff"],
+  "core/notifications/email/template.ts": [
+    "#050506", "#0b6b41", "#141519", "#18181b", "#2a2c33", "#3dd68c", "#3f3f46", "#4fd1e8", "#52525b", "#5b3fd6", "#5e616b", "#63636b", "#8a5300", "#9a9ea7", "#9b7bff", "#b42318", "#b4b7bf", "#b9a4ff", "#d8f7e7", "#e4e4e7", "#f0508c", "#f1f1f3", "#f4f4f5", "#f5b544", "#fdf0d0", "#fee4e2", "#ff5f57", "#ff8a3d", "#ffffff",
+  ],
   // The first value of a color picker for a site's brand color: data, not our look.
   "app/(app)/sites/site-form.tsx": ["#1f6b45"],
 };

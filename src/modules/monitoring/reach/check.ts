@@ -13,7 +13,7 @@ export interface ReachDeps { get: Fetcher; resolve: Resolver; provider: ReachPro
 export const reachDeps: ReachDeps = { get: safeFetch, resolve: resolveHost, provider: checkHost, retryMs: 2_000 };
 
 /** Looks at a site right now, from here and from other countries. Nothing is saved, and nobody is alerted. */
-export async function lookNow(site: Site, o: { config: CheckConfig; controlUrls: string[]; external: boolean; signal: AbortSignal }, deps: ReachDeps = reachDeps): Promise<ReachResult> {
+export async function lookNow(site: Site, o: { config: CheckConfig; controlUrls: string[]; external: boolean; /** What was seen a moment ago, or why nobody is asked now. */ known?: ReachResult["external"]; signal: AbortSignal }, deps: ReachDeps = reachDeps): Promise<ReachResult> {
   const host = new URL(site.url).hostname;
   const ips = deps.resolve(host).catch(() => [] as string[]);
   const ours = async (): Promise<ReachResult["ours"]> => {
@@ -30,7 +30,7 @@ export async function lookNow(site: Site, o: { config: CheckConfig; controlUrls:
     // Without any answer it can be our own network.
     return answered || (await networkWorks(o.controlUrls, deps.get, o.signal)) ? last : { state: "unsure", note: "Our own network has a problem now", ms: null };
   };
-  const [we, places, addresses] = await Promise.all([ours(), o.external ? deps.provider.check(site.url, { get: deps.get, signal: o.signal, waitMs: deps.waitMs }) : null, ips]);
-  const result = { ours: we, external: { state: !o.external ? "off" : places ? "done" : "failed", places: places ?? [] } } satisfies Partial<ReachResult>;
+  const [we, places, addresses] = await Promise.all([ours(), o.external && !o.known ? deps.provider.check(site.url, { get: deps.get, signal: o.signal, waitMs: deps.waitMs }) : null, ips]);
+  const result = { ours: we, external: o.known ?? { state: !o.external ? "off" : places ? "done" : "failed", places: places ?? [] } } satisfies Partial<ReachResult>;
   return { ...result, verdict: verdictOf(result), host, ips: addresses };
 }

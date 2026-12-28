@@ -7,11 +7,13 @@ export interface Place {
   ms: number | null;
   /** The address the site had there. */
   ip: string | null;
+  /** Its certificate is accepted there. Missing: that wasn't looked at. */
+  tls?: boolean | null;
   /** "HTTP 200", "Timed out" */
   note: string;
 }
-/** `off`: turned off in the settings. `failed`: the service didn't answer us. */
-export type ExternalState = "done" | "off" | "failed";
+/** `off`: turned off in the settings. `failed`: the service didn't answer us. `limited`: we asked it a lot in the last hour. */
+export type ExternalState = "done" | "off" | "failed" | "limited";
 export type Verdict = "up" | "partly" | "down" | "unsure";
 export interface ReachResult {
   verdict: Verdict;
@@ -58,7 +60,8 @@ export type Lang = keyof typeof LANGS;
 export const FLUSH = { windows: "ipconfig /flushdns", mac: "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder" };
 
 /** For whoever said that it is down, when it works. */
-export function replyText(lang: Lang, r: ReachResult) {
+export function replyText(lang: Lang, r: ReachResult, spreading = false) {
+  if (spreading) return spreadReply(lang, r);
   const { up } = counts(r);
   const { host, ips } = r;
   const many = up > 1;
@@ -88,4 +91,18 @@ export function replyText(lang: Lang, r: ReachResult) {
     `Clear the DNS that your computer saved:\n   Windows (in Command Prompt):\n   ${FLUSH.windows}\n   Mac (in Terminal):\n   ${FLUSH.mac}`,
     list && `Run this command:\n   nslookup ${host}\n   It should show one of these:${list}`,
   ])}\n\nIf it still doesn't open, send us a screenshot and the result of the last command.`;
+}
+
+/** The site works, but some places still get its old address: it isn't down, it has moved. */
+function spreadReply(lang: Lang, { host, ips }: ReachResult) {
+  const v4 = ips.filter((ip) => ip.includes("."));
+  const list = (v4.length ? v4 : ips).slice(0, 4).map((ip) => `\n   ${ip}`).join("");
+  const flush = (win: string, mac: string) => `   ${win}\n   ${FLUSH.windows}\n   ${mac}\n   ${FLUSH.mac}`;
+  if (lang === "ar") {
+    return `أهلًا، ${host} شغال، بس عنوانه (DNS) اتغيّر قريب ولسه التغيير موصلش لكل الشبكات. ده طبيعي، وبياخد عادةً من 24 لـ 48 ساعة، فممكن يفتح عند ناس ومايفتحش عند ناس.\n\n1. امسح الـ DNS المحفوظ على الجهاز:\n${flush("على Windows، من Command Prompt:", "على Mac، من Terminal:")}\n2. جرّب تفتحه من بيانات الموبايل، من غير Wi-Fi.\n3. لو لسه مش بيفتح، استنى لحد ما التغيير يوصل للشبكة عندك.${list && `\n\nالعنوان الصحيح دلوقتي:${list}`}`;
+  }
+  if (lang === "tr") {
+    return `Merhaba, ${host} çalışıyor. Ancak adresi (DNS) kısa süre önce değişti ve değişiklik henüz tüm ağlara ulaşmadı. Bu normaldir, genellikle 24–48 saat sürer; bu sırada site bazı yerlerde açılır, bazılarında açılmaz.\n\n1. Cihazınızdaki DNS önbelleğini temizleyin:\n${flush("Windows (Komut İstemi):", "Mac (Terminal):")}\n2. Siteyi Wi-Fi kapalıyken mobil veriyle açmayı deneyin.\n3. Hâlâ açılmıyorsa değişikliğin ağınıza ulaşmasını bekleyin.${list && `\n\nŞu anki doğru adres:${list}`}`;
+  }
+  return `Hi, ${host} works, but its address (DNS) changed recently and the change hasn't reached every network yet. This is normal and usually takes 24–48 hours. Until then it opens for some people and not for others.\n\n1. Clear the DNS that your computer saved:\n${flush("Windows (in Command Prompt):", "Mac (in Terminal):")}\n2. Try it on your phone with mobile data, with Wi-Fi off.\n3. If it still doesn't open, wait until the change reaches your network.${list && `\n\nThe right address now:${list}`}`;
 }

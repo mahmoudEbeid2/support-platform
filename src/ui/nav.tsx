@@ -7,7 +7,7 @@ import { cn } from "./cn";
 import { tabList, tabStyle } from "./tabs";
 
 /** Tabs with their own address. */
-export function Tabs({ items }: { items: { label: string; href: string }[] }) {
+export function Tabs({ items }: { items: { label: string; href: string; count?: number }[] }) {
   const path = usePathname();
   const nav = useRef<HTMLElement>(null);
   // On a phone the open tab can be outside of the row. Only the row moves, not the page.
@@ -28,7 +28,7 @@ export function Tabs({ items }: { items: { label: string; href: string }[] }) {
           aria-current={path === t.href ? "page" : undefined}
           className={cn(tabStyle, path === t.href && "border-brand text-fg")}
         >
-          {t.label}
+          {t.label}{!!t.count && <span className="num type-hint ms-1.5 rounded-full bg-surface-3 px-1.5 text-fg-2">{t.count}</span>}
         </Link>
       ))}
     </nav>

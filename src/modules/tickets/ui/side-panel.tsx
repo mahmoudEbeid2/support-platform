@@ -4,7 +4,7 @@ import { ArrowUpRight, Bell, BellOff, Link as LinkIcon, MessageCircle, X } from 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { setWatcherAction, updateTicketAction } from "@/modules/tickets/actions";
-import { PRIORITIES, PRIORITY_LABELS, STATUS_LABELS } from "@/modules/tickets/constants";
+import { PRIORITIES, PRIORITY_LABELS, STATUS_LABELS, TICKET_TYPES, TYPE_LABELS } from "@/modules/tickets/constants";
 import type { TicketView } from "@/modules/tickets/service";
 import { useAction } from "@/ui/form";
 import { formatDate } from "@/ui/format";
@@ -72,6 +72,11 @@ export function SidePanel({ ticket: t, me, note }: { ticket: TicketView; me: str
           : t.assignee ? <Person name={t.assignee.name} /> : <span className="text-muted">Nobody</span>}
       </Row>
       <Row label="Asked by">{t.requester ? <Person name={t.requester.name} /> : <span className="text-fg-2">{openedBy(t.source) ?? "The system"}</span>}</Row>
+      {manage && (
+        <Row label="Type">
+          <SelectMenu label="Type" value={t.type} onValueChange={(type) => type && type !== t.type && change({ type: type as typeof t.type })} options={TICKET_TYPES.map((value) => ({ value, label: TYPE_LABELS[value] }))} className="w-full" />
+        </Row>
+      )}
       <Row label="Priority">
         {manage
           ? <SelectMenu label="Priority" value={t.priority} onValueChange={(p) => p && p !== t.priority && change({ priority: p as typeof t.priority })} options={PRIORITIES.map((value) => ({ value, label: PRIORITY_LABELS[value] }))} className="w-full" />

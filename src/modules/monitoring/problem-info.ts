@@ -10,6 +10,7 @@ export function placeOf({ type, payload: p, siteId }: Pick<EventFacts, "type" | 
   if (p.incident && p.pagesTotal) return { href: problemPath(siteId, String(p.incident)), label: "What we found" };
   const kind = String(p.check ?? "");
   if (/^(sitemap|woo|noindex|contact)/.test(kind)) return tab("content", "Content");
+  if (kind === "dns_spread") return tab("uptime#where", "Uptime");
   if (/^dns_/.test(kind) || type === "monitoring.email_provider_changed") return tab("renewals#dns", "Renewals");
   if (problemGroup(type) === "expiry" || /^(domain_|ssl)/.test(kind) || type === "monitoring.registrar_changed") return tab("renewals", "Renewals");
   return tab("uptime", "Uptime");

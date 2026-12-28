@@ -4,14 +4,14 @@ import { Command } from "cmdk";
 import { Search, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "./cn";
 import { buttonStyle } from "./kit";
 import { plain } from "./plain";
 
 export interface CommandGroup {
   label: string;
-  items: { href: string; label: string; hint?: string; keywords?: string; icon?: LucideIcon }[];
+  items: { href: string; label: string; hint?: string; keywords?: string; icon?: LucideIcon; marks?: ReactNode }[];
 }
 
 const matches = (_: string, search: string, words: string[] = []) => (plain(words.join(" ")).includes(plain(search.trim())) ? 1 : 0);
@@ -49,7 +49,7 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
               <Command.Empty className="px-2 py-6 text-center text-muted">Nothing found.</Command.Empty>
               {groups.filter((g) => g.items.length).map((g) => (
                 <Command.Group key={g.label} heading={g.label} className="[&_[cmdk-group-heading]]:type-hint [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-hint">
-                  {g.items.map(({ href, label, hint, keywords, icon: Icon }) => (
+                  {g.items.map(({ href, label, hint, keywords, icon: Icon, marks }) => (
                     <Command.Item
                       key={`${href} ${label}`}
                       value={`${href} ${label}`}
@@ -60,8 +60,8 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
                       }}
                       className="flex cursor-pointer items-center gap-2 rounded-control px-2 py-2 text-fg-2 data-[selected=true]:bg-surface-3 data-[selected=true]:text-fg"
                     >
-                      {Icon && <Icon size={16} aria-hidden className="text-muted" />} {label}
-                      {hint && <span className="type-hint ms-auto text-hint">{hint}</span>}
+                      {Icon && <Icon size={16} aria-hidden className="text-muted" />} <span className="min-w-0 truncate">{label}</span> {marks}
+                      {hint && <span className="type-hint ms-auto min-w-0 truncate text-hint">{hint}</span>}
                     </Command.Item>
                   ))}
                 </Command.Group>

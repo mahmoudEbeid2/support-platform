@@ -14,7 +14,7 @@ export const PRIORITY_LABELS: Record<Priority, string> = { normal: "Normal", hig
 export const SOURCES = ["manual", "monitoring", "renewals"] as const;
 export type TicketSource = (typeof SOURCES)[number];
 
-export const EVENT_KINDS = ["created", "status", "assignee", "priority", "due", "comment_deleted", "labels"] as const;
+export const EVENT_KINDS = ["created", "status", "assignee", "priority", "due", "comment_deleted", "labels", "type"] as const;
 
 export const MAX_LABELS = 10;
 export const MAX_LABEL = 30;

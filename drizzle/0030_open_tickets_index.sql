@@ -1,0 +1,1 @@
+CREATE INDEX "tickets_workspace_id_site_id_status_type_index" ON "tickets" USING btree ("workspace_id","site_id","status","type");

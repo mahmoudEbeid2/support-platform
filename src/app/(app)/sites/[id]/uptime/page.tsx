@@ -17,6 +17,7 @@ import { Question } from "@/ui/question";
 import { Timeline } from "@/ui/timeline";
 import { UptimeBar, UptimeLegend } from "@/ui/uptime";
 import { loadSummary, loadTab } from "../load";
+import { SiteWhere } from "../where";
 
 /** Each check as what is true while it is OK, the most important first. */
 const CHECKS: [CheckKey, string][] = [
@@ -95,6 +96,7 @@ export default async function SiteUptimePage({ params }: PageProps<"/sites/[id]/
           })}
         </ul>
       </Card>
+      <SiteWhere user={user} site={site} />
       <Card title="Last 90 days" hint={<Numbers>{`${s.incidents} incident${s.incidents === 1 ? "" : "s"} · ${s.downMs ? `${shortDuration(s.downMs)} down in total` : "never down"}${alarms ? ` · ${alarms} false alarm${alarms === 1 ? "" : "s"}, not counted` : ""}`}</Numbers>}>
         <div className="space-y-4">
           {/* Whole pixels per day, or the bars look uneven. */}

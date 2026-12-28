@@ -6,6 +6,7 @@ import type { PageFinding } from "@/core/pages/findings";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import type { ContactValues } from "./contact/kinds";
 import type { ReachResult } from "./reach/words";
+import type { SpreadResult } from "./spread/words";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
@@ -272,7 +273,23 @@ export const reachChecks = pgTable(
     userId: uuid().references(() => users.id),
     verdict: text({ enum: ["up", "partly", "down", "unsure"] }).notNull(),
     result: jsonb().$type<ReachResult>().notNull(),
+    /** The other countries were asked for this one. Otherwise their answer is from a moment before. */
+    asked: boolean().notNull().default(false),
     at: createdAt(),
   },
   (t) => [index().on(t.siteId, t.at)],
 );
+
+/** What the public DNS servers said about each site the last time. */
+export const dnsSpread = pgTable("dns_spread", {
+  siteId: sitePk(),
+  workspaceId: workspaceId(),
+  result: jsonb().$type<SpreadResult>().notNull(),
+  at: ts().notNull(),
+  /** A change of the address that isn't everywhere yet. */
+  changedAt: ts(),
+  /** Until then we look every hour. */
+  trackUntil: ts(),
+  /** Other answers someone said are fine. */
+  fine: text().array().notNull().default([]),
+});

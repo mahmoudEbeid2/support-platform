@@ -1,7 +1,8 @@
 import { saveMonitoringSettingsAction } from "@/modules/monitoring/actions";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
+import { resolverLines } from "@/modules/monitoring/spread/resolvers";
 import { SettingsForm } from "@/ui/form";
-import { Card, Field, Input, Switch, Textarea } from "@/ui/kit";
+import { Card, Field, Input, Textarea } from "@/ui/kit";
 
 export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSettings }) => (
   <Card title="Monitoring" hint="For every site, unless the site has its own">
@@ -63,13 +64,9 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
           ))}
         </div>
       </fieldset>
-      <div className="flex items-start gap-3">
-        <Switch id="external-check" name="externalCheck" defaultChecked={settings.externalCheck} aria-describedby="external-check-hint" />
-        <div className="space-y-1">
-          <label htmlFor="external-check" className="type-label cursor-pointer">Look from other countries too</label>
-          <p id="external-check-hint" className="type-hint text-hint">For &quot;Is it really down?&quot;. The free service check-host.net opens the site from about ten places. It gets the address of the site, and anyone with the link can open its report.</p>
-        </div>
-      </div>
+      <Field label="DNS servers in other places" hint="One per line: place, name, address. Every site is compared with what they say, once a day.">
+        <Textarea name="dnsResolvers" rows={8} className="num" defaultValue={resolverLines(settings.dnsResolvers)} required />
+      </Field>
       <Field label="Control URLs" hint="One per line. Checked when a site doesn't answer. If none of these answers either, the problem is our own network and the site isn't marked as down.">
         <Textarea name="controlUrls" rows={3} defaultValue={settings.controlUrls.join("\n")} required />
       </Field>

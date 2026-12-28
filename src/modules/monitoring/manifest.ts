@@ -70,7 +70,7 @@ const expiry: EventTypeDef["render"] = (e, ctx) => {
 
 const siteAbout = (e: EventRecord) => (!e.site ? undefined : e.site.name === e.site.domain ? e.site.domain : `${e.site.name} · ${e.site.domain}`);
 const TAGS: Record<string, string> = {
-  site_down: "Down", site_up: "Back online", site_blocked: "Blocks our checks", site_unblocked: "Answers again", registrar_changed: "Registrar changed", email_provider_changed: "Email provider changed", hosting_changed: "Hosting changed",
+  site_down: "Down", site_up: "Back online", site_blocked: "Blocks our checks", site_unblocked: "Answers again", registrar_changed: "Registrar changed", email_provider_changed: "Email provider changed", hosting_changed: "Hosting changed", dns_reached: "DNS change reached everywhere",
   expiry_renewed: "Renewed", monitor_network_issue: "Our network is down", monitor_network_recovered: "Our network is back",
 };
 /** The subject, in all the emails of the monitor. */
@@ -215,6 +215,14 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
         return { title: `ℹ️ ${e.payload.about} ${title}`, lines: [`${from} → ${to}`, hint], actions: openSite(e, ctx) };
       },
     },
+    "monitoring.dns_reached": {
+      ...notice("monitoring.dns_changed"),
+      render: (e, ctx) => ({
+        title: `🟢 ${siteName(e)}: DNS change reached everywhere`,
+        lines: [`${e.payload.host} points to ${(e.payload.now as string[]).join(", ")} in all ${e.payload.places} places we asked.`, `It took ${lasted(e)}.`],
+        actions: openSite(e, ctx),
+      }),
+    },
     "monitoring.check_recovered": {
       ...notice((p) => checkKind(p.check), (p) => severityOf(String(p.check))),
       render: (e, ctx) => ({
@@ -289,6 +297,11 @@ export const monitoringManifest: ModuleManifest<MonitoringSettings> = {
     {
       key: "monitoring.hourly", label: "Hourly checks", cron: "10 * * * *",
       perSite: true, staleAfterMinutes: 180, timeoutSeconds: 2700, retries: 0,
+    },
+    {
+      // Each site once a day, and every hour while a change of its address is on its way.
+      key: "monitoring.dns_spread", label: "DNS in other places", cron: "35 * * * *",
+      perSite: true, staleAfterMinutes: 180, timeoutSeconds: 1200, retries: 0,
     },
     {
       key: "monitoring.whois_refresh", label: "Domain lookup", cron: "20 4 * * *",

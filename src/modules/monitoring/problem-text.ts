@@ -17,6 +17,7 @@ const TITLES: Record<string, string> = {
   domain_ns: "Nameservers changed",
   dns_a: "DNS address changed",
   dns_mx: "Email records changed",
+  dns_spread: "DNS isn't the same everywhere",
   ssl: "SSL certificate is not valid",
   sitemap_broken: "Sitemap is broken",
   sitemap_pages: "Pages are missing",
@@ -78,6 +79,7 @@ export function siteEventText({ type, payload: p }: Pick<Event, "type" | "payloa
       return { title: what === "renewal" ? `${p.name} was renewed` : `${NAMES[what] ?? "Renewal"} was renewed`, text: `Good until ${formatDate(String(p.expiresAt), "UTC", false)}.` };
     }
     case "monitoring.check_recovered": return { title: `Solved: ${shortTitle(String(p.check)).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, text: `It lasted ${lasted()}.` };
+    case "monitoring.dns_reached": return { title: "DNS change reached everywhere", text: `${p.host} points to ${(p.now as string[]).join(", ")} in all ${p.places} places. It took ${lasted()}.` };
     default: return null;
   }
 }

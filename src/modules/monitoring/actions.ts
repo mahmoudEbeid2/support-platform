@@ -1,11 +1,18 @@
 "use server";
 
 import { formFields, mutate, redirectWith, type FormState } from "@/core/actions";
-import { UserError } from "@/core/errors";
+import { confirmedNow } from "@/core/auth/confirm-cookie";
+import { db } from "@/core/db/client";
+import { ForbiddenError, UserError } from "@/core/errors";
+import { isPublicIp } from "@/core/http/safe-fetch";
+import { saveGlobalpingToken } from "@/core/settings/sending";
 import { requireUser } from "@/core/auth/session";
-import { updateModuleSettings } from "@/core/settings/service";
+import { getSettings, updateModuleSettings } from "@/core/settings/service";
 import { uuid } from "@/core/validation";
+import { isIP } from "node:net";
 import type { z } from "zod";
+import type { MonitoringSettings } from "./config";
+import { parseResolvers } from "./spread/resolvers";
 import { archiveRenewal, markRenewed, saveManualExpiry, saveRenewal, type renewalInput } from "./renewals";
 import { saveManualProvider, saveWhereWePay } from "./providers/service";
 import { SETTING_KEYS } from "./checks/meta";
@@ -14,8 +21,15 @@ import { acceptChange, acceptPageSize, markFalseAlarm, resetSiteCheck, saveSiteC
 const lines = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).filter(Boolean);
 
 export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
-  return mutate(async () =>
-    updateModuleSettings(await requireUser(), "monitoring", {
+  return mutate(async () => {
+    const user = await requireUser();
+    const { externalCheck, reachProvider } = await getSettings<MonitoringSettings>(db, user.workspace.id, "monitoring");
+    const dnsResolvers = parseResolvers(String(fd.get("dnsResolvers") ?? ""));
+    const own = dnsResolvers.find((r) => isIP(r.ip) && !isPublicIp(r.ip));
+    if (own) throw new UserError(`${own.ip} isn't on the public internet.`);
+    await updateModuleSettings(user, "monitoring", {
+      // An Owner decides about these two, see below.
+      externalCheck, reachProvider, dnsResolvers,
       timeoutSeconds: fd.get("timeoutSeconds"),
       slowSeconds: fd.get("slowSeconds"),
       pageSizeDropPercent: fd.get("pageSizeDropPercent"),
@@ -28,11 +42,21 @@ export async function saveMonitoringSettingsAction(_: FormState, fd: FormData) {
       concurrency: fd.get("concurrency"),
       expiryDays: lines(fd.get("expiryDays")),
       controlUrls: lines(fd.get("controlUrls")),
-      externalCheck: fd.get("externalCheck") === "on",
       scoreCritical: fd.get("scoreCritical"),
       scoreWarning: fd.get("scoreWarning"),
-    }),
-  );
+    });
+  });
+}
+
+/** It tells another service which sites we look after, so only an Owner turns it on. */
+export async function saveCountriesAction(_: FormState, fd: FormData) {
+  return mutate(async () => {
+    const user = await requireUser();
+    if (!user.isOwner) throw new ForbiddenError("Only an Owner can change this.");
+    if (fd.get("secret")) await saveGlobalpingToken(user, fd.get("secret"), await confirmedNow(user));
+    const now = await getSettings<MonitoringSettings>(db, user.workspace.id, "monitoring");
+    await updateModuleSettings(user, "monitoring", { ...now, externalCheck: fd.get("externalCheck") === "on", reachProvider: fd.get("reachProvider") });
+  });
 }
 
 export async function saveSiteChecksAction(siteId: string, _: FormState, fd: FormData) {

@@ -2,7 +2,7 @@ import { describeAction, describeData } from "@/app/(app)/admin/activity/words";
 import { SETTINGS_META } from "@/modules/monitoring/checks/meta";
 import { sentence } from "@/modules/monitoring/problem-text";
 import type { HistoryAction } from "@/modules/monitoring/site-history";
-import { PRIORITY_LABELS, STATUS_LABELS } from "@/modules/tickets/constants";
+import { PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from "@/modules/tickets/constants";
 import { formatDate } from "@/ui/format";
 
 /** Where the saved name of a change is not the word people use. */
@@ -24,7 +24,7 @@ export function actionSentence({ person, action, target, data, problem }: Pick<H
 /** "Status: New → In progress". Who it was assigned to is only an ID here. */
 function ticketHint(data: NonNullable<HistoryAction["data"]>) {
   const say = (v: unknown, words: Record<string, string>) => (v ? (words[String(v)] ?? date(String(v))) : "nothing");
-  const parts = ([["status", "Status", STATUS_LABELS], ["priority", "Priority", PRIORITY_LABELS], ["due", "Due", {}]] as const).flatMap(([key, label, words]) => {
+  const parts = ([["status", "Status", STATUS_LABELS], ["priority", "Priority", PRIORITY_LABELS], ["type", "Type", TYPE_LABELS], ["due", "Due", {}]] as const).flatMap(([key, label, words]) => {
     const v = data[key];
     return typeof v === "object" && v !== null && "from" in v && "to" in v && v.from !== v.to ? [`${label}: ${say(v.from, words)} → ${say(v.to, words)}`] : [];
   });
@@ -35,6 +35,7 @@ function hintOf(action: string, data: HistoryAction["data"]) {
   if (action === "event.ack" || !data) return null;
   if (action === "monitoring.accept_change") return ACCEPTED[String(data.kind)] ?? null;
   if (action === "monitoring.reach") return typeof data.result === "string" ? data.result : null;
+  if (action === "monitoring.dns_fine") return typeof data.answers === "string" ? data.answers : null;
   if (action === "monitoring.accept_page_size") return "The homepage is meant to be this small";
   if (action === "monitoring.false_alarm" || action === "monitoring.false_alarm_undo") return sentence(data.cause || data.check);
   if (action === "monitoring.settings_change") {

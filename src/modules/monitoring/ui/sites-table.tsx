@@ -1,7 +1,8 @@
 "use client";
 
-import { Columns3, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUpDown, Columns3, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { LIFECYCLE_LABELS } from "@/core/sites/constants";
 import type { SitesList } from "@/modules/monitoring/sites-list";
 import { chipStyle } from "@/ui/chip";
@@ -21,8 +22,8 @@ import { SiteBadge } from "./status";
 export type Site = SitesList["sites"][number];
 type Show = "" | "problems" | "expiring" | "not_live";
 
-const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "", stage: "", noaccess: "" };
-const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "stage", "noaccess", "columns", "site"] as const;
+const NONE = { q: "", status: "", client: "", user: "", registrar: "", hosting: "", stage: "", noaccess: "", tickets: "", sort: "" };
+const KEYS = ["q", "status", "client", "user", "registrar", "hosting", "stage", "noaccess", "tickets", "sort", "columns", "site"] as const;
 const COLUMNS = [["registrar", "Registrar"], ["hosting", "Host"], ["worked", "Last worked on"]] as const;
 
 const SHOWS: { value: Show; label: string; has: (s: Site) => boolean }[] = [
@@ -43,9 +44,12 @@ const ACCESS_OPTIONS = [["registrar", "Domain"], ["hosting", "Hosting"], ["dns",
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
 const choices = (pairs: (readonly [string, string])[]) => [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort(byLabel);
 
+/** Made by the tickets module: this one only sorts and filters by it. */
+export interface TicketCell { total: number; urgent: number; types: string[]; badges: ReactNode }
+
 export const rowId = (siteId: string) => `site-${siteId}`;
 
-export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; dates: string[]; /** What we can't get into, by site. */ noAccess: Record<string, string[]>; /** When each site was last worked on. Null for people who don't see that. */ worked: Record<string, { text: string; exact: string }> | null }) {
+export function SitesTable({ sites, dates, worked, noAccess, tickets, ticketTypes }: { sites: Site[]; /** The open ones, by site. Null for people who don't see them. */ tickets: Record<string, TicketCell> | null; ticketTypes: { value: string; label: string }[]; dates: string[]; /** What we can't get into, by site. */ noAccess: Record<string, string[]>; /** When each site was last worked on. Null for people who don't see that. */ worked: Record<string, { text: string; exact: string }> | null }) {
   const { values: f, change } = useFilters(KEYS);
   const show = showOf(f.status);
   const name = (pick: (s: Site) => string | null) => choices(sites.flatMap((s) => { const n = pick(s); return n ? [[n, n] as const] : []; }));
@@ -56,6 +60,7 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
     { key: "hosting", label: "Host", all: "Any host", options: name((s) => s.hosting) },
     { key: "stage", label: "Stage", all: "Any stage", options: STAGE_OPTIONS.filter((o) => sites.some((s) => stageOf(s) === o.value)) },
     { key: "noaccess", label: "We don't have access to", all: "Any site", options: ACCESS_OPTIONS.filter((o) => sites.some((s) => noAccess[s.id]?.includes(o.value))) },
+    { key: "tickets", label: "Open tickets", all: "Any site", options: tickets && Object.keys(tickets).length ? [{ value: "open", label: "Has open tickets" }, ...ticketTypes.filter((t) => Object.values(tickets).some((x) => x.types.includes(t.value)))] : [] },
   ] as const;
   // A name that is not on the list any more, from an old link, would hide everything without a way to see why.
   const chosen = menus.filter((m) => m.options.some((o) => o.value === f[m.key]));
@@ -69,8 +74,11 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
       (!on("registrar") || s.registrar === f.registrar) &&
       (!on("hosting") || s.hosting === f.hosting) &&
       (!on("stage") || stageOf(s) === f.stage) &&
-      (!on("noaccess") || !!noAccess[s.id]?.includes(f.noaccess)),
+      (!on("noaccess") || !!noAccess[s.id]?.includes(f.noaccess)) &&
+      (!on("tickets") || (f.tickets === "open" ? !!tickets?.[s.id] : !!tickets?.[s.id]?.types.includes(f.tickets))),
   );
+  // Otherwise the problems come first, as the list is made.
+  if (f.sort === "tickets" && tickets) found.sort((a, b) => (tickets[b.id]?.urgent ?? 0) - (tickets[a.id]?.urgent ?? 0) || (tickets[b.id]?.total ?? 0) - (tickets[a.id]?.total ?? 0));
   const shown = found.filter(SHOWS.find((s) => s.value === show)!.has);
   const offered = COLUMNS.filter(([key]) => key !== "worked" || worked);
   const columns = offered.filter(([key]) => f.columns.split(",").includes(key));
@@ -101,7 +109,7 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
                 <SelectMenu label={m.label} value={on(m.key)} onValueChange={(v) => change({ [m.key]: v })} options={[{ value: "", label: m.all }, ...m.options]} className="w-full min-w-0 [&>span:first-child]:truncate" />
               </div>
             ))}
-            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "", stage: "", noaccess: "" })}>Clear the filters</Button>}
+            {chosen.length > 0 && <Button variant="ghost" onClick={() => change({ client: "", user: "", registrar: "", hosting: "", stage: "", noaccess: "", tickets: "" })}>Clear the filters</Button>}
           </div>
         </Popover>
       </FilterChips>
@@ -110,7 +118,7 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
           <Search size={16} aria-hidden className="pointer-events-none absolute start-3 top-2.5 text-hint" />
           <Input type="search" aria-label="Search" placeholder="Site, domain, client or registrar" value={f.q} onChange={(e) => change({ q: e.target.value })} className="ps-9" />
         </div>
-        <ListCount shown={shown.length} total={sites.length} one="site" note=", problems first" />
+        <ListCount shown={shown.length} total={sites.length} one="site" note={f.sort === "tickets" ? ", open tickets first" : ", problems first"} />
         <div className="ms-auto max-lg:hidden">
           <CheckMenu
             trigger={<Button variant="ghost"><Columns3 /> Columns</Button>}
@@ -124,7 +132,9 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
       {shown.length ? (
         <Table
           head={[
-            "Site", "What's going on", { label: "Load", className: "max-md:hidden" }, { label: "Next to expire", className: "max-sm:hidden" },
+            "Site", "What's going on",
+            ...(tickets ? [{ label: <button type="button" aria-pressed={f.sort === "tickets"} title="Sort by open tickets" onClick={() => change({ sort: f.sort === "tickets" ? "" : "tickets" })} className="inline-flex items-center gap-1 rounded-control hover:text-fg aria-pressed:text-fg">Open tickets {f.sort === "tickets" ? <ArrowDown size={14} aria-hidden /> : <ArrowUpDown size={14} aria-hidden />}</button>, className: "max-md:hidden" }] : []),
+            { label: "Load", className: "max-md:hidden" }, { label: "Next to expire", className: "max-sm:hidden" },
             ...columns.map(([, label]) => ({ label, className: "max-lg:hidden" })), ...(seesTeam ? [{ label: "Team", className: "max-md:hidden" }] : []),
           ]}
         >
@@ -146,6 +156,7 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
                     >
                       {s.name}
                     </Link>
+                    {tickets?.[s.id] && <div className="my-1 md:hidden">{tickets[s.id]!.badges}</div>}
                     <div className="type-hint wrap-anywhere text-muted">{s.domain}{s.client && <><span className="max-sm:hidden"> · </span><span className="max-sm:block">{s.client}</span></>}</div>
                   </div>
                 </div>
@@ -154,6 +165,7 @@ export function SitesTable({ sites, dates, worked, noAccess }: { sites: Site[]; 
                 <SiteBadge {...s} />
                 {(s.reason || s.status === "up") && <p className="type-hint mt-1 line-clamp-2 max-w-72 break-words text-muted"><Numbers>{s.reason ?? "All good"}</Numbers></p>}
               </td>
+              {tickets && <td className="max-w-56 max-md:hidden">{tickets[s.id]?.badges ?? <span className="text-muted">–</span>}</td>}
               <td className="num whitespace-nowrap max-md:hidden">{formatSeconds(s.loadMs)}</td>
               <td className="max-sm:hidden">{s.next ? <DaysLeft days={s.next.days} name={s.next.label} /> : <span className="text-muted">–</span>}</td>
               {columns.map(([key]) => <td key={key} className="max-w-44 min-w-28 break-words text-fg-2 max-lg:hidden">{key === "worked" ? <span title={worked?.[s.id]?.exact}><Numbers>{worked?.[s.id]?.text ?? "Never"}</Numbers></span> : (s[key] ?? "–")}</td>)}

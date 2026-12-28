@@ -226,13 +226,6 @@ export async function ticketChoices(user: CurrentUser) {
 export const linkToTicket = async (tx: Tx, user: CurrentUser, ticketId: string, link: TicketLink): Promise<void> => void await saveLink(tx, { id: ticketId, workspaceId: user.workspace.id }, user.id, link);
 export const saveLink = (tx: Tx, t: Pick<Ticket, "id" | "workspaceId">, createdBy: string | null, link: TicketLink) => tx.insert(ticketLinks).values({ ...link, workspaceId: t.workspaceId, ticketId: t.id, createdBy }).onConflictDoNothing();
 
-/** For the channel of a site. Null for people who don't see its tickets. */
-export async function countOpenTickets(user: CurrentUser, siteId: string) {
-  if (!mayDo(user, "read", siteId)) return null;
-  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(tickets).where(and(ticketScope(user), eq(tickets.siteId, siteId), ne(tickets.status, "done")));
-  return row!.n;
-}
-
 export async function createTicket(user: CurrentUser, input: NewTicket, { links = [] }: { links?: TicketLink[] } = {}) {
   const { files, ...data } = ticketInput.parse(input);
   if (!mayDo(user, "create", data.siteId)) throw data.siteId || !can(user, "tickets.create") ? new ForbiddenError() : new UserError("Choose a site.");
@@ -361,6 +354,7 @@ export const ticketChanges = z.object({
   waitingOnUserId: uuid.nullable().optional(),
   assigneeId: optionalUuid.optional(),
   priority: z.enum(PRIORITIES).optional(),
+  type: z.enum(TICKET_TYPES).optional(),
   dueAt: optionalDay.optional(),
   labels: labelList.optional(),
   clientVisible: z.boolean().optional(),
@@ -381,7 +375,7 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
     const me = user.name || user.email;
     const news: { userId: string | null; kind: NewsKind; title: string }[] = [];
     let ticket = before;
-    const change = async (values: Partial<Ticket>, kind: "assignee" | "priority" | "due" | "labels" | null, value: string | null, data: Record<string, unknown>) => {
+    const change = async (values: Partial<Ticket>, kind: "assignee" | "priority" | "type" | "due" | "labels" | null, value: string | null, data: Record<string, unknown>) => {
       [ticket] = (await tx.update(tickets).set(values).where(eq(tickets.id, before.id)).returning()) as [Ticket];
       if (kind) await tx.insert(ticketEvents).values({ ...base, kind, value });
       await logTicket(tx, before, actorOf(user), kind === "assignee" ? "ticket.assign" : "ticket.update", data);
@@ -392,6 +386,7 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
       news.push({ userId: c.assigneeId ?? null, kind: "assigned", title: `${me} assigned you` });
     }
     if (c.priority && c.priority !== before.priority) await change({ priority: c.priority }, "priority", c.priority, { priority: { from: before.priority, to: c.priority } });
+    if (c.type && c.type !== before.type) await change({ type: c.type }, "type", c.type, { type: { from: before.type, to: c.type } });
     if ("dueAt" in given && day(c.dueAt ?? null) !== day(before.dueAt)) await change({ dueAt: c.dueAt }, "due", day(c.dueAt ?? null), { due: { from: day(before.dueAt), to: day(c.dueAt ?? null) } });
     if (c.labels) {
       const labels = await sameSpelling(tx, before.workspaceId, c.labels);

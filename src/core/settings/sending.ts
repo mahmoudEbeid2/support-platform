@@ -111,6 +111,9 @@ export async function emailConfigured(workspaceId?: string) {
 /** Empty: Telegram isn't set up. */
 export const telegramToken = async (workspaceId: string) => open(await cached(workspaceId), "telegram_bot_token", process.env.TELEGRAM_BOT_TOKEN ?? "").value;
 
+/** For Globalping, which looks at sites from other countries. Empty: we use it without an account. */
+export const globalpingToken = async (workspaceId: string) => open(await cached(workspaceId), "globalping_token", "").value;
+
 /** Every bot that people can connect to. */
 export async function telegramTokens() {
   const tokens = await Promise.all((await allWorkspaces()).map(telegramToken));
@@ -206,7 +209,7 @@ const newSecret = z.string().trim().max(500).regex(/^\P{Cc}*$/u, "Use one line")
 
 /** The ones of these pages. The key for push has its own rules, see `core/push/keys`. */
 export type SendingSecret = Exclude<SecretName, "vapid_private_key">;
-const SECRET_WORD: Record<SendingSecret, string> = { smtp_password: "smtpPassword", resend_api_key: "resendApiKey", telegram_bot_token: "telegramBotToken" };
+const SECRET_WORD: Record<SendingSecret, string> = { smtp_password: "smtpPassword", resend_api_key: "resendApiKey", telegram_bot_token: "telegramBotToken", globalping_token: "globalpingToken" };
 
 async function putSecret(tx: Tx, user: CurrentUser, stored: Stored, name: SendingSecret, value: string) {
   const id = stored.secrets[name]?.id ?? randomUUID();
@@ -298,6 +301,21 @@ export async function saveTelegram(user: CurrentUser, input: { secret?: unknown;
     await putSettings(tx, user.workspace.id, "core", { telegramChatId });
     return { ...diff({ telegramChatId: stored.telegramChatId }, { telegramChatId }), ...(secret && { telegramBotToken: "changed" }) };
   });
+}
+
+export async function saveGlobalpingToken(user: CurrentUser, value: unknown, by: Confirmed) {
+  const secret = newSecret.pipe(z.string().regex(/^[\w.~+/=-]*$/, "This doesn't look like a token.")).parse(value ?? "");
+  if (!secret) return;
+  await change(user, by, async (tx, stored) => {
+    await putSecret(tx, user, stored, "globalping_token", secret);
+    return { globalpingToken: "changed" };
+  });
+}
+
+/** For the settings page: whether there is one, never which. */
+export async function globalpingTokenView(user: CurrentUser): Promise<{ view: SecretView; locked: string | null }> {
+  authorize(user, "settings.email");
+  return { view: secretView(await read(db, user.workspace.id), "globalping_token", ""), locked: vaultProblem() };
 }
 
 /** Tests go to any address someone types, so there is a limit. */

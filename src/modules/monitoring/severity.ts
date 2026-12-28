@@ -27,6 +27,7 @@ export const SEVERITY = {
   domain_ns: "warning",
   dns_a: "warning",
   dns_mx: "warning",
+  dns_spread: "warning",
   ssl: "critical",
   sitemap_broken: "warning",
   sitemap_pages: "warning",

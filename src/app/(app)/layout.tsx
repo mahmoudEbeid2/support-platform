@@ -9,6 +9,7 @@ import { navFor } from "@/core/permissions/nav";
 import { getCoreSettings } from "@/core/settings/service";
 import { listSites } from "@/core/sites/service";
 import { unreadByChannel } from "@/modules/chat/service";
+import { OpenMarks } from "@/modules/tickets/ui/open-badges";
 import { searchVault } from "@/modules/vault/search";
 import { PasswordPrompt } from "@/ui/confirm-password";
 import { FlashToast } from "@/ui/flash";
@@ -16,15 +17,18 @@ import { Notice } from "@/ui/kit";
 import { RAIL_COOKIE, railState } from "@/ui/rail";
 import { Shell } from "@/ui/shell";
 
+import { loadOpenTickets } from "./open-tickets";
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [warnings, live, sites, inbox, vault, unread, { quietFrom, quietTo }, jar] = await Promise.all([
+  const [warnings, live, sites, inbox, vault, unread, open, { quietFrom, quietTo }, jar] = await Promise.all([
     can(user, "core.jobs.read") ? getSystemWarnings(user) : [],
     getLiveStatus(user),
     can(user, "core.sites.read") ? listSites(user) : [],
     getInbox(user),
     can(user, "vault.read") ? searchVault(user) : [],
     can(user, "chat.read") ? unreadByChannel(user) : {},
+    loadOpenTickets(),
     getCoreSettings(db, user.workspace.id),
     cookies(),
   ]);
@@ -32,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <Shell
       title={user.workspace.name}
       nav={navFor(user)}
-      sites={sites.map(({ id, name, domain }) => ({ id, name, domain }))}
+      sites={sites.map(({ id, name, domain }) => ({ id, name, domain, marks: open?.[id] && <OpenMarks open={open[id]} /> }))}
       found={vault}
       person={{ id: user.id, name: user.name, email: user.email, role: user.role.name }}
       live={live}

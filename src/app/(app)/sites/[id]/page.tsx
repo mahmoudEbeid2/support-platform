@@ -1,6 +1,7 @@
 import { isQuiet } from "@/modules/monitoring/statuses";
-import { ArrowRight, EyeOff } from "lucide-react";
+import { ArrowRight, EyeOff, Plus } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ackEventAction } from "@/core/events/actions";
 import { listSiteEvents } from "@/core/events/inbox";
 import { getOnboarding } from "@/core/sites/onboarding/service";
@@ -19,20 +20,24 @@ import { getSiteRenewals } from "@/modules/monitoring/renewals";
 import { SiteProblems } from "@/modules/monitoring/ui/problems";
 import { ticketsOfEvents } from "@/modules/tickets/auto";
 import { ticketPath } from "@/modules/tickets/constants";
-import { openRequests } from "@/modules/tickets/service";
+import { newTicketOptions, openRequests } from "@/modules/tickets/service";
+import { NewTicketDialog } from "@/modules/tickets/ui/new-ticket";
+import { OpenBadges } from "@/modules/tickets/ui/open-badges";
 import { TicketStatusBadge } from "@/modules/tickets/ui/labels";
 import { getWorkSummary } from "@/modules/worklog/service";
 import { formatDate, formatSeconds } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
-import { Badge, Card, Notice, Numbers, textLink } from "@/ui/kit";
+import { Badge, Button, Card, Notice, Numbers, textLink } from "@/ui/kit";
 import { QuestionCard } from "@/ui/question";
 import { DaysLeft } from "@/ui/status";
 import { Timeline } from "@/ui/timeline";
 import { UptimeBar } from "@/ui/uptime";
+import { loadOpenTickets } from "../../open-tickets";
 import { accountsOf } from "./accounts-of";
 import { LiveOnboarding, OnboardingCard } from "./onboarding-card";
 import { loadSite, loadSummary } from "./load";
 import { SiteCard } from "./site-card";
+import { SiteWhere } from "./where";
 
 type Loaded = Awaited<ReturnType<typeof loadSite>>;
 
@@ -41,7 +46,7 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
   const { user, site } = loaded;
   const summary = await loadSummary(site.id);
   const resource = { siteId: site.id };
-  const [onboarding, providers, work, requests, accounts, design, redesign] = await Promise.all([
+  const [onboarding, providers, work, requests, accounts, design, redesign, open, options] = await Promise.all([
     getOnboarding(user, site.id),
     summary && getSiteProviders(user, site.id),
     can(user, "worklog.read", resource) ? getWorkSummary(user, site.id) : null,
@@ -49,18 +54,26 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
     accountsOf(user, site.id),
     can(user, "links.read", resource) ? listLinks(user, { siteId: site.id }).then(currentDesign) : undefined,
     can(user, "links.read", resource) ? getRedesign(user, site.id, { running: true }) : null,
+    loadOpenTickets().then((all) => all?.[site.id]),
+    can(user, "tickets.create", resource) && !site.archivedAt ? newTicketOptions(user) : null,
   ]);
+  const badges = requests && (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <OpenBadges siteId={site.id} open={open} />
+      {options && <NewTicketDialog options={options} siteId={site.id} trigger={<Button variant="secondary"><Plus /> New ticket</Button>} />}
+    </div>
+  );
   return (
     <>
     <LiveOnboarding siteId={site.id} />
     {onboarding && <div className="mb-4"><OnboardingCard siteId={site.id} view={onboarding} /></div>}
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
       <SiteCard {...loaded} providers={providers} work={work} accounts={accounts} design={design} />
-      {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} redesign={redesign} /> : (
+      {summary && providers ? <Answers {...loaded} summary={summary} providers={providers} requests={requests} badges={badges} redesign={redesign} /> : (
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <Notice tone="warn">You don&apos;t see the checks of this site.</Notice>
           {redesign && <RunningRedesign redesign={redesign} tz={user.workspace.timezone} />}
-          {requests && <OpenRequests siteId={site.id} requests={requests} />}
+          {requests && <OpenRequests siteId={site.id} requests={requests} badges={badges} />}
         </div>
       )}
     </div>
@@ -71,13 +84,14 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
 type Requests = Awaited<ReturnType<typeof openRequests>>;
 
 /** What people asked for on this site, and what waits. */
-function OpenRequests({ siteId, requests: { open, onMe, waiting } }: { siteId: string; requests: Requests }) {
+function OpenRequests({ siteId, requests: { open, onMe, waiting }, badges }: { siteId: string; requests: Requests; badges: ReactNode }) {
   return (
     <QuestionCard
       question="Open requests" href={`/sites/${siteId}/tickets`} more="Tickets" tone={onMe ? "warn" : open.length ? "neutral" : "ok"}
       answer={open.length ? `${open.length} open` : "Nothing is open"}
       hint={open.length > 0 && <Numbers>{[onMe && `${onMe} waiting on you`, waiting.length && `${waiting.length} waiting for an answer`].filter(Boolean).join(" · ") || "None is waiting on you"}</Numbers>}
     >
+      {badges}
       {open.length > 0 && (
         <ul className="space-y-2">
           {[...open].sort((a, b) => Number(b.mine.turn) - Number(a.mine.turn)).slice(0, 3).map((t) => (
@@ -102,7 +116,7 @@ function RunningRedesign({ redesign: r, tz }: { redesign: RedesignView; tz: stri
   );
 }
 
-async function Answers({ user, site, summary: s, providers, requests, redesign }: Loaded & { redesign: RedesignView | null; requests: Requests | null; summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
+async function Answers({ user, site, summary: s, providers, requests, redesign, badges }: Loaded & { badges: ReactNode; redesign: RedesignView | null; requests: Requests | null; summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
   const [content, { dns }, events, tickets] = await Promise.all([
     getSiteContent(user, site.id),
     getSiteRenewals(user, site.id),
@@ -151,8 +165,9 @@ async function Answers({ user, site, summary: s, providers, requests, redesign }
           hint={join(known("dns") && `DNS at ${known("dns")}`, known("email") && `email at ${known("email")}`)}
         />
         {redesign && <div className="col-span-full grid"><RunningRedesign redesign={redesign} tz={tz} /></div>}
-        {requests && <div className="col-span-full grid"><OpenRequests siteId={site.id} requests={requests} /></div>}
+        {requests && <div className="col-span-full grid"><OpenRequests siteId={site.id} requests={requests} badges={badges} /></div>}
       </div>
+      <SiteWhere user={user} site={site} />
       <Card title="Latest events" actions={<Link href={tab("history")} className={`${textLink} inline-flex items-center gap-1`}>History <ArrowRight size={14} aria-hidden className="rtl:rotate-180" /></Link>}>
         {events.length ? (
           <Timeline items={events.map((e) => {

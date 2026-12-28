@@ -72,7 +72,9 @@ export interface FetchResult {
 }
 
 export interface FetchOptions {
-  method?: "GET" | "HEAD";
+  method?: "GET" | "HEAD" | "POST";
+  /** With POST. It is never sent on to another address. */
+  body?: string;
   timeoutMs?: number;
   maxBytes?: number;
   binary?: boolean;
@@ -100,10 +102,11 @@ export const fetchWith = (dispatcher: Dispatcher): Fetcher => async (url, o = {}
   let res: Awaited<ReturnType<typeof fetch>>;
   for (let hops = 0; ; hops++) {
     assertWeb(url);
-    res = await fetch(url, { dispatcher, method: o.method ?? "GET", headers: { "user-agent": USER_AGENT, ...headers }, signal, redirect: "manual" });
+    res = await fetch(url, { dispatcher, method: o.method ?? "GET", headers: { "user-agent": USER_AGENT, ...headers }, body: o.body, signal, redirect: "manual" });
     const to = [301, 302, 303, 307, 308].includes(res.status) ? res.headers.get("location") : null;
     if (!to) break;
     await res.body?.cancel();
+    if (o.method === "POST") throw new Error("it sent us to another address");
     if (hops === MAX_REDIRECTS) throw new Error("redirect count exceeded");
     const next = new URL(to, url);
     // What we send to one server is not for another one.

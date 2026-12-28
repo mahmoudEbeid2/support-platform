@@ -93,6 +93,18 @@
   --color-bad-bg: var(--bad-bg);
   --color-bad-border: var(--bad-border);
   --color-bad-text: var(--bad-text);
+  --color-cat-uptime-bg: var(--cat-uptime-bg);
+  --color-cat-uptime-border: var(--cat-uptime-border);
+  --color-cat-uptime-text: var(--cat-uptime-text);
+  --color-cat-speed-bg: var(--cat-speed-bg);
+  --color-cat-speed-border: var(--cat-speed-border);
+  --color-cat-speed-text: var(--cat-speed-text);
+  --color-cat-renewals-bg: var(--cat-renewals-bg);
+  --color-cat-renewals-border: var(--cat-renewals-border);
+  --color-cat-renewals-text: var(--cat-renewals-text);
+  --color-cat-content-bg: var(--cat-content-bg);
+  --color-cat-content-border: var(--cat-content-border);
+  --color-cat-content-text: var(--cat-content-text);
   --color-off: var(--off);
   --color-off-bg: var(--off-bg);
   --color-off-border: var(--off-border);

@@ -36,7 +36,7 @@ export interface ChatViewProps {
   cards?: Parameters<typeof Message>[0]["cards"];
   note?: Parameters<typeof Message>[0]["note"];
   /** Of the site. Null for people who don't see tickets. */
-  openTickets?: { count: number; href: string } | null;
+  openTickets?: { count: number; href: string; /** One for each type. */ badges?: ReactNode } | null;
 }
 
 function dayWord(iso: string, day: (iso: string) => string) {
@@ -194,6 +194,7 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
           {!c.siteId && <p className="type-hint truncate text-muted">Everyone in the team</p>}
           {c.url && !embedded && <a href={c.url} target="_blank" rel="noreferrer" className="type-hint inline-flex max-w-full items-center gap-1 text-muted hover:text-brand"><span className="truncate">{c.domain}</span> <ExternalLink size={12} aria-hidden className="shrink-0" /><span className="sr-only"> (opens the site)</span></a>}
         </div>
+        {openTickets?.badges && <span className="max-md:hidden">{openTickets.badges}</span>}
         {openTickets && (
           <Link href={openTickets.href} className="type-hint flex h-7 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2.5 font-medium whitespace-nowrap text-fg-2 hover:border-brand hover:text-fg">
             <Ticket size={14} aria-hidden /> <span className="num">{openTickets.count}</span> <span className="max-sm:sr-only">open ticket{openTickets.count === 1 ? "" : "s"}</span>

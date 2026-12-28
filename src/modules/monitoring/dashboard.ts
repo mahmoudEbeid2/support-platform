@@ -102,6 +102,7 @@ export async function getDashboard(user: CurrentUser, now = new Date()) {
     at: now,
     /** Sites on the dashboard, also those that aren't live. */
     total: list.length,
+    names: Object.fromEntries(list.map((s) => [s.id, s.name])) as Record<string, string>,
     /** "10:15", in the workspace's time zone. */
     clock,
     health: healthScore(open, settings),

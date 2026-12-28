@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { httpUrl } from "@/core/validation";
 import type { SettingKey } from "./checks/meta";
+import { MAX_RESOLVERS, RESOLVERS } from "./spread/resolvers";
+
+export const REACH_PROVIDERS = ["globalping", "check-host"] as const;
 
 const timeoutSeconds = z.coerce.number().int().min(3).max(30);
 const slowSeconds = z.coerce.number().min(0.5).max(30);
@@ -38,6 +41,14 @@ export const monitoringSettingsSchema = z.object({
   controlUrls: z.array(httpUrl).min(1, "Enter at least one URL").max(5),
   /** "Is it really down?" also asks a public service that looks from other countries. It gets the address of the site. */
   externalCheck: z.boolean(),
+  /** Who looks from there. */
+  reachProvider: z.enum(REACH_PROVIDERS),
+  /** The public DNS servers that are asked about every site. */
+  dnsResolvers: z.array(z.object({
+    place: z.string().trim().min(1, "Write the place first, like: Turkey, Teknet, 31.7.37.37").max(60),
+    name: z.string().trim().min(1).max(60),
+    ip: z.union([z.ipv4(), z.ipv6()], "Each line ends with an IP address, like: Turkey, Teknet, 31.7.37.37"),
+  })).min(1, "Enter at least one DNS server").max(MAX_RESOLVERS).refine((l) => new Set(l.map((r) => r.ip)).size === l.length, "The same DNS server is there twice"),
   /** Points each problem takes off the overall health. See `healthScore`. */
   scoreCritical: points,
   scoreWarning: points,
@@ -58,6 +69,8 @@ export const monitoringDefaults: MonitoringSettings = {
   expiryDays: [60, 30, 14, 7, 3, 1],
   controlUrls: ["https://www.cloudflare.com", "https://www.google.com", "https://www.wikipedia.org"],
   externalCheck: false,
+  reachProvider: "globalping",
+  dnsResolvers: RESOLVERS,
   scoreCritical: 4,
   scoreWarning: 0.5,
 };

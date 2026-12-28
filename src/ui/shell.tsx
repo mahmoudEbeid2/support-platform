@@ -107,7 +107,7 @@ const Brand = ({ title, full }: { title: string; full?: boolean }) => (
 export function Shell({ title, nav, sites, found, person, live, rail, inbox, quiet, unread, signOut, children }: {
   title: string;
   nav: Nav;
-  sites: { id: string; name: string; domain: string }[];
+  sites: { id: string; name: string; domain: string; /** What waits there. */ marks?: ReactNode }[];
   /** What else the search finds. */
   found: { label: string; icon: string; items: { href: string; label: string; hint?: string; keywords?: string }[] }[];
   person: Person;
@@ -170,7 +170,7 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, qui
             <CommandPalette
               groups={[
                 { label: "Pages", items: [...pages, ...nav.searchOnly].map((p) => ({ href: p.href, label: p.label, keywords: p.keywords, icon: icons[p.icon] ?? Circle })) },
-                { label: "Sites", items: sites.map((s) => ({ href: `/sites/${s.id}`, label: s.name, hint: s.domain, icon: Globe })) },
+                { label: "Sites", items: sites.map((s) => ({ href: `/sites/${s.id}`, label: s.name, hint: s.domain, icon: Globe, marks: s.marks })) },
                 ...found.map((g) => ({ label: g.label, items: g.items.map((i) => ({ ...i, icon: icons[g.icon] ?? Circle })) })),
               ]}
             />

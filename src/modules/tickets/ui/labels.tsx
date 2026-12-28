@@ -2,7 +2,7 @@ import { ArrowUp, CircleCheck, CircleDashed, CircleDot, FileText, Flame, Globe, 
 import { PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS, type Priority, type TicketSource, type TicketStatus, type TicketType } from "@/modules/tickets/constants";
 import { Badge } from "@/ui/kit";
 
-const TYPE_ICONS: Record<TicketType, LucideIcon> = { design: PenTool, technical: Wrench, content: FileText, domain: Globe, other: Tag };
+export const TYPE_ICONS: Record<TicketType, LucideIcon> = { design: PenTool, technical: Wrench, content: FileText, domain: Globe, other: Tag };
 export const TypeBadge = ({ type }: { type: TicketType }) => <Badge icon={TYPE_ICONS[type]}>{TYPE_LABELS[type]}</Badge>;
 
 /** Normal is what everything is, so it isn't said. */

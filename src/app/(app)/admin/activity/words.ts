@@ -41,6 +41,8 @@ export const ACTIONS: Record<string, string> = {
   "monitoring.manual_provider": "set a provider of",
   "monitoring.where_we_pay": "changed where we pay for the domain of",
   "monitoring.reach": "looked if it is really down:",
+  "monitoring.dns_fine": "said that the other DNS answers are fine on",
+  "monitoring.countries": "changed the check from other countries of",
   "monitoring.contact_info": "changed the contact info of",
   "monitoring.contact_ignore": "ignored a contact value on",
   "monitoring.contact_unignore": "stopped ignoring a contact value on",

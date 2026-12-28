@@ -9,6 +9,8 @@ import { saveSettingsAction, setModuleAction, testAlertAction } from "@/core/set
 import { mailConfig } from "@/core/settings/sending";
 import { getCoreSettings, getSettings, listModules } from "@/core/settings/service";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
+import { globalpingTokenView } from "@/core/settings/sending";
+import { CountriesCard } from "./countries-card";
 import { MonitoringSettingsCard } from "@/modules/monitoring/ui/settings-form";
 import type { TicketSettings } from "@/modules/tickets/config";
 import { TicketSettingsCard } from "@/modules/tickets/ui/settings-card";
@@ -31,7 +33,7 @@ const SENT = {
 export default async function SettingsPage() {
   const user = await requirePage("core.settings.manage");
   const { id, name, timezone } = user.workspace;
-  const [settings, modules, sent, email, monitoring, tickets, worklog] = await Promise.all([
+  const [settings, modules, sent, email, monitoring, tickets, worklog, token] = await Promise.all([
     getCoreSettings(db, id),
     listModules(user),
     recentNotifications(user),
@@ -39,12 +41,14 @@ export default async function SettingsPage() {
     user.enabledModules.has("monitoring") ? getSettings<MonitoringSettings>(db, id, "monitoring") : null,
     user.enabledModules.has("tickets") ? getSettings<TicketSettings>(db, id, "tickets") : null,
     user.enabledModules.has("worklog") ? getSettings<WorklogSettings>(db, id, "worklog") : null,
+    user.isOwner ? globalpingTokenView(user) : null,
   ]);
   const providers = [email.primary, email.fallback].filter((p): p is EmailProvider => p !== null);
   const zones = [...new Set([timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
   const sections = [
     { id: "workspace", label: "Workspace and alerts" },
     ...(monitoring ? [{ id: "monitoring", label: "Monitoring" }] : []),
+    ...(monitoring && token ? [{ id: "countries", label: "Other countries" }] : []),
     ...(tickets ? [{ id: "tickets", label: "Tickets" }] : []),
     ...(worklog ? [{ id: "worklog", label: "Work log" }] : []),
     { id: "log", label: "Latest alerts" },
@@ -68,6 +72,7 @@ export default async function SettingsPage() {
         </Card>
       </div>
       {monitoring && <div id="monitoring"><MonitoringSettingsCard settings={monitoring} /></div>}
+      {monitoring && token && <div id="countries"><CountriesCard on={monitoring.externalCheck} provider={monitoring.reachProvider} token={token.view} locked={token.locked !== null} /></div>}
       {tickets && <div id="tickets"><TicketSettingsCard settings={tickets} /></div>}
       {worklog && <div id="worklog"><WorklogSettingsCard settings={worklog} /></div>}
       <div id="log">

@@ -5,6 +5,8 @@ import { lifecycleOf } from "@/core/sites/constants";
 import { can } from "@/core/permissions/can";
 import { ReallyDown } from "@/modules/monitoring/ui/really-down";
 import { SiteBadge } from "@/modules/monitoring/ui/status";
+import { LiveTickets } from "@/modules/tickets/ui/live-tickets";
+import { OpenBadges } from "@/modules/tickets/ui/open-badges";
 import { modules } from "@/registry";
 import { AutoRefresh } from "@/ui/auto-refresh";
 import { Crumb } from "@/ui/crumbs";
@@ -16,6 +18,7 @@ import { LifecycleBadge } from "@/ui/lifecycle";
 import { Tabs } from "@/ui/nav";
 import { platformName } from "@/ui/platform";
 import { SiteIcon } from "@/ui/site-icon";
+import { loadOpenTickets } from "../../open-tickets";
 import { loadSite, loadSummary } from "./load";
 import { lookNowAction } from "./really-down";
 import { SiteMenu } from "./site-menu";
@@ -29,16 +32,18 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
   const { user, site } = await loadSite(id);
   const summary = await loadSummary(id);
   const resource = { siteId: id };
+  const open = (await loadOpenTickets())?.[id];
   const run = !site.archivedAt && can(user, "core.jobs.run", resource);
   const tabs = modules
     .flatMap((m) => m.siteTabs)
     .filter((t) => can(user, t.permission, resource))
     .sort((a, b) => a.order - b.order)
-    .map((t) => ({ label: t.label, href: `/sites/${id}/${t.key}` }));
+    .map((t) => ({ label: t.label, href: `/sites/${id}/${t.key}`, count: t.key === "tickets" ? open?.total : undefined }));
   // Of a site that isn't live, how it does is on its tabs.
   const live = lifecycleOf(site) === "live";
   return (
     <>
+      <LiveTickets />
       <Crumb href={`/sites/${id}`} name={site.name} />
       {tabs.map((t) => <Crumb key={t.href} href={t.href} name={t.label} />)}
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -49,6 +54,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
               <h1 className="type-title break-words">{site.name}</h1>
               {live && summary && <SiteBadge {...summary} />}
               <LifecycleBadge site={site} />
+              <OpenBadges siteId={id} open={open} />
             </div>
             {site.discovery?.title && site.discovery.title !== site.name && <p dir="auto" title={site.discovery.title} className="type-hint line-clamp-1 text-start text-hint">{site.discovery.title}</p>}
             <div className="flex flex-wrap items-center gap-x-2 text-muted">

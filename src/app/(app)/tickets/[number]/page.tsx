@@ -14,7 +14,7 @@ import { TicketDetails } from "@/modules/tickets/ui/ticket-view";
 import { workOfTicket } from "@/modules/worklog/service";
 import { WorkDialog } from "@/modules/worklog/ui/work-dialog";
 import { minutesText } from "@/modules/worklog/words";
-import { attachTicketAction, lookNowAction } from "../../sites/[id]/really-down";
+import { attachTicketAction, attachWhereAction, lookNowAction } from "../../sites/[id]/really-down";
 import { Crumb } from "@/ui/crumbs";
 import { formatDate } from "@/ui/format";
 import { Button, Numbers, textLink } from "@/ui/kit";
@@ -51,7 +51,7 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[number
         askTime={asks}
         tools={site && ticket.status !== "done" && can(user, "monitoring.reach", { siteId: site.id }) && (
           <ReallyDown
-            siteId={site.id} from={ticket.number} look={lookNowAction.bind(null, site.id, ticket.number)} attach={ticket.may.reply ? attachTicketAction.bind(null, site.id, ticket.number) : undefined}
+            siteId={site.id} from={ticket.number} keep={ticket.may.reply ? attachWhereAction.bind(null, site.id, ticket.number) : undefined} look={lookNowAction.bind(null, site.id, ticket.number)} attach={ticket.may.reply ? attachTicketAction.bind(null, site.id, ticket.number) : undefined}
             report={can(user, "core.jobs.run", { siteId: site.id }) ? runJobAction.bind(null, "monitoring.uptime", site.id) : undefined}
           />
         )}

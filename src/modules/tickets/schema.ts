@@ -47,6 +47,7 @@ export const tickets = pgTable(
     unique().on(t.workspaceId, t.sourceKey),
     index().on(t.workspaceId, t.status),
     index().on(t.siteId),
+    index().on(t.workspaceId, t.siteId, t.status, t.type),
   ],
 );
 

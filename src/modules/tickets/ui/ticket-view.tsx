@@ -1,7 +1,7 @@
 import { CircleCheck, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { deleteCommentAction, updateTicketAction } from "@/modules/tickets/actions";
-import { PRIORITY_LABELS, STATUS_LABELS, type Priority, type TicketStatus } from "@/modules/tickets/constants";
+import { PRIORITY_LABELS, STATUS_LABELS, type Priority, type TicketStatus, TYPE_LABELS, type TicketType } from "@/modules/tickets/constants";
 import type { TicketView as Ticket } from "@/modules/tickets/service";
 import { Attachments, type Attached } from "@/ui/files";
 import { ActionButton } from "@/ui/form";
@@ -24,6 +24,7 @@ export function changeSentence({ actor, what, value, waitingOn, onMe }: Pick<Cha
     case "status": return value === "done" ? `${who} marked it done` : `${who} set the status to ${value === "waiting" ? `Waiting on ${onMe ? "you" : (waitingOn ?? "the client")}` : STATUS_LABELS[value as TicketStatus]}`;
     case "assignee": return !value ? `${who} took the assignee off` : value === actor ? `${who} took it` : `${who} assigned it to ${value}`;
     case "priority": return `${who} set the priority to ${PRIORITY_LABELS[value as Priority]}`;
+    case "type": return `${who} set the type to ${TYPE_LABELS[value as TicketType]}`;
     case "due": return value ? `${who} set the due date to ${formatDate(value, "UTC", false)}` : `${who} took the due date off`;
     case "labels": return value ? `${who} set the labels to ${value}` : `${who} took the labels off`;
     default: return `${who} changed it`;

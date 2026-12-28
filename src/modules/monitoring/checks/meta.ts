@@ -50,6 +50,7 @@ export const KIND_LABELS: Record<string, string> = {
   domain_ns: "Nameservers",
   dns_a: "A record",
   dns_mx: "MX record",
+  dns_spread: "DNS in other places",
   ssl: "SSL certificate",
   sitemap_broken: "Sitemap",
   sitemap_pages: "Pages",

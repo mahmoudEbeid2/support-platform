@@ -34,7 +34,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /** General and the sites, the ones with the last message first. */
-export function ChannelList({ channels, tz }: { channels: Channels; tz: string }) {
+export function ChannelList({ channels, tz, marks }: { channels: Channels; tz: string; /** What else there is to see about a site: its open tickets. */ marks: Record<string, ReactNode> }) {
   const open = useSelectedLayoutSegment();
   const { unread, online } = useLiveState();
   const [words, setWords] = useState("");
@@ -61,6 +61,7 @@ export function ChannelList({ channels, tz }: { channels: Channels; tz: string }
             </span>
             <span className="flex items-center gap-2">
               <span dir="auto" className={cn("type-hint min-w-0 flex-1 truncate text-start", n > 0 ? "text-fg-2" : "text-muted")}>{said?.text ?? "No messages yet"}</span>
+              {marks[key]}
               {n > 0 && <Count n={n} />}
             </span>
           </span>
