@@ -140,6 +140,17 @@ describe("getting the data", () => {
     expect(await db.$count(vaultAccountSites, eq(vaultAccountSites.accountId, account))).toBe(0);
   });
 
+  it.each([["the registry", 60, 0], ["the DNS", 0, 60]])("gets the same name servers and accounts when %s is slow", async (_, registry, dns) => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const { whois: ask, records } = domains;
+    domains = { ...domains, whois: async (...a) => { await wait(registry); return ask(...a); }, records: { ...records, ns: async (d) => { await wait(dns); return records.ns(d); } } };
+    const account = await saveAccount(w.owner, null, { kind: "hosting", name: "Hetzner", provider: "Hetzner", loginUrl: null, username: "ops@example.com", password: "fake-password-123", ownerId: null });
+    const site = await newSite();
+    await run(site.id);
+    expect((await db.select().from(siteProviders).where(eq(siteProviders.siteId, site.id)))[0]!.dnsProvider).not.toBe("Hetzner");
+    expect(await db.$count(vaultAccountSites, eq(vaultAccountSites.accountId, account))).toBe(0);
+  });
+
   it("links the account of a provider it found", async () => {
     await saveAccount(w.owner, null, { kind: "email", name: "Google", provider: "Google Workspace", loginUrl: null, username: "ops@example.com", password: "fake-password-123", ownerId: null });
     const site = await newSite();

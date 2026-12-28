@@ -11,7 +11,7 @@ import { sites } from "@/core/sites/schema";
 import type { DomainData } from "../domain/parse";
 import { distinct } from "../dns-values";
 import { liveRecords, type DnsRecords } from "../hourly/dns-records";
-import { siteProviders } from "../schema";
+import { domainInfo, siteProviders } from "../schema";
 import { askIp, cachedIp, ipServer, liveAsn, type IpDeps } from "./ip";
 import { accountNames } from "./service";
 import { dnsName, emailName, hostOf, registrarName, sameName, type IpOwner } from "@/core/providers/providers";
@@ -67,6 +67,8 @@ export async function refreshProviders(
   registry: Map<string, DomainData>,
   deps: ProviderDeps,
   signal: AbortSignal,
+  /** The registry is being asked at the same time, and its answer about the name servers wins. */
+  o: { registryComes?: boolean } = {},
 ): Promise<JobError[]> {
   const errors: JobError[] = [];
   const ownerOf = ipLookup(deps, signal);
@@ -78,7 +80,7 @@ export async function refreshProviders(
         try {
           const seen = await look(site, registry.get(site.domain), deps, ownerOf, signal);
           signal.throwIfAborted();
-          await save(workspaceId, site, seen, deps.now());
+          await save(workspaceId, site, seen, deps.now(), o.registryComes);
           if (seen.error) errors.push({ siteId: site.id, message: `${new URL(site.url).hostname}, hosting: ${seen.error}` });
         } catch (err) {
           signal.throwIfAborted();
@@ -176,7 +178,7 @@ const FORGET_DOMAIN = {
 };
 const FORGET_HOST = { hostingOrg: null, hostingRaw: null, hostingIp: null, hostingAsn: null, hostingCountry: null, behindProxy: false };
 
-async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Date) {
+async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Date, registryComes = false) {
   const host = new URL(site.url).hostname;
   await db.transaction(async (tx) => {
     // Edited while we were looking: this answer is about the old address.
@@ -202,7 +204,9 @@ async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Da
         payload: { from, to, about, ...extra },
       });
 
-    const { registrar, nameservers, mx, hosting } = seen;
+    const { registrar, mx, hosting } = seen;
+    const [known] = registryComes ? await tx.select({ list: domainInfo.nameservers }).from(domainInfo).where(and(eq(domainInfo.siteId, site.id), eq(domainInfo.domain, site.domain))) : [];
+    const nameservers = known?.list.length ? known.list : seen.nameservers;
     // An answer without a registrar says nothing.
     if (registrar?.registrar) {
       const to = registrarName(registrar.registrar);
@@ -241,6 +245,6 @@ async function save(workspaceId: string, site: ProviderSite, seen: Seen, now: Da
       }
     }
     await tx.update(siteProviders).set(next).where(eq(siteProviders.siteId, site.id));
-    if (!live.archivedAt) await runHooks(tx, workspaceId, "providersKnown", live, accountNames({ ...old, ...next }, live));
+    if (!live.archivedAt) await runHooks(tx, workspaceId, "providersKnown", live, accountNames({ ...old, ...next, ...(registryComes && !known?.list.length && { dnsProvider: null }) }, live));
   });
 }

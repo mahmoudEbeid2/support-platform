@@ -119,7 +119,7 @@ export async function refreshDomains({ workspaceId, siteId, signal }: JobContext
   );
   const list = rows.map((s) => ({ id: s.id, domain: s.domain, url: s.url, ownsDomain: owners.get(s.domain) === s.id }));
   // Without an answer there is nothing new about them.
-  const found = o.part === "registry" && !answers.size ? [] : await refreshProviders(workspaceId, list, answers, deps, signal);
+  const found = o.part === "registry" && !answers.size ? [] : await refreshProviders(workspaceId, list, answers, deps, signal, { registryComes: o.part === "providers" });
   if (o.part !== "registry") errors.push(...found);
   return { processed: o.part === "providers" ? list.length : processed, errors };
 }
