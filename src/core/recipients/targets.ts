@@ -12,7 +12,11 @@ export const targetSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("alert_list") }),
   /** Without a responsibility: everyone who is responsible for something on the site. */
   z.object({ type: z.literal("site_responsible"), responsibility: z.enum(RESPONSIBILITIES).optional() }),
+  /** The alert list, but only when nobody else in the rule was found. */
+  z.object({ type: z.literal("alert_fallback") }),
   z.object({ type: z.literal("ticket_assignee") }),
+  /** Who asked for it: when it is answered or done. */
+  z.object({ type: z.literal("ticket_requester") }),
   /** Whoever has to do something on the ticket now. */
   z.object({ type: z.literal("ticket_turn") }),
   z.object({ type: z.literal("ticket_watchers") }),
@@ -21,5 +25,5 @@ export const targetSchema = z.discriminatedUnion("type", [
 export type Target = z.infer<typeof targetSchema>;
 
 /** They only mean something for one ticket or message. */
-const PERSONAL: Target["type"][] = ["ticket_assignee", "ticket_turn", "ticket_watchers", "mentioned_user"];
+const PERSONAL: Target["type"][] = ["ticket_assignee", "ticket_requester", "ticket_turn", "ticket_watchers", "mentioned_user"];
 export const isPersonal = (t: Target) => PERSONAL.includes(t.type);

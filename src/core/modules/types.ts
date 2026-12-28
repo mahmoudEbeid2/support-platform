@@ -196,6 +196,22 @@ export interface WorkDone {
   links?: { label: string; url: string }[];
 }
 
+/** A ticket, for the modules that show it. */
+export interface TicketFacts {
+  id: string;
+  workspaceId: string;
+  siteId: string | null;
+  number: number;
+  title: string;
+  status: "new" | "in_progress" | "waiting" | "done";
+  priority: "normal" | "high" | "urgent";
+  type: "design" | "technical" | "content" | "domain" | "other";
+  /** Their name. */
+  assignee: string | null;
+  /** A person to write down where one is needed and nobody did it: the assignee, or an Owner. */
+  standIn: string | null;
+}
+
 /**
  * How modules hear from each other without importing each other. They run in the
  * transaction of what happened, and only in workspaces that have the module on.
@@ -204,6 +220,10 @@ export interface ModuleHooks {
   key: string;
   /** Someone said "I'm on it". */
   eventAcked?(tx: Tx, user: CurrentUser, event: EventFacts): Promise<void>;
+  /** `fromMessage`: the chat message it was made from. The actor is null when the monitor did it. `link` puts a link on the ticket. */
+  ticketOpened?(tx: Tx, ticket: TicketFacts, actor: { id: string; name: string } | null, fromMessage: string | null, link: (l: { kind: "chat"; refId: string; title: string; href: string }) => Promise<unknown>): Promise<void>;
+  /** Its status, title, priority or assignee. `done`: it just was finished. */
+  ticketChanged?(tx: Tx, ticket: TicketFacts, actor: { id: string; name: string } | null, done: boolean): Promise<void>;
   workDone?(tx: Tx, work: WorkDone): Promise<void>;
   /** We looked who runs a site, or someone wrote it down. */
   providersKnown?(tx: Tx, site: { id: string; workspaceId: string; domain: string }, names: ProviderNames): Promise<void>;

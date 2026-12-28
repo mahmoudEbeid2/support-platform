@@ -8,14 +8,14 @@ import type { Stage } from "./constants";
 import type { Discovery } from "./discovery";
 import { importSites, previewImport, type ImportRow } from "./import";
 import { enqueueSoon, hideOnboarding, refreshSiteData, retryPart } from "./onboarding/service";
-import { createSite, setSiteArchived, setSiteStatus, updateSite, type SiteInput } from "./service";
+import { createSite, renameSite, setSiteArchived, setSitePeople, setSiteStatus, updateSite, type SiteInput } from "./service";
 
 const text = z.string().max(2000);
 /** It came back through the browser, so check its shape before storing it. */
 const discoverySchema: z.ZodType<Discovery | null> = z
   .object({
     at: z.iso.datetime(), reachable: z.boolean(), httpStatus: z.number().int().nullable(), url: text, finalHost: text.nullable(),
-    title: text.nullable(), platform: z.enum(["wordpress", "other"]).nullable(), hasWoocommerce: z.boolean(),
+    title: text.nullable(), siteName: text.nullable().optional(), platform: z.enum(["wordpress", "other"]).nullable(), hasWoocommerce: z.boolean(),
     sitemapUrl: text.nullable(), domainExpiresAt: z.iso.datetime().nullable(), sslValidTo: z.iso.datetime().nullable(),
     warnings: z.array(text).max(20),
   })
@@ -45,6 +45,13 @@ export async function updateSiteAction(siteId: string, _: FormState, fd: FormDat
     await updateSite(await requireUser(), siteId, readSite(fd));
     await redirectWith(`/sites/${siteId}`, "Site saved.");
   });
+}
+
+export async function renameSiteAction(siteId: string, _: FormState, fd: FormData) {
+  return mutate(async () => { await renameSite(await requireUser(), siteId, String(fd.get("name") ?? "")); return "Name saved."; });
+}
+export async function setSitePeopleAction(siteId: string, _: FormState, fd: FormData) {
+  return mutate(async () => { await setSitePeople(await requireUser(), siteId, (formJson(fd, "access") ?? []) as SiteInput["access"]); return "People saved."; });
 }
 
 export async function setSiteStatusAction(siteId: string, status: "active" | "paused") {

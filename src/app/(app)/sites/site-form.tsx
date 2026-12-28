@@ -3,18 +3,19 @@
 import { CircleX, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { createSiteAction, updateSiteAction } from "@/core/sites/actions";
-import { LIFECYCLE_LABELS, LINK_TYPES, RESPONSIBILITIES, STAGES, type LinkType, type Responsibility } from "@/core/sites/constants";
+import { LIFECYCLE_LABELS, LINK_TYPES, STAGES, type LinkType } from "@/core/sites/constants";
 import type { Discovery } from "@/core/sites/discovery";
 import { ActionForm } from "@/ui/form";
 import { formatDate } from "@/ui/format";
-import { Avatar, Badge, Button, Card, Details, Field, Input, Notice, Numbers, Select, Textarea } from "@/ui/kit";
+import { Badge, Button, Card, Details, Field, Input, Notice, Numbers, Select, Textarea } from "@/ui/kit";
 import { platformName } from "@/ui/platform";
+import { PeopleEditor, type SitePerson } from "./people-editor";
 
 export interface SiteFormValues {
   name: string; domain: string; url: string; clientId: string | null; sitemapUrl: string | null;
   platform: "wordpress" | "other" | null; hasWoocommerce: boolean; externalId: string | null; notes: string;
   links: { type: LinkType; label: string; url: string; color: string | null }[];
-  access: { userId: string; responsibility: Responsibility | null }[];
+  access: SitePerson[];
 }
 
 export interface SiteFormProps {
@@ -60,7 +61,6 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
     setLinks(links.map((l) => (l.key === key ? { ...l, ...change } : l)));
   const addLink = () =>
     setLinks([...links, { key: Math.max(-1, ...links.map((l) => l.key)) + 1, type: "design", label: "", url: "", color: null }]);
-  const free = (people ?? []).filter((p) => !access.some((a) => a.userId === p.id));
   // On the new-site page the first findings are in the form already. Looking again brings others.
   const [first] = useState(discovery);
   const canApply = !!discovery?.reachable && (!!siteId || discovery !== first);
@@ -82,7 +82,7 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
         <input type="hidden" name="access" value={JSON.stringify(access)} />
         <Card title="Site">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name"><Input name="name" defaultValue={values.name} maxLength={120} required /></Field>
+            <Field label="Name" hint={discovery?.title && discovery.title !== values.name ? `The title of its page: ${discovery.title}` : undefined}><Input name="name" defaultValue={values.name} maxLength={120} required /></Field>
             {siteId ? <Field label="Domain"><Input name="domain" defaultValue={values.domain} required /></Field> : <input type="hidden" name="domain" value={values.domain} />}
             <Field label="URL"><Input name="url" type="url" value={found.url} onChange={(e) => setFound({ ...found, url: e.target.value })} required /></Field>
             <Field label="Sitemap URL"><Input name="sitemapUrl" type="url" value={found.sitemapUrl} onChange={(e) => setFound({ ...found, sitemapUrl: e.target.value })} /></Field>
@@ -144,31 +144,8 @@ export function SiteForm({ siteId, values, discovery, clients, people, internal,
         )}
 
         {internal && people && (
-          <Card title="Team" hint="Who works on this site">
-            <div className="space-y-3">
-              {access.map((a) => {
-                const person = people.find((p) => p.id === a.userId);
-                return (
-                  <div key={a.userId} className="flex flex-wrap items-center gap-2">
-                    <span className="flex min-w-48 flex-1 items-center gap-3"><Avatar name={person?.name || person?.email || "?"} /><span className="min-w-0 truncate">{person?.name || person?.email}</span></span>
-                    <Select
-                      aria-label="Responsibility" className="w-auto" value={a.responsibility ?? ""}
-                      onChange={(e) => setAccess(access.map((x) => (x.userId === a.userId ? { ...x, responsibility: (e.target.value || null) as Responsibility | null } : x)))}
-                    >
-                      <option value="">No set responsibility</option>
-                      {RESPONSIBILITIES.map((r) => <option key={r} value={r}>{pretty(r)}</option>)}
-                    </Select>
-                    <Button variant="ghost" size="icon" aria-label="Remove person" onClick={() => setAccess(access.filter((x) => x.userId !== a.userId))}><Trash2 /></Button>
-                  </div>
-                );
-              })}
-              {free.length > 0 && (
-                <Select aria-label="Assign a person" value="" onChange={(e) => setAccess([...access, { userId: e.target.value, responsibility: null }])} className="max-w-72">
-                  <option value="">Assign a person…</option>
-                  {free.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name} (${p.email})` : p.email}</option>)}
-                </Select>
-              )}
-            </div>
+          <Card title="People" hint="Who looks after what. Alerts and new tickets of this site go to them.">
+            <PeopleEditor access={access} onChange={setAccess} people={people} />
           </Card>
         )}
       </ActionForm>

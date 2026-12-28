@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ExternalLink, Hash, MessageCircle, Radio, Search, Users, WifiOff, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, ExternalLink, Hash, MessageCircle, Radio, Search, Ticket, Users, WifiOff, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { readAction } from "@/modules/chat/actions";
 import type { ChannelView, MessageView } from "@/modules/chat/service";
 import { cn } from "@/ui/cn";
 import { formatDate } from "@/ui/format";
-import { Avatar, Button, Input } from "@/ui/kit";
+import { Avatar, Button, Input, textLink } from "@/ui/kit";
 import { useLive, useLiveState } from "@/ui/live-feed";
 import { tick } from "@/ui/sound";
 import { Popover } from "@/ui/menu";
@@ -34,10 +34,18 @@ export interface ChatViewProps {
   ticket: ((m: MessageView, close: () => void) => ReactNode) | null;
   save: Parameters<typeof Composer>[0]["save"];
   cards?: Parameters<typeof Message>[0]["cards"];
+  note?: Parameters<typeof Message>[0]["note"];
+  /** Of the site. Null for people who don't see tickets. */
+  openTickets?: { count: number; href: string } | null;
+}
+
+function dayWord(iso: string, day: (iso: string) => string) {
+  const ago = (days: number) => day(new Date(Date.now() - days * 86_400_000).toISOString());
+  return day(iso) === ago(0) ? "Today" : day(iso) === ago(1) ? "Yesterday" : day(iso);
 }
 
 /** One channel: what was said, and the field to say something. */
-export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save, cards }: ChatViewProps) {
+export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save, cards, note, openTickets }: ChatViewProps) {
   const list = useMessages(c.key, start);
   const { messages, hasOlder, hasNewer } = list;
   const { connected, online } = useLiveState();
@@ -174,6 +182,7 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
 
   const onlineHere = c.people.filter((p) => online.some((o) => o.id === p.id));
   const day = (iso: string) => formatDate(iso, tz, false);
+  const dayName = (iso: string) => dayWord(iso, day);
   const Heading = embedded ? "h2" : "h1";
   const others = c.people.filter((p) => p.id !== me);
   return (
@@ -182,9 +191,15 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
         {!embedded && <Link href="/chat" aria-label="All channels" className="rounded-control p-2 text-muted hover:bg-surface-3 hover:text-fg lg:hidden"><ArrowLeft size={16} aria-hidden /></Link>}
         <div className="min-w-0 flex-1">
           <Heading className="type-heading flex min-w-0 items-center gap-1.5">{!c.siteId && <Hash size={16} aria-hidden className="shrink-0 text-muted" />}<span className="truncate">{embedded ? "Chat about this site" : c.name}</span></Heading>
+          {!c.siteId && <p className="type-hint truncate text-muted">Everyone in the team</p>}
           {c.url && !embedded && <a href={c.url} target="_blank" rel="noreferrer" className="type-hint inline-flex max-w-full items-center gap-1 text-muted hover:text-brand"><span className="truncate">{c.domain}</span> <ExternalLink size={12} aria-hidden className="shrink-0" /><span className="sr-only"> (opens the site)</span></a>}
         </div>
-        <span role="status" className={cn("type-hint flex items-center gap-1 font-medium whitespace-nowrap", connected ? "text-ok-text" : "text-muted")}>{connected ? <><Radio size={14} aria-hidden /> Live</> : <><WifiOff size={14} aria-hidden /> Connecting…</>}</span>
+        {openTickets && (
+          <Link href={openTickets.href} className="type-hint flex h-7 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2.5 font-medium whitespace-nowrap text-fg-2 hover:border-brand hover:text-fg">
+            <Ticket size={14} aria-hidden /> <span className="num">{openTickets.count}</span> <span className="max-sm:sr-only">open ticket{openTickets.count === 1 ? "" : "s"}</span>
+          </Link>
+        )}
+        <span role="status" className={cn("type-hint flex items-center gap-1 font-medium whitespace-nowrap", connected ? "text-ok-text" : "text-muted")}>{connected ? <><Radio size={14} aria-hidden /> <span className="max-sm:sr-only">Live</span></> : <><WifiOff size={14} aria-hidden /> <span className="max-sm:sr-only">Connecting…</span></>}</span>
         <Popover
           label="People in this channel" align="end" className="max-h-80 w-64 overflow-y-auto p-2"
           trigger={<Button variant="ghost" aria-label={`${c.people.length} people, ${onlineHere.length} online`} className="px-2"><Users /> <span className="num">{c.people.length}</span></Button>}
@@ -222,10 +237,10 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
                 const first = newDay || isNew || !!m.replyTo || before.kind === "note" || before.author.id !== m.author.id || Date.parse(m.at) - Date.parse(before.at) > TOGETHER;
                 return (
                   <Fragment key={m.id}>
-                    {newDay && <li className="type-hint flex items-center gap-3 px-4 pt-4 pb-1 text-hint"><hr className="flex-1 border-line" /><span suppressHydrationWarning>{day(m.at) === day(new Date().toISOString()) ? "Today" : day(m.at)}</span><hr className="flex-1 border-line" /></li>}
+                    {newDay && <li className="type-hint flex items-center gap-3 px-4 pt-5 pb-1 text-muted"><hr className="flex-1 border-line" /><span suppressHydrationWarning className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-medium">{dayName(m.at)}</span><hr className="flex-1 border-line" /></li>}
                     {isNew && <li data-new className="type-hint flex items-center gap-3 px-4 pt-3 font-medium text-brand"><hr className="flex-1 border-brand" />New messages<hr className="flex-1 border-brand" /></li>}
                     <Message
-                      cards={cards}
+                      cards={cards} note={note}
                       message={m} first={first} marked={m.seq === marked} tz={tz} people={c.people} mayWrite={c.mayWrite} touch={touch} onJump={(seq) => void jump(seq)}
                       onReply={() => { setReplyTo(m); setTimeout(() => composer.current?.focus()); }}
                       onTicket={ticket && (() => setTimeout(() => setTurning(m)))}
@@ -236,8 +251,9 @@ export function ChatView({ channel: c, start, me, tz, at, embedded, ticket, save
             </ol>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-muted">
-              <MessageCircle size={24} aria-hidden className="text-hint" />
-              <p>{c.siteId ? `Nothing was said about ${c.name} yet.` : "Nothing was said here yet. Say hello to the team."}</p>
+              <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-surface-2 text-hint"><MessageCircle size={22} /></span>
+              <p>{c.siteId ? `No messages yet about ${c.name}.` : "No messages yet. Say hello to the team."}</p>
+              {openTickets && openTickets.count > 0 && <Link href={openTickets.href} className={`${textLink} inline-flex items-center gap-1`}>Open tickets: <span className="num">{openTickets.count}</span> <ArrowUpRight size={14} aria-hidden /></Link>}
             </div>
           )}
         </div>

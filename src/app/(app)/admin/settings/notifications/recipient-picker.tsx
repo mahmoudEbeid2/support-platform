@@ -21,10 +21,10 @@ function groupsOf(category: NewsCategory, o: RuleOptions): { label: string; targ
     {
       label: "Automatic",
       targets: [
-        ...(category === "tickets" ? [{ type: "ticket_assignee" }, { type: "ticket_turn" }, { type: "ticket_watchers" }] as Target[] : []),
+        ...(category === "tickets" ? [{ type: "ticket_assignee" }, { type: "ticket_requester" }, { type: "ticket_turn" }, { type: "ticket_watchers" }] as Target[] : []),
         ...(category === "tickets" || category === "chat" ? [{ type: "mentioned_user" }] as Target[] : []),
         { type: "site_responsible" }, ...RESPONSIBILITIES.map((responsibility) => ({ type: "site_responsible" as const, responsibility })),
-        { type: "alert_list" }, { type: "owners" }, { type: "everyone" },
+        { type: "alert_list" }, { type: "alert_fallback" }, { type: "owners" }, { type: "everyone" },
       ],
     },
   ];

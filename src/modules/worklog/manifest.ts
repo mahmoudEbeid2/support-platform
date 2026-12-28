@@ -15,7 +15,7 @@ const overdue: EventTypeDef = {
     return { key: `work:${p.kind}:${siteId}`, occurrence: id, title, short: title, text, solved: () => "Updated" };
   },
   render: (e, { link }) => ({
-    title: `🟡 ${e.site?.domain ?? "A site"}: ${words(e.payload).title}`,
+    title: `🟡 ${e.site?.name ?? "A site"}: ${words(e.payload).title}`,
     lines: [words(e.payload).text],
     actions: e.site ? [{ label: "Open the work log", href: link(`/sites/${e.site.id}/work-log`) }] : [],
   }),

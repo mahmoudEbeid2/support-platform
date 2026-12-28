@@ -18,7 +18,7 @@ export async function remindDue(workspaceId: string, now = new Date()) {
     const news = t.dueAt!.getTime() > today ? { kind: "due" as const, title: "Due tomorrow:" } : { kind: "overdue" as const, title: "Overdue since yesterday:" };
     await db.transaction(async (tx) => {
       const people = await ticketPeople(tx, workspaceId, t.siteId);
-      await notifyPeople(tx, t, people, { actorId: null, text: "", group: false, about: news, news: [{ userId: turnOf(t), ...news }] });
+      await notifyPeople(tx, t, people, { actorId: null, text: "", about: news, news: [{ userId: turnOf(t), ...news }] });
     });
   }
   return { processed: due.length, errors: [] };

@@ -11,7 +11,7 @@ import { inboxItems } from "@/core/inbox/schema";
 import { addToInbox } from "@/core/inbox/service";
 import { signal } from "@/core/live/signal";
 import { routeNews } from "@/core/notifications/rules/route";
-import { can, type CurrentUser } from "@/core/permissions/can";
+import { can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { pushRecipients } from "@/core/push/devices";
 import { peopleWho, type Member } from "@/core/recipients/people";
@@ -22,6 +22,7 @@ import { findMentions } from "@/core/text/mentions";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { uuid } from "@/core/validation";
 import { findChannel, mayDo, messageScope, type Channel } from "./access";
+import { previewOf } from "./preview";
 import { channelKey, EMAIL_AFTER_MINUTES, GENERAL, MAX_MESSAGE, messagePath, PAGE, PUSH_AFTER_SECONDS, REACTIONS } from "./constants";
 import { chatAttachments, chatCounters, chatMessages, chatReactions, chatReads } from "./schema";
 
@@ -47,10 +48,12 @@ async function views(ex: Executor, user: CurrentUser, rows: Row[]) {
     const reply = replies.find((x) => x.id === r.replyToId);
     const mine = r.authorId === user.id;
     const deleted = !!r.deletedAt;
+    // The title of a ticket is only for people who may open it.
+    const card = r.data?.type === "ticket" && !(r.siteId ? can(user, "tickets.read", { siteId: r.siteId }) : canEverywhere(user, "tickets.read")) ? { ...r.data, title: "" } : r.data;
     const of = reactions.filter((x) => x.messageId === r.id);
     return {
       id: r.id, channel: channelKey(r.siteId), seq: r.seq, rev: r.rev, kind: r.kind, at: r.createdAt.toISOString(),
-      author: { id: r.authorId, name: names.get(r.authorId)! }, mine, body: r.body, edited: !!r.editedAt, deleted,
+      author: { id: r.authorId, name: names.get(r.authorId)! }, mine, body: r.body, data: card, edited: !!r.editedAt, deleted,
       replyTo: reply ? { seq: reply.seq, name: names.get(reply.authorId)!, text: reply.deletedAt ? null : reply.body.replace(/\s+/g, " ").slice(0, 140) } : null,
       files: files.filter((f) => f.messageId === r.id).map(({ id, fileName, mime, size }) => ({ id, fileName, mime, size })),
       reactions: deleted ? [] : [...new Set(of.map((x) => x.emoji))].map((emoji) => {
@@ -118,19 +121,24 @@ export const unreadByChannel = async (user: CurrentUser): Promise<Record<string,
 export async function listChannels(user: CurrentUser) {
   if (!can(user, "chat.read")) throw new ForbiddenError();
   const last = db
-    .select({ siteId: chatMessages.siteId, at: sql<Date | null>`max(${chatMessages.createdAt})`.mapWith(chatMessages.createdAt).as("at") })
+    .selectDistinctOn([chatMessages.siteId], { siteId: chatMessages.siteId, id: chatMessages.id, at: chatMessages.createdAt })
     .from(chatMessages)
     .where(eq(chatMessages.workspaceId, user.workspace.id))
-    .groupBy(chatMessages.siteId)
+    .orderBy(chatMessages.siteId, desc(chatMessages.seq))
     .as("last");
   const rows = await db
-    .select({ id: sites.id, name: sites.name, domain: sites.domain, icon: siteIcons.version, at: last.at })
+    .select({ id: sites.id, name: sites.name, domain: sites.domain, icon: siteIcons.version, last: last.id, at: last.at })
     .from(sites)
     .leftJoin(siteIcons, eq(siteIcons.siteId, sites.id))
     .leftJoin(last, eq(last.siteId, sites.id))
     .where(and(siteScope(user), isNull(sites.archivedAt)))
     .orderBy(sql`${last.at} desc nulls last`, asc(sites.name));
-  return { general: mayDo(user, "read", null), sites: rows.map(({ icon, at, ...s }) => ({ ...s, icon: iconSrc(s.id, icon), lastAt: at?.toISOString() ?? null })) };
+  const general = mayDo(user, "read", null);
+  const [inGeneral] = general ? await db.select({ id: chatMessages.id }).from(chatMessages).where(and(eq(chatMessages.workspaceId, user.workspace.id), isNull(chatMessages.siteId))).orderBy(desc(chatMessages.seq)).limit(1) : [];
+  const ids = [...(inGeneral ? [inGeneral.id] : []), ...rows.flatMap((r) => r.last ?? [])];
+  const messages = ids.length ? await views(db, user, await db.select().from(chatMessages).where(inArray(chatMessages.id, ids))) : [];
+  const said = (id: string | null | undefined) => { const m = messages.find((x) => x.id === id); return m ? { at: m.at, text: previewOf(m) } : null; };
+  return { general, lastInGeneral: said(inGeneral?.id), sites: rows.map(({ icon, last, at: _, ...s }) => ({ ...s, icon: iconSrc(s.id, icon), last: said(last) })) };
 }
 export type Channels = Awaited<ReturnType<typeof listChannels>>;
 
@@ -172,7 +180,7 @@ export async function getMessage(user: CurrentUser, id: string) {
 /* ---------- Writing ---------- */
 
 /** The number of the next change. The others wait until this one is saved. */
-async function nextRev(tx: Tx, workspaceId: string) {
+export async function nextRev(tx: Tx, workspaceId: string) {
   const [c] = await tx.insert(chatCounters).values({ workspaceId, last: 1 }).onConflictDoUpdate({ target: chatCounters.workspaceId, set: { last: sql`${chatCounters.last} + 1` } }).returning();
   return c!.last;
 }
@@ -204,11 +212,13 @@ export async function sendMessage(user: CurrentUser, siteId: string | null, inpu
   });
 }
 
+export const tellChat = (tx: Tx, workspaceId: string) => signal(tx, { w: workspaceId, t: "chat" });
 /** Written by the app in the name of someone, for example about a ticket they made. */
-export async function addNote(tx: Tx, user: CurrentUser, siteId: string | null, body: string, replyToId: string | null = null) {
-  const seq = await nextRev(tx, user.workspace.id);
-  await tx.insert(chatMessages).values({ workspaceId: user.workspace.id, siteId, seq, rev: seq, kind: "note", authorId: user.id, body, replyToId });
-  await signal(tx, { w: user.workspace.id, t: "chat" });
+export async function addNote(tx: Tx, note: Pick<typeof chatMessages.$inferInsert, "workspaceId" | "authorId" | "siteId" | "body" | "data" | "replyToId">) {
+  const seq = await nextRev(tx, note.workspaceId);
+  const [row] = await tx.insert(chatMessages).values({ ...note, seq, rev: seq, kind: "note" }).returning({ id: chatMessages.id });
+  await tellChat(tx, note.workspaceId);
+  return { id: row!.id, seq };
 }
 
 /** In the app at once. By email only when they didn't read it after a while. */

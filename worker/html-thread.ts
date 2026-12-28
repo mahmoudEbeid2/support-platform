@@ -1,6 +1,6 @@
 import { parentPort } from "node:worker_threads";
 import type { PageReply } from "@/core/html/page-thread";
-import { pageTitle } from "@/core/html/title";
+import { ogSiteName, pageTitle } from "@/core/html/title";
 import { PageUnreadable } from "@/core/html/unreadable";
 import { wpObject, wpRoot } from "@/core/pages/findings";
 import { iconUrls } from "@/core/sites/icon-urls";
@@ -17,7 +17,7 @@ import { seenInPage } from "@/modules/monitoring/hourly/seen-in-page";
 // Everything that looks into a page of someone else. `inPageThread` calls these by name.
 // Nothing here may import the database: this thread only gets text and gives an answer.
 const tasks: Record<string, (html: string, ...rest: never[]) => unknown> = {
-  contactLinks, extractContacts, findWpError, iconUrls, menuPages, metaHides, pageMeta, pageTitle, readContactPage, seenInPage, visibleText, wpObject, wpRoot,
+  contactLinks, extractContacts, findWpError, iconUrls, menuPages, metaHides, ogSiteName, pageMeta, pageTitle, readContactPage, seenInPage, visibleText, wpObject, wpRoot,
 };
 
 const reply = (message: PageReply) => parentPort!.postMessage(message);

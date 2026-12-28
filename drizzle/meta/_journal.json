@@ -204,6 +204,13 @@
       "when": 1798186222646,
       "tag": "0028_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798490250127,
+      "tag": "0029_responsibilities_and_cards",
+      "breakpoints": true
     }
   ]
 }

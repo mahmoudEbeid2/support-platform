@@ -18,7 +18,7 @@ export function ChatFrame({ list, children }: { list: ReactNode; children: React
     return () => watch.disconnect();
   }, []);
   return (
-    <div ref={box} className="grid h-[calc(100dvh-var(--above,5rem)-1.5rem)] min-h-80 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div ref={box} className="grid h-[calc(100dvh-var(--above,5rem)-1.5rem)] min-h-80 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)]">
       <div className={cn("min-h-0 min-w-0", chosen && "max-lg:hidden")}>{list}</div>
       <div className={cn("min-h-0 min-w-0", !chosen && "max-lg:hidden")}>{children}</div>
     </div>

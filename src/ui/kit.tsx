@@ -79,8 +79,8 @@ export const Numbers = ({ children }: { children: string }) =>
 
 /* ---------- Boxes ---------- */
 
-export const Card = ({ title, hint, actions, children, className }: { title?: ReactNode; hint?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={cn("rounded-card border border-line bg-surface-1 p-4", className)}>
+export const Card = ({ id, title, hint, actions, children, className }: { id?: string; title?: ReactNode; hint?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) => (
+  <section id={id} className={cn("rounded-card border border-line bg-surface-1 p-4", id && "scroll-mt-20", className)}>
     {(title || actions) && (
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>

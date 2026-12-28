@@ -133,7 +133,7 @@ describe("delivery", () => {
     expect((await s.inbox()).map((i) => i.email).sort()).toEqual([user.email, s.owner.email].sort());
   });
 
-  it("a team with its own group gets one message there, not one for each member", async () => {
+  it("a team with its own group gets one message there, and whoever connected their own Telegram too", async () => {
     const s = await setup();
     const [a, b, c] = [await s.ws.add("developer"), await s.ws.add("developer"), await s.ws.add("designer")];
     await s.chat(a.user.id, "11");
@@ -143,7 +143,7 @@ describe("delivery", () => {
     const without = await s.team("Design", [c.user.id]);
     await s.change("uptime", { targets: [{ type: "team", id: withGroup.id }, { type: "team", id: without.id }], channels: ["telegram"] });
     await s.down();
-    expect(await s.outbox()).toEqual(["telegram -555", "telegram 13"]);
+    expect(await s.outbox()).toEqual(["telegram -555", "telegram 11", "telegram 12", "telegram 13"]);
     expect(await s.inbox()).toEqual([]);
     expect(await categoriesOfTeams(s.owner)).toEqual({ [withGroup.id]: ["uptime"], [without.id]: ["uptime"] });
   });

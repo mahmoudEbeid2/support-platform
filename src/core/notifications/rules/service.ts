@@ -15,6 +15,8 @@ import { users, workspaceMembers } from "@/core/users/schema";
 import { optionalUuid, uuid } from "@/core/validation";
 import { getModule, kindDefs } from "@/registry";
 import { canMute, CATEGORY_LABELS, CHANNELS, NEWS_CATEGORIES, SEVERITIES, type Channel, type NewsCategory } from "../categories";
+import { DEFAULT_RULES, defaultValues, differs, RULE_RESET } from "./defaults";
+import { ruleName } from "./route";
 import { notificationMutes, notificationRuleOverrides, notificationRules } from "../schema";
 
 const MANAGE = "core.settings.manage";
@@ -40,7 +42,7 @@ export async function listRules(user: CurrentUser) {
   return {
     kinds: catalog(user),
     rules: rules.map((r) => ({
-      id: r.id, fixed: r.key !== null, name: r.name, category: r.category, kinds: r.kinds, minSeverity: r.minSeverity, maxDays: r.maxDays, targets: r.targets, channels: r.channels,
+      id: r.id, fixed: r.key !== null, /** Someone changed a rule that is there from the start. */ changed: differs(r), name: r.name, category: r.category, kinds: r.kinds, minSeverity: r.minSeverity, maxDays: r.maxDays, targets: r.targets, channels: r.channels,
       siteScope: r.siteScope, siteIds: r.siteIds, enabled: r.enabled, escalateMinutes: r.escalateMinutes, escalateTargets: r.escalateTargets,
     })),
     overrides,
@@ -97,7 +99,7 @@ export async function previewRecipients(user: CurrentUser, input: z.input<typeof
     people: [...found.people.map((p) => p.name), ...others],
     groups: found.chats.length + found.teams.filter((t) => t.telegramChatId).length,
     /** Different for each site or ticket, so they can't be counted here. */
-    depends: limited.length > 0 || targets.some((t) => isPersonal(t) || (t.type === "site_responsible" && !siteId)),
+    depends: limited.length > 0 || targets.some((t) => isPersonal(t) || t.type === "alert_fallback" || (t.type === "site_responsible" && !siteId)),
   };
 }
 
@@ -143,8 +145,6 @@ async function checked(tx: Tx, workspaceId: string, targets: Target[]) {
   return { targets: targets.filter((_, i) => names[i] !== null), names: names.filter((n) => n !== null) };
 }
 
-const ruleName = (r: { name: string; category: NewsCategory }) => [CATEGORY_LABELS[r.category].label, r.name].filter(Boolean).join(": ");
-
 async function findRule(tx: Tx, user: CurrentUser, id: string) {
   const [rule] = await tx.select().from(notificationRules).where(and(eq(notificationRules.id, id), eq(notificationRules.workspaceId, user.workspace.id))).for("update");
   if (!rule) throw new UserError("Rule not found.");
@@ -183,6 +183,18 @@ export async function deleteRule(user: CurrentUser, id: string) {
     if (rule.key) throw new UserError("This rule can only be turned off.");
     await tx.delete(notificationRules).where(eq(notificationRules.id, id));
     await logUserAction(tx, user, { action: "notifications.rule_delete", target: { type: "notification_rule", id, name: ruleName(rule) } });
+  });
+}
+
+/** Back to how a new workspace has it. */
+export async function resetRule(user: CurrentUser, id: string) {
+  authorize(user, MANAGE);
+  await db.transaction(async (tx) => {
+    const rule = await findRule(tx, user, id);
+    const d = DEFAULT_RULES.find((x) => x.key === rule.key);
+    if (!d) throw new UserError("This rule has no default.");
+    await tx.update(notificationRules).set(defaultValues(d)).where(eq(notificationRules.id, id));
+    await logUserAction(tx, user, { action: RULE_RESET, target: { type: "notification_rule", id, name: ruleName(rule) } });
   });
 }
 

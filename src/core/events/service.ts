@@ -20,7 +20,7 @@ import { isSilent } from "./silent";
 import { eventDef, kindDefs } from "@/registry";
 import { events, notifications } from "./schema";
 
-export type Recipient = Pick<typeof notifications.$inferInsert, "channel" | "recipient">;
+export type Recipient = Pick<typeof notifications.$inferInsert, "channel" | "recipient" | "reason">;
 
 export interface NewEvent {
   workspaceId: string;
@@ -100,7 +100,7 @@ async function queue(tx: Executor, e: EventRow, to: Recipient[], o: { onlyProvid
 
 /** Hands an event to the people the rules found: in the app at once, and to the outbox for the rest. */
 export async function deliver(tx: Executor, e: EventRow, kind: string, to: Omit<Routed, "escalations">, o: { sendAt?: Date; escalated?: boolean } = {}) {
-  const out: Recipient[] = [...to.emails.map((recipient) => ({ channel: "email" as const, recipient })), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient })), ...(await pushRecipients(tx, e.workspaceId, to.pushes))];
+  const out: Recipient[] = [...to.emails.map((recipient) => ({ channel: "email" as const, recipient, reason: to.why?.[recipient] })), ...to.chats.map((recipient) => ({ channel: "telegram" as const, recipient })), ...(await pushRecipients(tx, e.workspaceId, to.pushes))];
   if (out.length) await queue(tx, e, out, { ...o, held: await heldUntil(tx, e.workspaceId, e.severity) });
   if (!to.inApp.length) return;
   const def = eventDef(e.module, e.type)!;
@@ -145,7 +145,7 @@ export async function closeEvents(
 /** For what goes to the alert list and nobody else, such as a test. */
 export async function alertRecipients(ex: Executor, workspaceId: string): Promise<Recipient[]> {
   const { emails, chats } = await alertList(ex, workspaceId);
-  return [...emails.map((recipient) => ({ channel: "email" as const, recipient })), ...chats.map((recipient) => ({ channel: "telegram" as const, recipient }))];
+  return [...emails.map((recipient) => ({ channel: "email" as const, recipient, reason: "The alert list" })), ...chats.map((recipient) => ({ channel: "telegram" as const, recipient }))];
 }
 
 export function renderEvent(module: string, event: EventRecord, timezone: string): RenderedEvent {

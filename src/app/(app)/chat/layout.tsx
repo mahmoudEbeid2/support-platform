@@ -8,5 +8,5 @@ export const metadata: Metadata = { title: "Chat" };
 
 export default async function ChatLayout({ children }: LayoutProps<"/chat">) {
   const user = await requirePage("chat.read");
-  return <ChatFrame list={<ChannelList channels={await listChannels(user)} />}>{children}</ChatFrame>;
+  return <ChatFrame list={<ChannelList channels={await listChannels(user)} tz={user.workspace.timezone} />}>{children}</ChatFrame>;
 }

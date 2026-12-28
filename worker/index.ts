@@ -8,6 +8,8 @@ import { closeInterruptedRuns, runJob } from "@/core/jobs/runner";
 import { workerHeartbeats } from "@/core/jobs/schema";
 import { dispatchNotifications, escalateDue } from "@/core/notifications/service";
 import { pollTelegram } from "@/core/telegram/service";
+import { groupOldReady } from "@/core/inbox/group";
+import { shortenNames } from "@/core/sites/names";
 import { requeueOnboarding } from "@/core/sites/onboarding/service";
 import { coreWorker } from "@/core/worker";
 import { workspaceModules, workspaces } from "@/core/workspaces/schema";
@@ -100,6 +102,9 @@ async function main() {
     if (!jobDefs.get(s.name)?.cron) await boss.unschedule(s.name, s.key);
   }
   console.log(`[worker] started on ${hostname()} with ${jobDefs.size} job(s)`);
+  // Once for what older releases left. Nothing waits for it.
+  void groupOldReady().catch((err: Error) => console.error("[inbox]", err.message));
+  void shortenNames().then((n) => n && console.log(`[names] ${n} site(s) got a short name`)).catch((err: Error) => console.error("[names]", err.message));
   await Promise.all([
     loop("heartbeat", 60, heartbeat),
     loop("schedules", 300, syncSchedules),

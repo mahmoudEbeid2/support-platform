@@ -2,6 +2,7 @@ import { ExternalLink, Pencil } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { can } from "@/core/permissions/can";
+import { RESPONSIBILITY_LABELS } from "@/core/sites/constants";
 import { linkPath } from "@/modules/links/constants";
 import type { LinkView } from "@/modules/links/service";
 import { quickLinks } from "@/modules/monitoring/quick-links";
@@ -44,8 +45,8 @@ const none = (text: string) => <span className="text-hint">{text}</span>;
 export function SiteCard({ user, site, providers, work, accounts, design }: Loaded & { /** Undefined: there is none, or they don't see it. */ design?: LinkView; providers: Providers | null; work: WorkSummary | null; accounts: AccountsOf | null }) {
   const resource = { siteId: site.id };
   const manage = can(user, "monitoring.renewals.manage", resource);
-  const edit = (label: string) => can(user, "core.sites.write", resource) && (
-    <LinkButton href={`/sites/${site.id}/edit`} variant="ghost" size="icon" className="size-7" aria-label={label} title={label}><Pencil /></LinkButton>
+  const edit = (label: string, href = `/sites/${site.id}/edit`) => can(user, "core.sites.write", resource) && (
+    <LinkButton href={href} variant="ghost" size="icon" className="size-7" aria-label={label} title={label}><Pencil /></LinkButton>
   );
   const provider = (kind: Providers["items"][number]["kind"]) => providers!.items.find((p) => p.kind === kind)!;
   const account = (role: FoundRole) => accounts && (
@@ -76,7 +77,7 @@ export function SiteCard({ user, site, providers, work, accounts, design }: Load
           <Row label="Team" edit={edit("Edit the team")}>
             {site.access.length ? (
               <ul className="mt-1 space-y-2">
-                {site.access.map((a) => <li key={a.userId} className="flex items-center gap-2"><Avatar name={a.name || a.email} /> <span className="min-w-0 wrap-anywhere">{a.name || a.email}</span>{a.responsibility && <Badge>{a.responsibility}</Badge>}</li>)}
+                {site.access.map((a) => <li key={a.userId} className="flex flex-wrap items-center gap-2"><Avatar name={a.name || a.email} /> <span className="min-w-0 wrap-anywhere">{a.name || a.email}</span>{a.responsibilities.map((r) => <Badge key={r}>{RESPONSIBILITY_LABELS[r].label}</Badge>)}</li>)}
               </ul>
             ) : none("Nobody is assigned")}
           </Row>
@@ -142,6 +143,7 @@ export function SiteCard({ user, site, providers, work, accounts, design }: Load
         <div className="mt-3 space-y-3">
           <Details
             items={[
+              ...(d?.title && d.title !== site.name ? [["Page title", d.title] as [string, string]] : []),
               ...(site.finalHost && site.finalHost !== new URL(site.url).hostname ? [["Opens at", site.finalHost] as [string, string]] : []),
               ...(site.internal && site.externalId ? [["External ID", site.externalId] as [string, string]] : []),
               ["Added", <span key="a" className="num">{formatDate(site.createdAt, tz, false)}</span>],

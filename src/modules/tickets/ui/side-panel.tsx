@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, Link as LinkIcon, MessageCircle, X } from "lucide-react";
+import { ArrowUpRight, Bell, BellOff, Link as LinkIcon, MessageCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { setWatcherAction, updateTicketAction } from "@/modules/tickets/actions";
@@ -40,6 +40,8 @@ export function SidePanel({ ticket: t, me, note }: { ticket: TicketView; me: str
     const other = people.find((p) => p.value !== me && [t.assignee?.id, t.requester?.id].includes(p.value)) ?? people.find((p) => p.value !== me) ?? people[0];
     void change(to === CLIENT ? { status: "waiting", waitingOnUserId: null } : to === "waiting" ? { status: "waiting", waitingOnUserId: other?.value } : { status: to as typeof t.status });
   };
+  const chats = t.links.filter((l) => l.kind === "chat");
+  const aboutLinks = t.links.filter((l) => l.kind !== "chat");
   const follows = t.watchers.some((w) => w.id === me);
   const others = people.filter((p) => !t.watchers.some((w) => w.id === p.value));
   return (
@@ -79,9 +81,14 @@ export function SidePanel({ ticket: t, me, note }: { ticket: TicketView; me: str
       <Row label="Labels">
         {manage ? <LabelInput value={t.labels} options={t.labelOptions} disabled={pending} onChange={(labels) => change({ labels })} /> : t.labels.length ? <span className="flex flex-wrap gap-1.5">{t.labels.map((l) => <Badge key={l}><bdi>{l}</bdi></Badge>)}</span> : <span className="text-muted">None</span>}
       </Row>
-      {t.links.length > 0 && (
+      {chats.length > 0 && (
+        <Row label="Discussed in">
+          <ul className="space-y-1">{chats.map((l) => <li key={l.id}><Link href={l.href} prefetch={false} className={`${textLink} inline-flex items-start gap-1.5`}><MessageCircle size={14} aria-hidden className="mt-0.5 shrink-0" /> <span className="wrap-anywhere">{l.title.replace(/^Chat message in /, "#")}</span> <ArrowUpRight size={14} aria-hidden className="mt-0.5 shrink-0" /></Link></li>)}</ul>
+        </Row>
+      )}
+      {aboutLinks.length > 0 && (
         <Row label="About">
-          <ul className="space-y-1">{t.links.map((l) => <li key={l.id}><Link href={l.href} prefetch={false} className={`${textLink} inline-flex items-start gap-1.5`}>{l.kind === "chat" ? <MessageCircle size={14} aria-hidden className="mt-0.5 shrink-0" /> : <LinkIcon size={14} aria-hidden className="mt-0.5 shrink-0" />} <span className="wrap-anywhere">{l.title}</span></Link></li>)}</ul>
+          <ul className="space-y-1">{aboutLinks.map((l) => <li key={l.id}><Link href={l.href} prefetch={false} className={`${textLink} inline-flex items-start gap-1.5`}><LinkIcon size={14} aria-hidden className="mt-0.5 shrink-0" /> <span className="wrap-anywhere">{l.title}</span></Link></li>)}</ul>
         </Row>
       )}
       <Row label="Following">

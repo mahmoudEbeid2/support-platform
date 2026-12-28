@@ -34,6 +34,7 @@ export const ticketsManifest: ModuleManifest<TicketSettings> = {
     "tickets.mention": { category: "tickets", label: "You were mentioned" },
     "tickets.reply": { category: "tickets", label: "New reply" },
     "tickets.created": { category: "tickets", label: "New ticket" },
+    "tickets.raised": { category: "tickets", label: "Ticket became urgent" },
     "tickets.status": { category: "tickets", label: "Status changed" },
     "tickets.due": { category: "tickets", label: "Due tomorrow" },
     "tickets.overdue": { category: "tickets", label: "Overdue" },

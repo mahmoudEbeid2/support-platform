@@ -114,7 +114,9 @@ export const siteAccess = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id),
+    /** Read both with `responsibilitiesOf`. This one is only for the release before `responsibilities`, and can go after it. */
     responsibility: text({ enum: RESPONSIBILITIES }),
+    responsibilities: text({ enum: RESPONSIBILITIES }).array().notNull().default(sql`'{}'::text[]`),
     ...timestamps(),
   },
   (t) => [unique().on(t.siteId, t.userId), index().on(t.userId)],

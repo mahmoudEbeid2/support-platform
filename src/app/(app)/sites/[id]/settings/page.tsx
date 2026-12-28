@@ -13,8 +13,10 @@ import { SiteRemindersCard } from "@/modules/worklog/ui/reminders";
 import { ActionButton } from "@/ui/form";
 import { Card } from "@/ui/kit";
 import { Question } from "@/ui/question";
+import { siteFormOptions } from "../../form-options";
 import { loadTab } from "../load";
 import { DangerZone } from "./danger-zone";
+import { SiteNameCard, SitePeopleCard } from "./site-forms";
 
 export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id]/settings">) {
   const { user, site, may } = await loadTab((await params).id, "monitoring.settings");
@@ -22,6 +24,7 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
   await loadTab(site.id);
   const [data, contact] = await Promise.all([getSiteMonitoring(user, site.id), getContactInfo(user, site.id)]);
   const [reminders, defaults] = await Promise.all([may("worklog.manage") ? getSiteReminders(user, site.id) : null, getSettings<WorklogSettings>(db, user.workspace.id, "worklog")]);
+  const options = site.archivedAt ? null : await siteFormOptions(user, site);
   const changed = changedChecks(data.switches, data.config, data.defaults);
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -30,6 +33,8 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
         answer={`Default settings${changed.length ? `, with ${changed.length} change${changed.length === 1 ? "" : "s"}` : ""}`}
         hint="Leave a number empty to use the default one."
       />
+      {may("core.sites.write") && !site.archivedAt && <SiteNameCard key={site.name} siteId={site.id} name={site.name} title={site.discovery?.title ?? null} />}
+      {options?.people && options.internal && <SitePeopleCard key={JSON.stringify(site.access)} siteId={site.id} access={site.access.map(({ userId, responsibilities }) => ({ userId, responsibilities }))} people={options.people} />}
       <SiteChecksForm siteId={site.id} data={data} changed={changed} />
       <ContactForm key={JSON.stringify([contact.values, contact.suggested])} siteId={site.id} values={contact.values} suggested={contact.suggested} />
       {may("core.sites.write") && !site.archivedAt && (

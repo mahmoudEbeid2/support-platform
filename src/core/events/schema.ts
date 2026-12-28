@@ -60,6 +60,8 @@ export const notifications = pgTable(
     heldUntil: ts(),
     /** It went out inside the summary at the end of the quiet hours. The status is `sent`. */
     bundled: boolean().notNull().default(false),
+    /** The rule that sent it here, in words, for the end of an email. */
+    reason: text(),
     /** Sent because nobody took it in time. */
     escalated: boolean().notNull().default(false),
     createdAt: createdAt(),

@@ -50,7 +50,7 @@ function Fields({ rule, category: fixed, categories, kinds, options }: { rule?: 
         <div className="flex flex-wrap gap-2">
           {CHANNELS.map((c) => <label key={c} className={chip}><input type="checkbox" name="channel" value={c} defaultChecked={rule ? rule.channels.includes(c) : c === "in_app"} className="sr-only" />{CHANNEL_LABELS[c]}</label>)}
         </div>
-        <p className="type-hint mt-1 text-hint">Telegram goes to the team&apos;s group when it has one, otherwise to each person who connected Telegram.</p>
+        <p className="type-hint mt-1 text-hint">Telegram goes to the groups, and to each person who connected their own.</p>
       </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="How bad"><Select name="minSeverity" defaultValue={rule?.minSeverity ?? "info"}>{SEVERITIES.map((s) => <option key={s} value={s}>{SEVERITY_LABELS[s]}</option>)}</Select></Field>

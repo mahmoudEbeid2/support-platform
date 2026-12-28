@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/core/db/client";
 import { silently } from "@/core/events/silent";
 import { describeError, safeFetch } from "@/core/http/safe-fetch";
+import { groupReady, readyTitle, SITE_READY } from "@/core/inbox/group";
 import { addToInbox } from "@/core/inbox/service";
 import { signal as tell } from "@/core/live/signal";
 import type { JobContext, JobResult, OnboardStep, OnboardSteps } from "@/core/modules/types";
@@ -9,6 +10,7 @@ import { workspaceModules } from "@/core/workspaces/schema";
 import { discoverSite } from "../discovery";
 import { refreshIcon } from "../icons";
 import { siteOnboarding, sites } from "../schema";
+import { shortName } from "../short-name";
 import { failedParts, isOpen, ONBOARD_PARTS, PART_KEYS, type OnboardPart, type PartState } from "./parts";
 import { patch } from "./service";
 
@@ -25,6 +27,8 @@ async function findBasics(site: typeof sites.$inferSelect, discover: typeof disc
   signal.throwIfAborted();
   await db.update(sites).set({
     discovery: d, finalHost: d.finalHost ?? site.finalHost,
+    // An import without names: the domain stands there until now.
+    ...(d.reachable && !site.discovery && site.name === site.domain && { name: shortName({ ...d, domain: site.domain }) }),
     ...(d.reachable && !site.platform && { platform: d.platform, hasWoocommerce: site.hasWoocommerce || d.hasWoocommerce }),
     ...(!site.sitemapUrl && d.sitemapUrl && { sitemapUrl: d.sitemapUrl }),
   }).where(eq(sites.id, site.id));
@@ -107,15 +111,17 @@ async function finish(tx: Tx, site: typeof sites.$inferSelect, run: string) {
   await tx.update(siteOnboarding).set({ finishedAt: new Date(), notified: true }).where(eq(siteOnboarding.siteId, site.id));
   await tell(tx, { w: site.workspaceId, t: "onboarding", site: site.id });
   if (row.notified || !row.startedBy) return;
-  const news = { workspaceId: site.workspaceId, userId: row.startedBy, permission: "core.sites.read", kind: "site_ready", category: "system" as const };
+  const news = { workspaceId: site.workspaceId, userId: row.startedBy, permission: "core.sites.read", kind: SITE_READY, category: "system" as const };
   if (!row.batch) {
     const failed = failedParts(row.parts).map((k) => ONBOARD_PARTS[k].label);
-    return addToInbox(tx, [{ ...news, siteId: site.id, title: "Site data ready", body: failed.length ? `Not everything worked: ${failed.join(", ")}. You can try again on the site page.` : "The checks, the domain, the pages and the rest are there.", href: `/sites/${site.id}` }]);
+    await addToInbox(tx, [{ ...news, siteId: site.id, title: readyTitle(1), body: failed.length ? `Not everything worked: ${failed.join(", ")}. You can try again on the site page.` : "The checks, the domain, the pages and the rest are there.", href: `/sites/${site.id}` }]);
+    return groupReady(tx, site.workspaceId, row.startedBy);
   }
   // One message for a whole import, from the site that finishes last.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${row.batch}))`);
   const list = await tx.select({ told: siteOnboarding.notified, parts: siteOnboarding.parts }).from(siteOnboarding).where(eq(siteOnboarding.batch, row.batch));
   if (list.some((s) => !s.told)) return;
   const bad = list.filter((s) => failedParts(s.parts).length).length;
-  await addToInbox(tx, [{ ...news, title: "Site data ready", body: `${list.length} imported site${list.length === 1 ? "" : "s"}${bad ? `. Something didn't work on ${bad} of them, their pages say what.` : ""}`, href: "/sites" }]);
+  await addToInbox(tx, [{ ...news, title: readyTitle(list.length), body: `${list.length} imported site${list.length === 1 ? "" : "s"}${bad ? `. Something didn't work on ${bad} of them, their pages say what.` : ""}`, href: "/sites" }]);
+  await groupReady(tx, site.workspaceId, row.startedBy);
 }

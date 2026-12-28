@@ -11,11 +11,12 @@ import { siteScope } from "@/core/permissions/scope";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { httpUrl, optionalHttpUrl, optionalText, optionalUuid, uuid } from "@/core/validation";
 import { runHooks } from "@/core/modules/hooks";
-import { LINK_TYPES, RESPONSIBILITIES, STAGES, type Stage } from "./constants";
+import { LINK_TYPES, RESPONSIBILITIES, responsibilitiesOf, STAGES, type Stage } from "./constants";
 import { discoverSite, type Discovery } from "./discovery";
 import { parseDomain } from "./domain";
 import { iconSrc } from "./icons";
 import { beginOnboarding } from "./onboarding/service";
+import { shortName } from "./short-name";
 import { siteAccess, siteIcons, siteLinks, sites } from "./schema";
 
 /* ---------- Reading ---------- */
@@ -77,7 +78,7 @@ export async function getSite(user: CurrentUser, siteId: string) {
     internal ? db.select().from(siteLinks).where(eq(siteLinks.siteId, siteId)).orderBy(asc(siteLinks.position)) : [],
     internal
       ? db
-          .select({ userId: users.id, name: users.name, email: users.email, responsibility: siteAccess.responsibility })
+          .select({ userId: users.id, name: users.name, email: users.email, responsibility: siteAccess.responsibility, responsibilities: siteAccess.responsibilities })
           .from(siteAccess)
           .innerJoin(users, eq(users.id, siteAccess.userId))
           .where(eq(siteAccess.siteId, siteId))
@@ -93,7 +94,7 @@ export async function getSite(user: CurrentUser, siteId: string) {
     externalId: internal ? site.externalId : null,
     client: client[0] ?? null,
     links,
-    access,
+    access: access.map(({ responsibility, responsibilities, ...a }) => ({ ...a, responsibilities: responsibilitiesOf({ responsibility, responsibilities }) })),
     internal,
   };
 }
@@ -118,7 +119,10 @@ export const linkInput = z.object({
   color: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
 });
 
-export const accessInput = z.object({ userId: uuid, responsibility: z.enum(RESPONSIBILITIES).nullable().default(null) });
+export const accessInput = z.object({ userId: uuid, responsibilities: z.array(z.enum(RESPONSIBILITIES)).max(RESPONSIBILITIES.length).default([]) });
+type Access = z.output<typeof accessInput>;
+/** The release before this one only knows `responsibility`, and nothing about renewals. */
+const accessRow = ({ userId, responsibilities }: Access) => ({ userId, responsibilities: [...new Set(responsibilities)], responsibility: responsibilities.find((r) => r !== "renewals") ?? null });
 
 export const siteInput = z.object({
   name: z.string().trim().min(1, "Enter a name").max(120),
@@ -160,9 +164,9 @@ async function replaceLinks(tx: Tx, workspaceId: string, siteId: string, links: 
   if (links.length) await tx.insert(siteLinks).values(links.map((l, position) => ({ ...l, workspaceId, siteId, position })));
 }
 
-async function replaceAccess(tx: Tx, workspaceId: string, siteId: string, access: z.output<typeof accessInput>[]) {
+async function replaceAccess(tx: Tx, workspaceId: string, siteId: string, access: Access[]) {
   await tx.delete(siteAccess).where(eq(siteAccess.siteId, siteId));
-  if (access.length) await tx.insert(siteAccess).values(access.map((a) => ({ ...a, workspaceId, siteId })));
+  if (access.length) await tx.insert(siteAccess).values(access.map((a) => ({ ...accessRow(a), workspaceId, siteId })));
 }
 
 export async function createSite(
@@ -236,11 +240,7 @@ export async function updateSite(user: CurrentUser, siteId: string, input: SiteI
         await replaceLinks(tx, workspaceId, siteId, links);
       }
       if (managesAccess) {
-        const old = await tx.select().from(siteAccess).where(eq(siteAccess.siteId, siteId));
-        const normalize = (list: { userId: string; responsibility: string | null }[]) =>
-          list.map(({ userId, responsibility }) => ({ userId, responsibility })).sort((a, b) => a.userId.localeCompare(b.userId));
-        Object.assign(changes, diff({ access: normalize(old) }, { access: normalize(access) }));
-        await replaceAccess(tx, workspaceId, siteId, access);
+        Object.assign(changes, await changeAccess(tx, workspaceId, siteId, access));
       }
       await logUserAction(tx, user, {
         action: "site.update",
@@ -252,6 +252,39 @@ export async function updateSite(user: CurrentUser, siteId: string, input: SiteI
     if (isUniqueViolation(err)) throw duplicate(names.domain);
     throw err;
   }
+}
+
+/** Returns what changed, for the activity log. */
+async function changeAccess(tx: Tx, workspaceId: string, siteId: string, access: Access[]) {
+  const sorted = (list: Access[]) => list.map(({ userId, responsibilities }) => ({ userId, responsibilities: [...responsibilities].sort() })).sort((a, b) => a.userId.localeCompare(b.userId));
+  const old = (await tx.select().from(siteAccess).where(eq(siteAccess.siteId, siteId))).map((a) => ({ userId: a.userId, responsibilities: responsibilitiesOf(a) }));
+  const changes = diff({ access: sorted(old) }, { access: sorted(access) });
+  if (Object.keys(changes).length) await replaceAccess(tx, workspaceId, siteId, access);
+  return changes;
+}
+
+export async function renameSite(user: CurrentUser, siteId: string, input: string) {
+  authorize(user, "core.sites.write", { siteId });
+  const name = siteInput.shape.name.parse(input);
+  await db.transaction(async (tx) => {
+    const site = await findSite(tx, user, siteId);
+    if (site.name === name) return;
+    await tx.update(sites).set({ name }).where(eq(sites.id, siteId));
+    await logUserAction(tx, user, { action: "site.update", target: { type: "site", id: siteId, name: site.domain }, data: diff({ name: site.name }, { name }) });
+  });
+}
+
+/** Who works on a site and what for. The rules and the tickets go by it. */
+export async function setSitePeople(user: CurrentUser, siteId: string, input: SiteInput["access"]) {
+  authorizeEverywhere(user, "core.sites.write");
+  authorize(user, "core.sites.internal", { siteId });
+  const access = siteInput.shape.access.parse(input);
+  await db.transaction(async (tx) => {
+    const site = await findSite(tx, user, siteId);
+    await assertReferences(tx, site.workspaceId, null, access.map((a) => a.userId));
+    const changes = await changeAccess(tx, site.workspaceId, siteId, access);
+    if (Object.keys(changes).length) await logUserAction(tx, user, { action: "site.update", target: { type: "site", id: siteId, name: site.domain }, data: changes });
+  });
 }
 
 export async function setSiteStatus(user: CurrentUser, siteId: string, status: "active" | "paused") {
@@ -360,5 +393,6 @@ export async function discoverForNewSite(user: CurrentUser, input: string, signa
     .from(sites)
     .where(and(eq(sites.workspaceId, user.workspace.id), eq(sites.domain, domain), isNull(sites.archivedAt)));
   if (existing) throw duplicate(domain);
-  return { domain, discovery: await discoverSite(domain, { get: (url, o) => safeFetch(url, { ...o, signal }) }) };
+  const discovery = await discoverSite(domain, { get: (url, o) => safeFetch(url, { ...o, signal }) });
+  return { domain, name: shortName({ ...discovery, domain }), discovery };
 }

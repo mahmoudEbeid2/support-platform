@@ -7,7 +7,7 @@ const path = ({ payload: p }: { payload: P }) => linkPath((p.siteId as string | 
 const news = (kind: string, icon: string, title: (p: P) => string, lines: (p: P) => (string | false | null | undefined)[], extra: Partial<EventTypeDef> = {}): EventTypeDef => ({
   severity: "info", readPermission: "links.read", kind, path, ...extra,
   render: ({ payload: p, site }, { link }) => ({
-    title: `${icon} ${site ? `${site.domain}: ` : ""}${title(p)}`,
+    title: `${icon} ${site ? `${site.name}: ` : ""}${title(p)}`,
     lines: lines(p).filter((l): l is string => !!l),
     actions: [{ label: "Open it", href: link(path({ payload: p })) }],
   }),

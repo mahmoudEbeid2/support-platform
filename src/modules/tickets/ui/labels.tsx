@@ -14,9 +14,9 @@ const STATUS_ICONS: Record<TicketStatus, LucideIcon> = { new: CircleDashed, in_p
 export const firstName = (name: string) => name.split(/[\s@]/)[0]!;
 
 /** `onMe`: the color is for whoever has to do something. */
-export const TicketStatusBadge = ({ status, waitingOn, onMe }: { status: TicketStatus; waitingOn: string | null; onMe: boolean }) => (
+export const TicketStatusBadge = ({ status, waitingOn, onMe, plain }: { status: TicketStatus; waitingOn: string | null; onMe: boolean; /** Not on whom. */ plain?: boolean }) => (
   <Badge tone={status === "done" ? "ok" : status === "waiting" && onMe ? "warn" : "neutral"} icon={STATUS_ICONS[status]} className="max-w-full">
-    <span className="truncate">{status === "waiting" ? `Waiting on ${onMe ? "you" : waitingOn ? firstName(waitingOn) : "client"}` : STATUS_LABELS[status]}</span>
+    <span className="truncate">{status === "waiting" && !plain ? `Waiting on ${onMe ? "you" : waitingOn ? firstName(waitingOn) : "client"}` : STATUS_LABELS[status]}</span>
   </Badge>
 );
 

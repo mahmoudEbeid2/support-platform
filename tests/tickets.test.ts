@@ -1,8 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { activityLog } from "@/core/activity/schema";
 import { db } from "@/core/db/client";
 import { events, notifications } from "@/core/events/schema";
+import { inboxItems } from "@/core/inbox/schema";
 import { getInbox, markRead } from "@/core/inbox/service";
 import type { CurrentUser } from "@/core/permissions/can";
 import { workspaceModules } from "@/core/workspaces/schema";
@@ -147,6 +148,11 @@ describe("whose turn it is", () => {
 
 describe("notifications", () => {
   const kinds = async (u: CurrentUser) => (await getInbox(u)).items.map((i) => i.kind);
+  /** What came with the new ticket. */
+  const clear = async (workspaceId: string, people: CurrentUser[]) => {
+    await db.delete(notifications).where(eq(notifications.workspaceId, workspaceId));
+    await db.delete(inboxItems).where(inArray(inboxItems.userId, people.map((p) => p.id)));
+  };
 
   it("tell each person once, and never the one who did it", async () => {
     const { site, rahma, omar, owner, workspaceId } = await team();
@@ -175,7 +181,9 @@ describe("notifications", () => {
   it("email only the person whose turn it is and the mentioned ones, and group replies", async () => {
     const { site, rahma, omar, owner, workspaceId } = await team();
     const t = await createTicket(owner, input(site.id, { assigneeId: owner.id }));
-    expect(await emails(workspaceId)).toHaveLength(0);
+    // They look after the site, so they hear that there is one. The owner did it.
+    expect((await emails(workspaceId)).map((s) => s.n.recipient).sort()).toEqual([rahma.email, omar.email].sort());
+    await clear(workspaceId, [rahma, omar]);
     // Rahma joins the talk, and it is not her turn.
     await replyToTicket(rahma, t.number, { body: "One" });
     await replyToTicket(omar, t.number, { body: "Two" });
@@ -343,7 +351,7 @@ describe("following", () => {
   it("brings the replies and the status, once each, and stops", async () => {
     const { site, owner, rahma, omar } = await team();
     const { number } = await createTicket(owner, input(site.id));
-    const heard = async () => (await getInbox(omar)).items.map((i) => i.title.split(" #")[0]!.replace(owner.email, "Owner"));
+    const heard = async () => (await getInbox(omar)).items.map((i) => i.title.split(" #")[0]!.replace(owner.email, "Owner")).filter((t) => t !== "Owner opened");
     await replyToTicket(owner, number, { body: "Hello" });
     expect(await heard()).toEqual([]);
     await setWatcher(omar, number, omar.id, true);

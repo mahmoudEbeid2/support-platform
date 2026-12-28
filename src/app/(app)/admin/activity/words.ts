@@ -9,6 +9,7 @@ export const ACTIONS: Record<string, string> = {
   "account.unmute": "switched on some of their own notifications",
   "notifications.rule_create": "added a notification rule for",
   "notifications.rule_update": "changed who hears about",
+  "notifications.rule_reset": "went back to the default for",
   "notifications.rule_delete": "deleted the notification rule for",
   "notifications.override_save": "changed who hears about the site",
   "notifications.override_delete": "removed the site's own notification rule of",

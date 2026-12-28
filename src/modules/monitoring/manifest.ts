@@ -10,7 +10,7 @@ import { eventSeverity, severityOf } from "./severity";
 
 type RenderCtx = Parameters<EventTypeDef["render"]>[1];
 
-const siteName = (e: EventRecord) => e.site?.domain ?? "A site";
+const siteName = (e: EventRecord) => e.site?.name ?? "A site";
 const time = (v: unknown) => new Date(String(v));
 const lasted = (e: EventRecord) => duration(time(e.payload.until).getTime() - time(e.payload.since).getTime());
 const openSite = (e: EventRecord, { link }: RenderCtx) =>
@@ -44,7 +44,7 @@ const KINDS: Record<string, string> = { domain: "Domain", ssl: "SSL certificate"
 const SOURCES: Record<string, string> = { rdap: "RDAP", whois: "WHOIS", manual: "entered by hand", certificate: "live certificate" };
 const expiryName = (e: EventRecord) => `${KINDS[String(e.payload.kind)]} ${e.payload.name}`;
 const expiryLines = (e: EventRecord, ctx: RenderCtx) => [
-  ...(e.site && e.site.domain !== e.payload.name ? [`Site: ${e.site.domain}`] : []),
+  ...(e.site && e.site.domain !== e.payload.name ? [`Site: ${e.site.name}`] : []),
   `Expires: ${ctx.date(time(e.payload.expiresAt))} ${time(e.payload.expiresAt).getUTCFullYear()}`,
   `Source: ${SOURCES[String(e.payload.source)] ?? e.payload.source}`,
 ];

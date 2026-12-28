@@ -17,4 +17,19 @@ export const PUSH_AFTER_SECONDS = 10;
 export const messagePath = (siteId: string | null, seq?: number) =>
   `/chat/${channelKey(siteId)}${seq === undefined ? "" : `?m=${seq}`}`;
 
+/** A ticket as its card in the chat shows it. */
+export interface TicketCard {
+  type: "ticket";
+  id: string;
+  number: number;
+  title: string;
+  status: "new" | "in_progress" | "waiting" | "done";
+  priority: "normal" | "high" | "urgent";
+  ticketType: "design" | "technical" | "content" | "domain" | "other";
+  assignee: string | null;
+  /** Who opened it. Null: the monitor. */
+  by: string | null;
+}
+export type NoteData = TicketCard | { type: "ticket_done"; id: string; number: number; by: string | null };
+
 export { looksSecret } from "@/core/text/looks-secret";

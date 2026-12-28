@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
 import { getCoreSettings } from "@/core/settings/service";
 import { roles } from "@/core/permissions/schema";
+import { responsibilitiesOf } from "@/core/sites/constants";
 import { siteAccess } from "@/core/sites/schema";
 import { teamMembers, teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
@@ -17,6 +18,7 @@ export interface RecipientContext {
   /** Needed to see it. People without it on this site never hear about it. */
   permission: string;
   assigneeId?: string | null;
+  requesterId?: string | null;
   /** Who has to act on the ticket now. */
   turnId?: string | null;
   watcherIds?: readonly string[];
@@ -53,7 +55,7 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
     : [];
   const inTeams = found.length ? await ex.select({ teamId: teamMembers.teamId, userId: teamMembers.userId }).from(teamMembers).where(inArray(teamMembers.teamId, found.map((t) => t.id))) : [];
   const responsible = ctx.siteId && targets.some((t) => t.type === "site_responsible")
-    ? await ex.select({ userId: siteAccess.userId, responsibility: siteAccess.responsibility }).from(siteAccess).where(and(eq(siteAccess.siteId, ctx.siteId), eq(siteAccess.workspaceId, ctx.workspaceId)))
+    ? await ex.select({ userId: siteAccess.userId, responsibility: siteAccess.responsibility, responsibilities: siteAccess.responsibilities }).from(siteAccess).where(and(eq(siteAccess.siteId, ctx.siteId), eq(siteAccess.workspaceId, ctx.workspaceId)))
     : [];
 
   const fits = (t: Target, m: Member): boolean => {
@@ -64,7 +66,10 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
       case "user": return m.id === t.id;
       case "role": return m.roleId === t.id;
       case "team": return inTeams.some((x) => x.teamId === t.id && x.userId === m.id);
-      case "site_responsible": return responsible.some((r) => r.userId === m.id && (t.responsibility ? r.responsibility === t.responsibility : r.responsibility !== null));
+      case "site_responsible": return responsible.some((r) => r.userId === m.id && (t.responsibility ? responsibilitiesOf(r).includes(t.responsibility) : responsibilitiesOf(r).length > 0));
+      // Whoever sends it looks if someone was found, see `deliverTo`.
+      case "alert_fallback": return false;
+      case "ticket_requester": return ctx.requesterId === m.id;
       case "ticket_assignee": return ctx.assigneeId === m.id;
       case "ticket_turn": return ctx.turnId === m.id;
       case "ticket_watchers": return ctx.watcherIds?.includes(m.id) ?? false;

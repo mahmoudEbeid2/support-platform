@@ -69,7 +69,7 @@ const types = async () => (await sent()).map((e) => e.type.replace("monitoring."
 const stateOf = async (siteId: string) => (await db.select().from(siteState).where(eq(siteState.siteId, siteId)))[0];
 const openIncidents = (siteId: string) => db.select().from(incidents).where(and(eq(incidents.siteId, siteId), isNull(incidents.resolvedAt)));
 const rendered = async (siteDomain: string) =>
-  (await sent()).map((e) => renderEvent("monitoring", { ...e, site: { id: e.siteId ?? "x", name: "x", domain: siteDomain } }, "Africa/Cairo"));
+  (await sent()).map((e) => renderEvent("monitoring", { ...e, site: { id: e.siteId ?? "x", name: siteDomain, domain: siteDomain } }, "Africa/Cairo"));
 
 describe("retry", () => {
   it("stays quiet after one or two transient failures", async () => {

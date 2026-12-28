@@ -3,6 +3,7 @@ import { db, type Tx } from "@/core/db/client";
 import { events } from "@/core/events/schema";
 import { emitEvent } from "@/core/events/service";
 import { UserError } from "@/core/errors";
+import { runHooks } from "@/core/modules/hooks";
 import type { EventFacts, ProblemInfo } from "@/core/modules/types";
 import type { CurrentUser } from "@/core/permissions/can";
 import { getSettings } from "@/core/settings/service";
@@ -15,7 +16,7 @@ import { notifyPeople } from "./notify";
 import { routeTicket, ticketPeople } from "./people";
 import { ticketComments, ticketEvents, tickets } from "./schema";
 import { findTicket } from "./access";
-import { insertTicket, linkToTicket, logTicket, setStatus, watchersOf } from "./service";
+import { factsOf, insertTicket, linkToTicket, logTicket, saveLink, setStatus, tellModules, watchersOf } from "./service";
 
 /** Alerts about problems that can open a ticket. */
 const TYPES = modules.flatMap((m) => Object.entries(m.events).filter(([, def]) => def.problem).map(([type]) => ({ module: m.key, type })));
@@ -75,7 +76,7 @@ async function openTicket(tx: Tx, { event, info, key }: { event: Event; info: In
   const [fresh] = await tx.select().from(events).where(eq(events.id, event.id)).for("update");
   if (!fresh || fresh.resolvedAt) return;
   const { workspaceId, siteId } = event;
-  const [site] = siteId ? await tx.select({ name: sites.name, domain: sites.domain }).from(sites).where(eq(sites.id, siteId)) : [];
+  const [site] = siteId ? await tx.select({ name: sites.name }).from(sites).where(eq(sites.id, siteId)) : [];
   const [previous] = await tx.select({ id: tickets.id, number: tickets.number }).from(tickets)
     .where(and(eq(tickets.workspaceId, workspaceId), sql`starts_with(${tickets.sourceKey}, ${`${info.key}@`})`)).orderBy(sql`${tickets.number} desc`).limit(1);
   const people = await ticketPeople(tx, workspaceId, siteId);
@@ -88,11 +89,12 @@ async function openTicket(tx: Tx, { event, info, key }: { event: Event; info: In
     title: info.short.slice(0, 200), status: onIt ? "in_progress" : "new", priority: urgent ? "urgent" : "normal",
     description: [info.text, `See more under [${label}](${href}).`, ...(previous ? [`This happened before, see #${previous.number}.`] : [])].join("\n\n"),
   }, null);
-  await notifyPeople(tx, ticket, people, { actorId: null, text: info.text, group: false, about: { kind: "created", title: "The monitor opened" }, news: [{ userId: assigneeId, kind: "assigned", title: "Assigned to you:" }] });
+  await runHooks(tx, workspaceId, "ticketOpened", factsOf(ticket, people), null, null, (l) => saveLink(tx, ticket, null, l));
+  await notifyPeople(tx, ticket, people, { actorId: null, text: info.text, about: { kind: "created", title: "The monitor opened" }, news: [{ userId: assigneeId, kind: "assigned", title: "Assigned to you:" }] });
   if (urgent && source === "monitoring") {
     await emitEvent(tx, {
       workspaceId, module: "tickets", type: "tickets.urgent_ticket", siteId: siteId ?? undefined, dedupeKey: `tickets.urgent:${ticket.id}`,
-      payload: { number: ticket.number, title: ticket.title, site: site?.domain ?? null, text: info.text, assignee: people.find((p) => p.id === assigneeId)?.name ?? null },
+      payload: { number: ticket.number, title: ticket.title, site: site?.name ?? null, text: info.text, assignee: people.find((p) => p.id === assigneeId)?.name ?? null },
     });
   }
 }
@@ -104,6 +106,7 @@ async function follow(tx: Tx, ticketId: string, event: Event) {
   const worse = event.severity === "critical" && t.priority !== "urgent" && t.status !== "done";
   await tx.update(tickets).set({ sourceEventId: event.id, ...(worse && { priority: "urgent" as const }) }).where(eq(tickets.id, ticketId));
   if (!worse) return;
+  await tellModules(tx, t, { ...t, priority: "urgent" }, await ticketPeople(tx, t.workspaceId, t.siteId), null);
   await tx.insert(ticketEvents).values({ workspaceId: t.workspaceId, ticketId, kind: "priority", value: "urgent" });
   await logTicket(tx, t, null, "ticket.update", { priority: { from: t.priority, to: "urgent" } });
 }
@@ -126,8 +129,10 @@ async function closeTicket(id: string, event: Event, now: Date) {
     await tx.insert(ticketComments).values({ workspaceId: t.workspaceId, ticketId: id, body: info.solved(event.resolvedAt!) });
     if (t.status === "done") return;
     const done = await setStatus(tx, t, null, "done");
+    const people = await ticketPeople(tx, t.workspaceId, t.siteId);
+    await tellModules(tx, t, done, people, null);
     const news = (await watchersOf(tx, id)).map((userId) => ({ userId, kind: "status" as const, title: "Solved:" }));
-    if (news.length) await notifyPeople(tx, done, await ticketPeople(tx, t.workspaceId, t.siteId), { actorId: null, news, text: info.solved(event.resolvedAt!), group: false });
+    if (news.length) await notifyPeople(tx, done, people, { actorId: null, news, text: info.solved(event.resolvedAt!) });
   });
 }
 
@@ -145,7 +150,8 @@ export async function takeTicket(tx: Tx, user: CurrentUser, event: EventFacts) {
     await tx.insert(ticketEvents).values({ workspaceId: t.workspaceId, ticketId: t.id, actorId: user.id, kind: "assignee", value: user.id });
     await logTicket(tx, t, { id: user.id, label: user.email, ip: user.ip }, "ticket.assign", { assignee: { from: t.assigneeId, to: user.id } });
   }
-  if (t.status === "new") await setStatus(tx, { ...t, assigneeId: user.id }, user, "in_progress");
+  const taken = { ...t, assigneeId: user.id };
+  await tellModules(tx, t, t.status === "new" ? await setStatus(tx, taken, user, "in_progress") : taken, people, user);
 }
 
 /** Someone's ticket is about a problem that is open: from now on it is the ticket of that problem, and ends with it. When the problem has one already, they point at each other. */

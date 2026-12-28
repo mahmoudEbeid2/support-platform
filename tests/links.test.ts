@@ -252,7 +252,7 @@ describe("saved links", () => {
     expect((await ticketChoices(designer)).map((c) => c.number)).toEqual([t.number]);
     const { version } = await addLink(designer, { siteId: site.id, type: "design", name: "Homepage", url }, { ticket: t, also: (tx, l, v) => linkToTicket(tx, designer, t.id, { kind: "link", refId: v.id, title: `${l.name} v${v.number}`, href: "/x" }) });
     expect(version.ticketNumber).toBe(t.number);
-    expect((await getTicket(owner, t.number)).links.map((l) => l.title)).toEqual(["Homepage v1"]);
+    expect((await getTicket(owner, t.number)).links.map((l) => l.title)).toEqual(["#one.example.com", "Homepage v1"]);
     // Changing the name keeps what the form didn't have.
     await db.update(links).set({ sourceAccountId: other.id, isPinned: true }).where(eq(links.id, version.linkId));
     await updateLink(designer, version.linkId, { siteId: site.id, type: "design", name: "Home" });

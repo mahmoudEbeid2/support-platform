@@ -9,7 +9,9 @@ import { removeFile } from "@/core/files/store";
 import { unreadAbout, unreadSubjects } from "@/core/inbox/service";
 import { signal } from "@/core/live/signal";
 import { runHooks } from "@/core/modules/hooks";
-import { authorize, can, type CurrentUser } from "@/core/permissions/can";
+import type { TicketFacts } from "@/core/modules/types";
+import type { Member } from "@/core/recipients/people";
+import { authorize, can, canEverywhere, type CurrentUser } from "@/core/permissions/can";
 import { siteScope } from "@/core/permissions/scope";
 import { iconSrc } from "@/core/sites/icons";
 import { siteIcons, sites } from "@/core/sites/schema";
@@ -19,7 +21,7 @@ import { optionalUuid, uuid } from "@/core/validation";
 import { findTicket, mayDo, ticketScope } from "./access";
 import { MAX_LABEL, MAX_LABELS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "./constants";
 import { dropWaitingEmails, notifyPeople, turnOf, type NewsKind, type Ticket } from "./notify";
-import { routeTicket, ticketPeople, type Person } from "./people";
+import { findRoute, routeTicket, ticketPeople, type Person } from "./people";
 import { ticketAttachments, ticketComments, ticketCounters, ticketEvents, ticketLinks, tickets, ticketWatchers } from "./schema";
 
 /* ---------- Reading ---------- */
@@ -97,7 +99,7 @@ export async function getTicket(user: CurrentUser, number: number) {
     requester: personOf(t.requesterId),
     waitingOn: personOf(t.waitingOnUserId),
     files: filesOf(null),
-    labels: t.labels, labelOptions, links,
+    labels: t.labels, labelOptions, links: links.filter((l) => l.kind !== "chat" || (t.siteId ? can(user, "chat.read", { siteId: t.siteId }) : canEverywhere(user, "chat.read"))),
     watchers: watching.map((w) => personOf(w.id)!),
     entries: [
       ...comments.map((c) => ({ kind: "comment" as const, id: c.id, at: c.createdAt, author: nameOf(c.authorId), body: c.body, internal: c.internal, deleted: c.deletedAt ? { by: nameOf(c.deletedBy) } : null, files: filesOf(c.id) })),
@@ -209,7 +211,6 @@ export type NewTicket = Pick<TicketFields, "type" | "title"> & Partial<TicketFie
 
 export interface TicketLink { kind: string; refId: string; title: string; href: string }
 
-/** `also`: what else has to be saved with it, or not at all. */
 /** The tickets something else can be about: the open ones, and what was finished in the last month. */
 export async function ticketChoices(user: CurrentUser) {
   if (!can(user, "tickets.read")) return [];
@@ -222,11 +223,17 @@ export async function ticketChoices(user: CurrentUser) {
 }
 
 /** Shows on the ticket what was made for it. */
-export async function linkToTicket(tx: Tx, user: CurrentUser, ticketId: string, link: TicketLink) {
-  await tx.insert(ticketLinks).values({ ...link, workspaceId: user.workspace.id, ticketId, createdBy: user.id }).onConflictDoNothing();
+export const linkToTicket = async (tx: Tx, user: CurrentUser, ticketId: string, link: TicketLink): Promise<void> => void await saveLink(tx, { id: ticketId, workspaceId: user.workspace.id }, user.id, link);
+export const saveLink = (tx: Tx, t: Pick<Ticket, "id" | "workspaceId">, createdBy: string | null, link: TicketLink) => tx.insert(ticketLinks).values({ ...link, workspaceId: t.workspaceId, ticketId: t.id, createdBy }).onConflictDoNothing();
+
+/** For the channel of a site. Null for people who don't see its tickets. */
+export async function countOpenTickets(user: CurrentUser, siteId: string) {
+  if (!mayDo(user, "read", siteId)) return null;
+  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(tickets).where(and(ticketScope(user), eq(tickets.siteId, siteId), ne(tickets.status, "done")));
+  return row!.n;
 }
 
-export async function createTicket(user: CurrentUser, input: NewTicket, { links = [], also }: { links?: TicketLink[]; also?: (tx: Tx, ticket: Ticket) => Promise<void> } = {}) {
+export async function createTicket(user: CurrentUser, input: NewTicket, { links = [] }: { links?: TicketLink[] } = {}) {
   const { files, ...data } = ticketInput.parse(input);
   if (!mayDo(user, "create", data.siteId)) throw data.siteId || !can(user, "tickets.create") ? new ForbiddenError() : new UserError("Choose a site.");
   const workspaceId = user.workspace.id;
@@ -234,14 +241,15 @@ export async function createTicket(user: CurrentUser, input: NewTicket, { links 
     if (data.siteId) await assertSite(tx, user, data.siteId);
     const people = await ticketPeople(tx, workspaceId, data.siteId);
     if (data.assigneeId && !people.some((p) => p.id === data.assigneeId)) throw new UserError("This person can't open tickets of this site.");
-    const assigneeId = data.assigneeId ?? (await routeTicket(tx, workspaceId, data.siteId, data.type, people));
+    const route = data.assigneeId ? { id: data.assigneeId, anyone: false } : await findRoute(tx, workspaceId, data.siteId, data.type, people);
+    const assigneeId = route.id;
     const ticket = await insertTicket(tx, { ...data, labels: await sameSpelling(tx, workspaceId, data.labels), workspaceId, assigneeId, requesterId: user.id }, actorOf(user));
     await attach(tx, user, files, ticket.id, null);
     if (links.length) await tx.insert(ticketLinks).values(links.map((l) => ({ ...l, workspaceId, ticketId: ticket.id, createdBy: user.id })));
-    await also?.(tx, ticket);
     const me = user.name || user.email;
+    await runHooks(tx, workspaceId, "ticketOpened", factsOf(ticket, people), { id: user.id, name: me }, links.find((l) => l.kind === "chat")?.refId ?? null, (l) => saveLink(tx, ticket, user.id, l));
     await notifyPeople(tx, ticket, people, {
-      actorId: user.id, text: ticket.description, group: false, about: { kind: "created", title: `${me} opened` },
+      actorId: user.id, text: ticket.description, anyone: route.anyone, about: { kind: "created", title: `${me} opened` },
       news: [
         { userId: assigneeId, kind: "assigned", title: `${me} asked you for` },
         ...findMentions(ticket.description, people).map((userId) => ({ userId, kind: "mention" as const, title: `${me} mentioned you in` })),
@@ -274,11 +282,12 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
       [ticket] = (await tx.update(tickets).set({ updatedAt: new Date() }).where(eq(tickets.id, before.id)).returning()) as [Ticket];
     }
     await tellPages(tx, ticket);
+    await tellModules(tx, before, ticket, people, user);
     await dropWaitingEmails(tx, ticket.id, user.email);
     const me = user.name || user.email;
     const involved = [ticket.requesterId, ticket.assigneeId, ticket.waitingOnUserId, ...authors, ...(await watchersOf(tx, ticket.id))];
     await notifyPeople(tx, ticket, people, {
-      actorId: user.id, text: body || `${files.length} file${files.length === 1 ? "" : "s"}`, group: true, about: { kind: "reply", title: `${me} replied on` },
+      actorId: user.id, text: body || `${files.length} file${files.length === 1 ? "" : "s"}`, about: { kind: "reply", title: `${me} replied on` },
       news: [
         ...involved.map((userId) => ({ userId, kind: "reply" as NewsKind, title: `${me} replied on` })),
         ...(sendBack ? [{ userId: ticket.waitingOnUserId, kind: "turn" as const, title: `${me} is waiting for you on` }] : []),
@@ -288,6 +297,15 @@ export async function replyToTicket(user: CurrentUser, number: number, input: z.
     return ticket;
   });
 }
+
+/** For the other modules. `people`: who can open it. */
+export const factsOf = (t: Ticket, people: Member[]): TicketFacts => ({
+  id: t.id, workspaceId: t.workspaceId, siteId: t.siteId, number: t.number, title: t.title, status: t.status, priority: t.priority, type: t.type,
+  assignee: people.find((p) => p.id === t.assigneeId)?.name ?? null, standIn: t.assigneeId ?? people.find((p) => p.isOwner)?.id ?? null,
+});
+/** After every change, once: what it was, and what it is now. */
+export const tellModules = (tx: Tx, before: Ticket, after: Ticket, people: Member[], user: CurrentUser | null) =>
+  runHooks(tx, after.workspaceId, "ticketChanged", factsOf(after, people), user && { id: user.id, name: user.name || user.email }, after.status === "done" && before.status !== "done");
 
 /** Something the app found out, for the team: the client doesn't see it, and nobody is told. */
 export async function addSystemNote(user: CurrentUser, number: number, body: string) {
@@ -391,10 +409,14 @@ export async function updateTicket(user: CurrentUser, number: number, input: z.i
       ticket = changed;
     }
     await tellPages(tx, ticket);
+    await tellModules(tx, before, ticket, people, user);
     await dropWaitingEmails(tx, ticket.id, user.email);
     const about = ticket.status === before.status ? undefined : { kind: "status" as const, title: `${me} ${STATUS_NEWS[ticket.status]}` };
     if (about) news.push(...(await watchersOf(tx, ticket.id)).map((userId) => ({ userId, ...about })));
-    await notifyPeople(tx, ticket, people, { actorId: user.id, news, text: "", group: true, about });
+    // Whoever asked for it hears that it is done, also without following it.
+    if (about && ticket.status === "done") news.push({ userId: ticket.requesterId, ...about });
+    await notifyPeople(tx, ticket, people, { actorId: user.id, news, text: "", about });
+    if (ticket.priority === "urgent" && before.priority !== "urgent" && ticket.status !== "done") await notifyPeople(tx, ticket, people, { actorId: user.id, news: [], text: ticket.description, about: { kind: "raised", title: `${me} made it urgent:` } });
     return ticket;
   });
 }

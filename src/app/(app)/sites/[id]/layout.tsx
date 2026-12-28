@@ -50,6 +50,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
               {live && summary && <SiteBadge {...summary} />}
               <LifecycleBadge site={site} />
             </div>
+            {site.discovery?.title && site.discovery.title !== site.name && <p dir="auto" title={site.discovery.title} className="type-hint line-clamp-1 text-start text-hint">{site.discovery.title}</p>}
             <div className="flex flex-wrap items-center gap-x-2 text-muted">
               <a href={site.url} target="_blank" rel="noreferrer" className={`${textLink} inline-flex items-center gap-1 wrap-anywhere`}>{site.domain} <ExternalLink size={14} aria-hidden className="shrink-0" /><span className="sr-only"> (opens the site)</span></a>
               <span>· {platformName(site)}</span>

@@ -18,7 +18,7 @@ import { looksSecret } from "@/modules/chat/constants";
 import { getChatFile, uploadChatFile } from "@/modules/chat/files";
 import { chatLive } from "@/modules/chat/live";
 import { chatAttachments, chatMessages } from "@/modules/chat/schema";
-import { addNote, changesAfter, deleteMessage, editMessage, getMessage, listChannels, listMessages, markChannelRead, react, searchMessages, sendMessage, tellTyping, unreadByChannel } from "@/modules/chat/service";
+import { changesAfter, deleteMessage, editMessage, getMessage, listChannels, listMessages, markChannelRead, react, searchMessages, sendMessage, tellTyping, unreadByChannel } from "@/modules/chat/service";
 import { mayDo as mayTicket } from "@/modules/tickets/access";
 import { copyToTicket, getFile } from "@/modules/tickets/files";
 import { createTicket, getTicket, replyToTicket } from "@/modules/tickets/service";
@@ -144,9 +144,7 @@ describe("a ticket from a message", () => {
     const { files } = await getMessage(limited, m.id);
     const copy = await copyToTicket(owner, files[0]!);
     const links = [{ kind: "chat", refId: m.id, title: "Chat message in one.example.com", href: `/chat/${mine!.id}?m=${m.seq}` }];
-    // Nothing is left behind when one part fails.
-    await expect(createTicket(owner, { type: "design", title: "Logo", siteId: mine!.id }, { links, also: () => Promise.reject(new Error("no")) })).rejects.toThrow("no");
-    const t = await createTicket(owner, { type: "design", title: "Logo", siteId: mine!.id, files: [copy.id] }, { links, also: (tx, ticket) => addNote(tx, owner, mine!.id, `opened ticket #${ticket.number} from a message`, m.id) });
+    const t = await createTicket(owner, { type: "design", title: "Logo", siteId: mine!.id, files: [copy.id] }, { links });
     const view = await getTicket(owner, t.number);
     expect(view.links).toMatchObject([{ kind: "chat", href: links[0]!.href }]);
     // Deleting the message leaves the ticket whole.
@@ -154,7 +152,7 @@ describe("a ticket from a message", () => {
     const file = await getFile(owner, view.files[0]!.id);
     expect(await new Response(await readFileStream(file!.storageKey)).arrayBuffer()).toHaveProperty("byteLength", png.length);
     const last = (await listMessages(dev, mine!.id)).messages.at(-1)!;
-    expect(last).toMatchObject({ kind: "note", body: `opened ticket #${t.number} from a message`, replyTo: { text: null } });
+    expect(last).toMatchObject({ kind: "note", body: `[#${t.number}](/tickets/${t.number}) New ticket`, data: { type: "ticket", number: t.number, title: "Logo", status: "new" }, replyTo: { text: null } });
     // A note is not something to read.
     expect(await unreadByChannel(dev)).toEqual({});
   });
@@ -257,7 +255,10 @@ describe("the live stream", () => {
     await a.until(() => a.bodies().length === 2);
     await b.until(() => b.bodies().length === 1);
     expect([a.bodies(), b.bodies()]).toEqual([["to both", "to one"], ["to both"]]);
-    expect(a.heard.filter((e) => e.event === "unread").at(-1)!.data).toEqual({ [mine!.id]: 1, [other!.id]: 1 });
+    const unread = () => a.heard.filter((e) => e.event === "unread").at(-1)!.data;
+    // The count comes after the messages.
+    await a.until(() => Object.keys(unread() as object).length === 2);
+    expect(unread()).toEqual({ [mine!.id]: 1, [other!.id]: 1 });
     a.close();
     b.close();
     await a.until(a.ended);

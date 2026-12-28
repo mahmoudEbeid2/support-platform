@@ -256,7 +256,7 @@ describe("getting the data", () => {
     await run(ids[0]!);
     expect(await inbox()).toEqual([]);
     await Promise.all([run(ids[1]!), run(ids[2]!)]);
-    expect(await inbox()).toMatchObject([{ title: "Site data ready", body: "3 imported sites", href: "/sites", siteId: null }]);
+    expect(await inbox()).toMatchObject([{ title: "Data ready for 3 sites", body: "3 imported sites", href: "/sites", siteId: null }]);
   });
 });
 

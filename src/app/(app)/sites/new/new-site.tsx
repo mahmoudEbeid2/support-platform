@@ -6,7 +6,7 @@ import type { Discovery } from "@/core/sites/discovery";
 import { Card, Field, Input, Notice, textLink } from "@/ui/kit";
 import { SiteForm, type SiteFormProps } from "../site-form";
 
-type Result = { domain: string; discovery: Discovery };
+type Result = { domain: string; name: string; discovery: Discovery };
 const WAIT_MS = 600;
 /** Good enough to start looking. The server decides. */
 const LOOKS_RIGHT = /^(?:https?:\/\/)?(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}[\p{L}\p{N}-]+\.?(?:[/?#:].*)?$/iu;
@@ -75,7 +75,7 @@ export function NewSite(options: Pick<SiteFormProps, "clients" | "people" | "int
           {...options}
           discovery={d}
           values={{
-            name: (d.title ?? result.domain).slice(0, 120), domain: result.domain, url: d.url, clientId: null, sitemapUrl: d.sitemapUrl,
+            name: result.name, domain: result.domain, url: d.url, clientId: null, sitemapUrl: d.sitemapUrl,
             platform: d.platform, hasWoocommerce: d.hasWoocommerce, externalId: null, notes: "", links: [], access: [],
           }}
         />

@@ -1,8 +1,9 @@
-import { bigint, index, integer, pgTable, primaryKey, text, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, index, integer, jsonb, pgTable, primaryKey, text, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
+import type { NoteData } from "./constants";
 
 /** Counts every change of a workspace's chat. Its row is locked until the change is saved, so nobody ever sees 8 before 7. */
 export const chatCounters = pgTable("chat_counters", {
@@ -28,6 +29,8 @@ export const chatMessages = pgTable(
       .references(() => users.id),
     /** Markdown. Empty after it was deleted. */
     body: text().notNull(),
+    /** Of a note: what it is about, as it is now. The body says it too, in words. */
+    data: jsonb().$type<NoteData>(),
     replyToId: uuid().references((): AnyPgColumn => chatMessages.id),
     editedAt: ts(),
     deletedAt: ts(),

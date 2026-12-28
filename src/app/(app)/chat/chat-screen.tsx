@@ -1,22 +1,28 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MAX_MESSAGE } from "@/modules/chat/constants";
 import type { MessageView } from "@/modules/chat/service";
 import { ChatView, type ChatViewProps } from "@/modules/chat/ui/chat-view";
 import { knownLinks, LinkCard } from "@/modules/links/ui/link-card";
+import { TicketChatCard, TicketDoneLine } from "@/modules/tickets/ui/chat-card";
 import { NewTicketDialog, type TicketStart } from "@/modules/tickets/ui/new-ticket";
 import { readLogin, readMailboxes } from "@/modules/vault/paste";
 import { AccountDialog } from "@/modules/vault/ui/account-dialog";
 import { ImportMailboxes } from "@/modules/vault/ui/mailbox-dialog";
+import { useLive } from "@/ui/live-feed";
 import { toast } from "@/ui/toast";
 import { linkContextAction } from "../links/actions";
 import { AddLinkDialog } from "../links/link-dialogs";
 import { prepareTicketAction, saveContextAction, turnIntoTicketAction } from "./actions";
 
 /** The chat together with what it opens from the other modules. */
-export function ChatScreen({ mayTicket, maySave, mayLink, ...chat }: Omit<ChatViewProps, "ticket" | "save" | "cards"> & { mayTicket: boolean; maySave: boolean; /** Keep a link with the links of the site. */ mayLink: boolean }) {
+export function ChatScreen({ mayTicket, maySave, mayLink, ...chat }: Omit<ChatViewProps, "ticket" | "save" | "cards" | "note"> & { mayTicket: boolean; maySave: boolean; /** Keep a link with the links of the site. */ mayLink: boolean }) {
   const { siteId } = chat.channel;
+  const router = useRouter();
+  // The number of open tickets.
+  useLive("chat", (m: MessageView) => m.data && m.channel === chat.channel.key && router.refresh());
   const [url, setUrl] = useState<string | null>(null);
   return (
     <>
@@ -24,6 +30,7 @@ export function ChatScreen({ mayTicket, maySave, mayLink, ...chat }: Omit<ChatVi
         {...chat}
         ticket={mayTicket ? (m, close) => <TurnIntoTicket key={m.id} message={m} siteId={siteId} close={close} /> : null}
         save={maySave ? (text, close, saved) => <SaveSecret text={text} siteId={siteId} close={close} saved={saved} /> : null}
+        note={(d, time) => (d.type === "ticket" ? <TicketChatCard {...d} time={time} /> : <TicketDoneLine {...d} time={time} />)}
         cards={(m) => knownLinks(m.body).map((u) => <LinkCard key={u} url={u} onSave={mayLink && siteId ? () => setUrl(u) : null} />)}
       />
       {url && siteId && <SaveLink key={url} url={url} siteId={siteId} close={() => setUrl(null)} />}

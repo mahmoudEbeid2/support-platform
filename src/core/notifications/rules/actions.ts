@@ -4,7 +4,7 @@ import { errorMessage, mutate, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import { uuid } from "@/core/validation";
 import type { Channel, NewsCategory } from "../categories";
-import { deleteOverride, deleteRule, previewRecipients, saveOverride, saveQuietHours, saveRule, setMute, switchRule } from "./service";
+import { deleteOverride, deleteRule, previewRecipients, resetRule, saveOverride, saveQuietHours, saveRule, setMute, switchRule } from "./service";
 
 const list = (fd: FormData, key: string) => fd.getAll(key).map(String);
 /** The pickers write their choice as JSON. The service checks it. */
@@ -30,6 +30,10 @@ export async function saveRuleAction(id: string | null, _: FormState, fd: FormDa
 
 export async function deleteRuleAction(id: string) {
   return mutate(async () => deleteRule(await requireUser(), uuid.parse(id)));
+}
+
+export async function resetRuleAction(id: string) {
+  return mutate(async () => resetRule(await requireUser(), uuid.parse(id)));
 }
 
 export async function switchRuleAction(id: string, change: Parameters<typeof switchRule>[2]) {

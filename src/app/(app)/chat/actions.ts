@@ -8,7 +8,7 @@ import { vaultProblem } from "@/core/secrets/crypto";
 import { getSite } from "@/core/sites/service";
 import { uuid } from "@/core/validation";
 import { messagePath } from "@/modules/chat/constants";
-import { addNote, getMessage } from "@/modules/chat/service";
+import { getMessage } from "@/modules/chat/service";
 import { copyToTicket } from "@/modules/tickets/files";
 import { newTicketOf } from "@/modules/tickets/form";
 import { createTicket, newTicketOptions } from "@/modules/tickets/service";
@@ -37,8 +37,7 @@ export async function turnIntoTicketAction(messageId: string, _: FormState, fd: 
     const user = await requireUser();
     const m = await getMessage(user, messageId);
     const ticket = await createTicket(user, newTicketOf(fd), {
-      links: [{ kind: "chat", refId: m.id, title: `Chat message in ${m.channel.name}`, href: messagePath(m.siteId, m.seq) }],
-      also: (tx, t) => addNote(tx, user, m.siteId, `opened ticket #${t.number} from a message`, m.id),
+      links: [{ kind: "chat", refId: m.id, title: `#${m.channel.name}`, href: messagePath(m.siteId, m.seq) }],
     });
     return String(ticket.number);
   });

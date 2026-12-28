@@ -17,7 +17,7 @@ export default async function EditSitePage({ params }: PageProps<"/sites/[id]/ed
       values={{
         name, domain, url, clientId, sitemapUrl, platform, hasWoocommerce, externalId, notes,
         links: site.links.map((l) => ({ type: l.type, label: l.label, url: l.url, color: l.color })),
-        access: site.access.map((a) => ({ userId: a.userId, responsibility: a.responsibility })),
+        access: site.access.map((a) => ({ userId: a.userId, responsibilities: a.responsibilities })),
       }}
     />
   );

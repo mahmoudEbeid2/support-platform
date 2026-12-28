@@ -17,7 +17,7 @@ import { Tooltip } from "@/ui/tooltip";
 
 const time = (at: string, timeZone: string) => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 
-export function Message({ message: m, first, marked, tz, people, mayWrite, touch, cards, onReply, onTicket, onJump }: {
+export function Message({ message: m, first, marked, tz, people, mayWrite, touch, cards, note, onReply, onTicket, onJump }: {
   message: MessageView;
   /** Shows who wrote it. The next ones of the same person don't. */
   first: boolean;
@@ -30,6 +30,8 @@ export function Message({ message: m, first, marked, tz, people, mayWrite, touch
   touch: boolean;
   /** What the text is about, under it. */
   cards?: (m: MessageView) => ReactNode;
+  /** What the app wrote, as a card. */
+  note?: (data: NonNullable<MessageView["data"]>, time: string) => ReactNode;
   onReply: () => void;
   onTicket: (() => void) | null;
   onJump: (seq: number) => void;
@@ -39,6 +41,15 @@ export function Message({ message: m, first, marked, tz, people, mayWrite, touch
   const names = people.map((p) => p.name);
   const tell = (result: { error?: string }) => void (result.error && toast.error(result.error));
   const react = async (emoji: string) => tell(await reactAction(m.id, emoji));
+  if (m.kind === "note" && m.data && note) {
+    const line = m.data.type === "ticket_done";
+    return (
+      <li id={`m${m.seq}`} className={cn("px-4 py-2", line ? "type-hint text-center text-muted" : "sm:ps-14", marked && "bg-surface-2 ring-1 ring-brand ring-inset")}>
+        {m.replyTo && !line && <button type="button" onClick={() => onJump(m.replyTo!.seq)} className="type-hint mb-1 flex max-w-full items-center gap-1.5 text-muted hover:text-fg"><Reply size={12} aria-hidden className="shrink-0" /> <span className="truncate">From a message of {m.replyTo.name}</span></button>}
+        {note(m.data, time(m.at, tz))}
+      </li>
+    );
+  }
   if (m.kind === "note") {
     return (
       <li id={`m${m.seq}`} className={cn("type-hint flex flex-wrap items-center justify-center gap-x-1.5 px-4 py-2 text-center text-hint [&_p]:text-muted", marked && "bg-surface-2")}>

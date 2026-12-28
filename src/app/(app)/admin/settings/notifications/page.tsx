@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Fragment } from "react";
 import { requirePage } from "@/core/auth/session";
 import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITY_LABELS } from "@/core/notifications/categories";
-import { deleteOverrideAction, deleteRuleAction } from "@/core/notifications/rules/actions";
+import { deleteOverrideAction, deleteRuleAction, resetRuleAction } from "@/core/notifications/rules/actions";
 import { pushSettings } from "@/core/push/keys";
 import { listRules, ruleOptions, usedCategories, type RuleView } from "@/core/notifications/rules/service";
 import { ActionButton } from "@/ui/form";
@@ -45,6 +45,7 @@ export default async function NotificationRulesPage() {
                       <p className="type-label">{r.name || CATEGORY_LABELS[c].label}{r.name && i === 0 && <span className="type-hint block font-normal text-hint">{CATEGORY_LABELS[c].label}</span>}</p>
                       <p className="type-hint text-muted">{about(r) ?? CATEGORY_LABELS[c].hint}</p>
                       {!r.enabled && <Badge tone="off">Off</Badge>}
+                      {r.changed && <p className="type-hint flex flex-wrap items-center gap-x-1.5 text-muted">Your version differs from the default · <ActionButton variant="ghost" className="h-6 px-1.5 text-brand" action={resetRuleAction.bind(null, r.id)} done="It is the default again." title="Reset to default?" confirm={`"${label(r)}" goes back to how we set it up. Your changes to it are gone.`}>Reset to default</ActionButton></p>}
                       {r.siteScope === "sites" && <Badge>{r.siteIds.length === 1 ? (options.sites.find((s) => s.id === r.siteIds[0])?.name ?? "1 site") : `${r.siteIds.length} sites`}</Badge>}
                       {r.maxDays && <Badge>{r.maxDays} days before</Badge>}
                       {r.escalateMinutes && <div className="type-hint flex flex-wrap items-center gap-1.5 text-muted">After {minutes(r.escalateMinutes)}: <TargetChips targets={r.escalateTargets} names={options} /></div>}
