@@ -38,7 +38,9 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
     { key: "core.clients.manage", label: "Add and edit clients", siteScoped: false },
     { key: "core.sites.read", label: "View sites", siteScoped: true },
     { key: "core.sites.write", label: "Add and edit sites", siteScoped: true },
-    { key: "core.sites.delete", label: "Archive and restore sites", siteScoped: true },
+    { key: "core.sites.archive", label: "Archive and restore sites", siteScoped: true },
+    // Until release 0032 this one was for archiving, so roles can still hold it. `ownerOnly` makes that worth nothing.
+    { key: "core.sites.delete", label: "Delete archived sites permanently", siteScoped: true, ownerOnly: true },
     { key: "core.sites.internal", label: "View internal notes, links and team", siteScoped: true },
     { key: "core.activity.read", label: "View activity log", siteScoped: false },
     { key: "core.settings.manage", label: "Manage settings", siteScoped: false },
@@ -51,7 +53,7 @@ export const coreManifest: ModuleManifest<CoreSettings> = {
   defaultGrants: {
     admin: [
       "core.users.manage", "core.roles.manage", "core.clients.read", "core.clients.manage",
-      "core.sites.read", "core.sites.write", "core.sites.delete", "core.sites.internal",
+      "core.sites.read", "core.sites.write", "core.sites.archive", "core.sites.internal",
       "core.activity.read", "core.settings.manage", "settings.email", "teams.manage", "core.jobs.read", "core.jobs.run", "core.jobs.manage",
     ],
     developer: [

@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { db } from "@/core/db/client";
 import { getSettings } from "@/core/settings/service";
 import { refreshSiteDataAction } from "@/core/sites/actions";
+import { openDeletion, previewDeletion } from "@/core/sites/deletion/service";
 import { changedChecks } from "@/modules/monitoring/checks/changed";
 import { getContactInfo } from "@/modules/monitoring/contact/service";
 import { getSiteMonitoring } from "@/modules/monitoring/service";
@@ -26,6 +27,9 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
   const [reminders, defaults] = await Promise.all([may("worklog.manage") ? getSiteReminders(user, site.id) : null, getSettings<WorklogSettings>(db, user.workspace.id, "worklog")]);
   const options = site.archivedAt ? null : await siteFormOptions(user, site);
   const changed = changedChecks(data.switches, data.config, data.defaults);
+  const canDelete = !!site.archivedAt && user.isOwner && may("core.sites.delete");
+  const deleting = canDelete ? await openDeletion(site.id) : null;
+  const deletion = canDelete && !deleting ? await previewDeletion(user, site.id) : null;
   return (
     <div className="grid grid-cols-1 gap-4">
       <Question
@@ -43,7 +47,7 @@ export default async function SiteSettingsPage({ params }: PageProps<"/sites/[id
         </Card>
       )}
       {reminders && <SiteRemindersCard siteId={site.id} own={reminders} defaults={defaults} />}
-      <DangerZone siteId={site.id} status={site.status} archived={!!site.archivedAt} canWrite={may("core.sites.write")} canArchive={may("core.sites.delete")} />
+      <DangerZone siteId={site.id} status={site.status} archived={!!site.archivedAt} canWrite={may("core.sites.write")} canArchive={may("core.sites.archive")} deleting={deleting} deletion={deletion} domain={site.domain} />
     </div>
   );
 }

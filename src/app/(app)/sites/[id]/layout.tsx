@@ -71,7 +71,7 @@ export default async function SiteLayout({ params, children }: LayoutProps<"/sit
         <div className="flex flex-wrap items-center gap-2">
           <SiteMenu
             siteId={id} status={site.status} stage={site.stage} archived={!!site.archivedAt} canRun={run}
-            canWrite={can(user, "core.sites.write", resource)} canArchive={can(user, "core.sites.delete", resource)}
+            canWrite={can(user, "core.sites.write", resource)} canArchive={can(user, "core.sites.archive", resource)}
           />
           {!site.archivedAt && can(user, "monitoring.reach", resource) && <ReallyDown siteId={id} look={lookNowAction.bind(null, id, null)} report={run ? runJobAction.bind(null, "monitoring.uptime", id) : undefined} />}
           {run && <ActionButton variant="primary" action={runJobAction.bind(null, "monitoring.uptime", id)} done="Queued. The new result shows here in a moment.">Check now</ActionButton>}

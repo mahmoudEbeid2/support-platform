@@ -15,7 +15,7 @@ export async function getRole(ex: Executor, workspaceId: string, roleId: string)
   const [role] = await ex.select().from(roles).where(and(eq(roles.id, roleId), eq(roles.workspaceId, workspaceId)));
   if (!role) throw new UserError("Role not found.");
   const perms = await ex.select().from(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-  return { ...role, permissions: perms.map((p) => p.permission) };
+  return { ...role, permissions: perms.map((p) => p.permission).filter((p) => !permissionDefs.get(p)?.ownerOnly) };
 }
 
 /** Nobody can hand out more than they have themselves. */
@@ -51,7 +51,7 @@ export const roleInput = z
   .object({
     name: z.string().trim().min(1, "Enter a name").max(60),
     siteScope: z.enum(["all", "assigned"]),
-    permissions: z.array(z.string().refine((p) => permissionDefs.has(p), "Unknown permission")),
+    permissions: z.array(z.string().refine((p) => permissionDefs.has(p), "Unknown permission").refine((p) => !permissionDefs.get(p)?.ownerOnly, "Only Owners can have this permission")),
   })
   .refine((r) => r.siteScope === "all" || r.permissions.every((p) => permissionDefs.get(p)?.siteScoped), {
     message: "Roles limited to assigned sites can't have workspace-wide permissions.",

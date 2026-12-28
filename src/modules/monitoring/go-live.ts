@@ -4,7 +4,8 @@ import { events } from "@/core/events/schema";
 import { closeEvents } from "@/core/events/service";
 import type { ModuleHooks } from "@/core/modules/types";
 import { BLOCKED, DOWN_KINDS } from "./checks/meta";
-import { baselines, checkState, incidents, siteState, snapshots } from "./schema";
+import { baselines, checkState, incidents, reachChecks, siteState, snapshots } from "./schema";
+import { siteData } from "./site-data";
 
 /**
  * Nobody was told about what broke while the site wasn't live. That is closed
@@ -35,4 +36,4 @@ async function siteLive(tx: Tx, { id: siteId, workspaceId }: { id: string; works
   if (wasDown || wasBlocked) await tx.update(siteState).set({ ...(wasDown && { downSince: null }), ...(wasBlocked && { blockedSince: null }), status: "unknown" }).where(eq(siteState.siteId, siteId));
 }
 
-export const monitoringHooks: ModuleHooks = { key: "monitoring", siteLive };
+export const monitoringHooks: ModuleHooks = { key: "monitoring", siteLive, siteData, ticketsDeleted: (tx, ids) => tx.update(reachChecks).set({ ticketId: null }).where(inArray(reachChecks.ticketId, ids)) };

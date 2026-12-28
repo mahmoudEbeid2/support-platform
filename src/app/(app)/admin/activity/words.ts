@@ -70,6 +70,7 @@ export const ACTIONS: Record<string, string> = {
   "site.resume": "resumed the site",
   "site.archive": "archived the site",
   "site.restore": "restored the site",
+  "site.delete": "deleted",
   "ticket.attach": "tied to a problem the ticket",
   "ticket.create": "opened the ticket",
   "ticket.assign": "assigned the ticket",
@@ -139,7 +140,10 @@ export const ACTIONS: Record<string, string> = {
 /** The person did it to themselves or to everything, so a target would only repeat it. */
 const NO_TARGET = /^(auth\.|account\.|settings\.|site\.import$|user\.(seed|invite_accept)$)/;
 
-export const describeAction = (action: string) => ({ text: ACTIONS[action] ?? action, showsTarget: !NO_TARGET.test(action) });
+/** What comes after the target. */
+const AFTER: Record<string, string> = { "site.delete": "permanently" };
+
+export const describeAction = (action: string) => ({ text: ACTIONS[action] ?? action, showsTarget: !NO_TARGET.test(action), ...(AFTER[action] && { after: AFTER[action] }) });
 
 /** For the filter. The value is what the action starts with. */
 export const AREAS = [

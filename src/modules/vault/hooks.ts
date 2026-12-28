@@ -1,12 +1,12 @@
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, countDistinct, eq, inArray, isNull, ne } from "drizzle-orm";
 import { logActivity } from "@/core/activity/service";
-import type { Tx } from "@/core/db/client";
-import type { ModuleHooks } from "@/core/modules/types";
+import { db, type Tx } from "@/core/db/client";
+import type { ModuleHooks, SiteData } from "@/core/modules/types";
 import type { ProviderNames } from "@/core/providers/providers";
 import { sameName } from "@/core/providers/same";
 import { FOUND_ROLES } from "./constants";
 import { candidates, foundOf } from "./match";
-import { vaultAccounts, vaultAccountSites, vaultLinkRefusals } from "./schema";
+import { mailboxAccess, siteMailboxes, vaultAccounts, vaultAccountSites, vaultEvents, vaultLinkRefusals, vaultShares } from "./schema";
 
 /** One account fits: it is linked, and someone confirms it later. None or several: people choose. */
 async function providersKnown(tx: Tx, site: { id: string; workspaceId: string; domain: string }, names: ProviderNames) {
@@ -31,4 +31,27 @@ async function providersKnown(tx: Tx, site: { id: string; workspaceId: string; d
   }
 }
 
-export const vaultHooks: ModuleHooks = { key: "vault", providersKnown };
+/** The accounts themselves stay, also those only this site used: they still open something. */
+const siteData: SiteData = {
+  rows({ id }) {
+    const boxes = db.select({ id: siteMailboxes.id }).from(siteMailboxes).where(eq(siteMailboxes.siteId, id));
+    return [
+      { table: vaultAccountSites, where: eq(vaultAccountSites.siteId, id) },
+      { table: vaultLinkRefusals, where: eq(vaultLinkRefusals.siteId, id) },
+      { table: vaultShares, where: and(eq(vaultShares.itemType, "mailbox"), inArray(vaultShares.itemId, boxes))! },
+      { table: mailboxAccess, where: inArray(mailboxAccess.mailboxId, boxes) },
+      { table: siteMailboxes, where: eq(siteMailboxes.siteId, id), what: "Mailboxes, with their passwords" },
+    ];
+  },
+  async stays(ex, { id }) {
+    const boxes = ex.select({ id: siteMailboxes.id }).from(siteMailboxes).where(eq(siteMailboxes.siteId, id));
+    const [accounts] = await ex.select({ n: countDistinct(vaultAccountSites.accountId) }).from(vaultAccountSites).where(eq(vaultAccountSites.siteId, id));
+    const seen = await ex.$count(vaultEvents, and(eq(vaultEvents.itemType, "mailbox"), inArray(vaultEvents.itemId, boxes)));
+    return [
+      { count: accounts?.n ?? 0, text: "Vault accounts. They are only unlinked from this site" },
+      { count: seen, text: "Lines of the vault history: who opened the mailboxes, without passwords" },
+    ];
+  },
+};
+
+export const vaultHooks: ModuleHooks = { key: "vault", providersKnown, siteData };

@@ -20,6 +20,7 @@ type Row = Awaited<ReturnType<typeof listActivity>>["rows"][number];
 /** Where the target lives, if it still exists and this person may open it. */
 function targetHref(user: CurrentUser, r: Row) {
   if (/\.(archive|delete)$/.test(r.action) && r.targetType !== "site") return null;
+  if (r.action === "site.delete") return null;
   if (r.targetType === "user" || r.targetType === "invitation") return r.targetName && can(user, "core.users.manage") ? `/admin/users?${new URLSearchParams({ q: r.targetName })}` : null;
   if (r.targetType === "event") return typeof r.data?.siteId === "string" && can(user, "core.sites.read") ? `/sites/${r.data.siteId}` : null;
   if (!r.targetId) return null;
@@ -62,7 +63,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
         {rows.length ? (
           <ol className="divide-y divide-line rounded-card border border-line bg-surface-1">
             {rows.map((r) => {
-              const { text, showsTarget } = describeAction(r.action);
+              const { text, showsTarget, after } = describeAction(r.action);
               const target = showsTarget ? (r.targetType === "event" && r.targetName ? eventName(r.targetName) : (r.targetName ?? r.targetType)) : null;
               const href = target && targetHref(user, r);
               const details = r.action === "auth.login" ? [] : describeData(r.data, names);
@@ -73,7 +74,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                       <p className="min-w-0 wrap-anywhere text-fg-2">
-                        <span className="type-label text-fg">{r.actorLabel}</span> {text} {how}{target && (href ? <Link href={href} className={textLink}>{target}</Link> : <span className="text-fg">{target}</span>)}
+                        <span className="type-label text-fg">{r.actorLabel}</span> {text} {how}{target && (href ? <Link href={href} className={textLink}>{target}</Link> : <span className="text-fg">{target}</span>)}{after && ` ${after}`}
                       </p>
                       <div className="type-hint text-hint">
                         <RelativeTime date={r.createdAt} exact={formatDate(r.createdAt, timezone)} />

@@ -181,6 +181,9 @@ say "5. Wait for the app and the worker, up to ${TIMEOUT}s"
 
 switched=''
 
+# It reads its script once, when it starts, and compose doesn't see that the file changed.
+run docker compose up -d --force-recreate --no-deps backup || say "WARNING: the backup container didn't start again. Look at: docker compose logs backup"
+
 # Only a look from outside. The version itself works, so a certificate that isn't there yet doesn't undo it.
 if [ -z "$dry" ] && [ -z "$standalone" ] && command -v "$CURL" >/dev/null; then
   say "6. Look at https://$domain, up to ${PUBLIC_TIMEOUT}s"

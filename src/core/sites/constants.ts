@@ -23,3 +23,6 @@ export const RESPONSIBILITY_LABELS: Record<Responsibility, { label: string; hint
 /** What someone looks after. The release before this one only knew one thing for each person, and still writes it there. */
 export const responsibilitiesOf = (a: { responsibility: Responsibility | null; responsibilities: Responsibility[] }): Responsibility[] =>
   RESPONSIBILITIES.filter((r) => a.responsibilities.includes(r) || a.responsibility === r);
+
+export const DELETION_STATUSES = ["stopping", "backup", "ready", "done", "failed"] as const;
+export type DeletionStatus = (typeof DELETION_STATUSES)[number];

@@ -2,7 +2,9 @@ import type { OnboardPart } from "@/core/sites/onboarding/parts";
 import type { ProviderNames } from "@/core/providers/providers";
 import type { ShownPage } from "@/core/pages/findings";
 import type { ZodType } from "zod";
-import type { Tx } from "@/core/db/client";
+import type { SQL } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import type { Executor, Tx } from "@/core/db/client";
 import type { JobError } from "@/core/jobs/schema";
 import type { NewsCategory } from "@/core/notifications/categories";
 import type { CurrentUser } from "@/core/permissions/can";
@@ -23,6 +25,8 @@ export interface PermissionDef {
   needsTwoFactor?: boolean;
   /** Can also be given to one person, on top of their role. */
   perPerson?: boolean;
+  /** No role can have it, only Owners. */
+  ownerOnly?: boolean;
 }
 
 export interface NavItem {
@@ -231,4 +235,27 @@ export interface ModuleHooks {
   providersKnown?(tx: Tx, site: { id: string; workspaceId: string; domain: string }, names: ProviderNames): Promise<void>;
   /** The site alerts from now on. `fresh`: it went live, so what was normal while it was built doesn't count any more. */
   siteLive?(tx: Tx, site: { id: string; workspaceId: string }, o: { fresh: boolean }): Promise<void>;
+  /** What this module keeps of a site, for when it is deleted for good. Also asked when the module is off. */
+  siteData?: SiteData;
+  /** Tickets that are deleted for good, for whoever wrote down their ids. Also told when the module is off. */
+  ticketsDeleted?(tx: Tx, ids: string[]): Promise<unknown>;
+}
+
+/** Rows that go with a site. The same list is counted in the dialog, written to the snapshot and deleted. */
+export interface SiteRows {
+  table: PgTable;
+  where: SQL;
+  /** What people call them. Rows without it are counted together as smaller records. */
+  what?: string;
+  /** The column with the storage key, when each row has an uploaded file. */
+  files?: PgColumn;
+}
+
+export interface SiteData {
+  /** In the order they can be deleted: what points at something comes before it. */
+  rows(site: { id: string; workspaceId: string }): SiteRows[];
+  /** Before that: things that stay stop pointing at the site. */
+  unlink?(tx: Tx, site: { id: string; workspaceId: string }): Promise<void>;
+  /** What stays, for the dialog. */
+  stays?(ex: Executor, site: { id: string; workspaceId: string }): Promise<{ count: number; text: string }[]>;
 }

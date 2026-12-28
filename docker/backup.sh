@@ -60,11 +60,40 @@ before_deploy() {
   find "$DIR" -maxdepth 1 -name 'deploy-[0-9]*.dump' | sort -r | tail -n +15 | while read -r old; do rm -f "$old"; done
 }
 
+sql() { psql -XAtq -v ON_ERROR_STOP=1 -v FETCH_COUNT=20 "$@"; }
+
+# An Owner deletes a site for good: the app writes down what it wants, and deletes nothing before this says `ready`.
+# The snapshot, the uploaded files and the dump, in that order. These files have their own names, so they are never removed here.
+site_files() { # id, name
+  rm -f "$DIR/$2.json.part"
+  sql -o "$DIR/$2.json.part" -c "select body from site_deletion_parts where deletion_id = '$1' order by position" && [ -s "$DIR/$2.json.part" ] || return 1
+  sql -c "delete from site_deletion_parts where deletion_id = '$1'" && uploads || return 1
+  pg_dump -Fc -f "$DIR/$2.dump.part" && mv "$DIR/$2.json.part" "$DIR/$2.json" && mv "$DIR/$2.dump.part" "$DIR/$2.dump"
+}
+site_deletions() {
+  # Nothing to say when the table isn't there yet, or the database is away for a moment.
+  row=$(sql -c "select id || ' ' || file_name from site_deletions where status = 'backup' order by created_at limit 1" 2>/dev/null) || return 0
+  [ -n "$row" ] || return 0
+  id=${row%% *}
+  name=${row#* }
+  case "$id" in *[!a-f0-9-]*) return 1 ;; esac
+  case "$name" in *[!a-z0-9.-]* | .*) return 1 ;; esac
+  if site_files "$id" "$name"; then
+    echo "[backup] $DIR/$name.dump and .json, before the site is deleted"
+    sql -c "update site_deletions set status = 'ready', updated_at = now() where id = '$id' and status = 'backup'"
+  else
+    echo "[backup] FAILED for $name" >&2
+    rm -f "$DIR/$name.json.part" "$DIR/$name.dump.part"
+    sql -c "update site_deletions set status = 'failed', error = 'The backup failed.', updated_at = now() where id = '$id' and status = 'backup'"
+  fi
+}
+
 case "${1:-}" in
   once) daily; exit $? ;;
   deploy) before_deploy; exit $? ;;
+  sites) site_deletions; exit $? ;;
   "") ;;
-  *) echo "Usage: backup.sh [once|deploy]" >&2; exit 2 ;;
+  *) echo "Usage: backup.sh [once|deploy|sites]" >&2; exit 2 ;;
 esac
 
 while true; do
@@ -72,6 +101,12 @@ while true; do
   if [ -z "$(find "$DIR" -maxdepth 1 -name 'support-[0-9]*.dump' -mmin -1430)" ]; then
     daily || true
   fi
-  sleep 600 &
-  wait $!
+  # Ten minutes, and every five seconds a look whether someone waits for a backup.
+  n=0
+  while [ $n -lt 120 ]; do
+    site_deletions || true
+    sleep 5 &
+    wait $!
+    n=$((n + 1))
+  done
 done

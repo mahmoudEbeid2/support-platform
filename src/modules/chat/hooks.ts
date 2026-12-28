@@ -1,9 +1,9 @@
-import { and, eq, sql } from "drizzle-orm";
-import type { Tx } from "@/core/db/client";
-import type { ModuleHooks, TicketFacts } from "@/core/modules/types";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { db, type Tx } from "@/core/db/client";
+import type { ModuleHooks, SiteData, TicketFacts } from "@/core/modules/types";
 import { sites } from "@/core/sites/schema";
 import { messagePath, type TicketCard } from "./constants";
-import { chatMessages } from "./schema";
+import { chatAttachments, chatMessages, chatReactions, chatReads } from "./schema";
 import { addNote, nextRev, tellChat } from "./service";
 
 const cardOf = (t: TicketFacts, by: string | null): TicketCard => ({ type: "ticket", id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, ticketType: t.type, assignee: t.assignee, by });
@@ -43,4 +43,22 @@ async function ticketChanged(tx: Tx, t: TicketFacts, actor: { id: string; name: 
 /** The database keeps the keys in an order of its own. */
 const sorted = (c: TicketCard) => Object.entries(c).sort(([a], [b]) => a.localeCompare(b));
 
-export const chatHooks: ModuleHooks = { key: "chat", ticketOpened, ticketChanged };
+const siteData: SiteData = {
+  rows({ id }) {
+    const ours = db.select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.siteId, id));
+    return [
+      { table: chatReactions, where: inArray(chatReactions.messageId, ours) },
+      { table: chatAttachments, where: inArray(chatAttachments.messageId, ours), what: "Chat files", files: chatAttachments.storageKey },
+      { table: chatMessages, where: eq(chatMessages.siteId, id), what: "Messages of the chat channel" },
+      { table: chatReads, where: eq(chatReads.channel, id) },
+    ];
+  },
+  async unlink(tx, { id }) {
+    const ours = tx.select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.siteId, id));
+    await tx.update(chatMessages).set({ replyToId: null }).where(and(inArray(chatMessages.replyToId, ours), or(isNull(chatMessages.siteId), ne(chatMessages.siteId, id))));
+  },
+};
+/** Their cards in other channels stay as plain words. */
+const ticketsDeleted = (tx: Tx, ids: string[]) => tx.update(chatMessages).set({ data: null }).where(inArray(sql`${chatMessages.data}->>'id'`, ids));
+
+export const chatHooks: ModuleHooks = { key: "chat", ticketOpened, ticketChanged, siteData, ticketsDeleted };

@@ -420,6 +420,8 @@ docker compose exec backup sh /backup.sh once
 
 Every deploy also makes a dump, `backups/deploy-….dump`, without the files: a deploy never touches those. The last 14 of those stay. Files you give another name are never deleted.
 
+When an Owner deletes an archived site for good, the `backup` container first writes `backups/deleted-<domain>-….dump`, the whole database, and `backups/deleted-<domain>-….json`, only what we had of that site and without passwords. Nothing is deleted before both are there. These two are never removed by themselves, so delete old ones by hand when nobody needs them. The files attached to the site stay in `backups/uploads` for 14 days. If a deletion says "The backup didn't come", look at `docker compose logs backup`.
+
 The backups are on the same disk as the database. Copy the folder to another machine regularly, or a dead disk takes both.
 
 ## Restore

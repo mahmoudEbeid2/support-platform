@@ -5,6 +5,7 @@ import { z } from "zod";
 import { errorMessage, formFields, formJson, mutate, redirectWith, type FormState } from "@/core/actions";
 import { requireUser } from "@/core/auth/session";
 import type { Stage } from "./constants";
+import { requestDeletion } from "./deletion/service";
 import type { Discovery } from "./discovery";
 import { importSites, previewImport, type ImportRow } from "./import";
 import { enqueueSoon, hideOnboarding, refreshSiteData, retryPart } from "./onboarding/service";
@@ -60,6 +61,14 @@ export async function setSiteStatusAction(siteId: string, status: "active" | "pa
 
 export async function setSiteArchivedAction(siteId: string, archived: boolean) {
   return mutate(async () => setSiteArchived(await requireUser(), siteId, archived === true));
+}
+
+/** The page it goes to shows how far it is, and later the names of the backup. */
+export async function deleteSiteAction(siteId: string, _: FormState, fd: FormData) {
+  return mutate(async () => {
+    const id = await requestDeletion(await requireUser(), siteId, { domain: String(fd.get("domain") ?? ""), password: String(fd.get("password") ?? "") });
+    await redirectWith(`/sites/deleted/${id}`, "Started. The backup comes first.");
+  });
 }
 
 export async function refreshSiteDataAction(siteId: string) {

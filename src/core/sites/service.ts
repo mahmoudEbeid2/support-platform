@@ -12,6 +12,7 @@ import { users, workspaceMembers } from "@/core/users/schema";
 import { httpUrl, optionalHttpUrl, optionalText, optionalUuid, uuid } from "@/core/validation";
 import { runHooks } from "@/core/modules/hooks";
 import { LINK_TYPES, RESPONSIBILITIES, responsibilitiesOf, STAGES, type Stage } from "./constants";
+import { openDeletion } from "./deletion/service";
 import { discoverSite, type Discovery } from "./discovery";
 import { parseDomain } from "./domain";
 import { iconSrc } from "./icons";
@@ -324,8 +325,9 @@ export async function setSiteStage(user: CurrentUser, siteId: string, input: Sta
 
 /** Soft delete: history stays, and the domain can be added again. */
 export async function setSiteArchived(user: CurrentUser, siteId: string, archived: boolean) {
-  authorize(user, "core.sites.delete", { siteId });
+  authorize(user, "core.sites.archive", { siteId });
   const site = await findSite(db, user, siteId);
+  if (!archived && (await openDeletion(siteId))) throw new UserError("This site is being deleted, so it can't be restored.");
   try {
     await db.transaction(async (tx) => {
       await tx.update(sites).set({ archivedAt: archived ? new Date() : null }).where(eq(sites.id, siteId));

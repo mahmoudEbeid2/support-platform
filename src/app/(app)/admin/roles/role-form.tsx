@@ -9,7 +9,7 @@ import { Card, Field, Input, Select } from "@/ui/kit";
 export interface RoleFormProps {
   role?: { id: string; name: string; siteScope: "all" | "assigned"; permissions: string[] };
   readOnly?: boolean;
-  groups: { name: string; permissions: { key: string; label: string; siteScoped: boolean; grantable: boolean }[] }[];
+  groups: { name: string; permissions: { key: string; label: string; siteScoped: boolean; ownerOnly?: boolean; grantable: boolean }[] }[];
 }
 
 export function RoleForm({ role, groups, readOnly }: RoleFormProps) {
@@ -72,7 +72,7 @@ export function RoleForm({ role, groups, readOnly }: RoleFormProps) {
                   />
                   <span>
                     {p.label}
-                    {(!allowed(p) || !p.grantable) && <span className="type-hint block text-muted">{!allowed(p) ? "Needs access to all sites" : "You don't have this permission"}</span>}
+                    {(!allowed(p) || !p.grantable) && <span className="type-hint block text-muted">{p.ownerOnly ? "Only Owners" : !allowed(p) ? "Needs access to all sites" : "You don't have this permission"}</span>}
                   </span>
                 </label>
               ))}

@@ -31,7 +31,7 @@ export function can(user: CurrentUser, permission: string, resource?: Resource):
   const def = permissionDefs.get(permission);
   if (!def) throw new Error(`Unknown permission: ${permission}`);
   if (!user.enabledModules.has(def.module)) return false;
-  if (!user.isOwner && !user.permissions.has(permission)) return false;
+  if (!user.isOwner && (def.ownerOnly || !user.permissions.has(permission))) return false;
   if (user.siteScope === "all") return true;
   if (!def.siteScoped) return false;
   return resource ? user.siteIds.has(resource.siteId) : true;

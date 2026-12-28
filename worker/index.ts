@@ -9,6 +9,7 @@ import { workerHeartbeats } from "@/core/jobs/schema";
 import { dispatchNotifications, escalateDue } from "@/core/notifications/service";
 import { pollTelegram } from "@/core/telegram/service";
 import { groupOldReady } from "@/core/inbox/group";
+import { runDeletions, stopJobsWith } from "@/core/sites/deletion/run";
 import { shortenNames } from "@/core/sites/names";
 import { requeueOnboarding } from "@/core/sites/onboarding/service";
 import { coreWorker } from "@/core/worker";
@@ -109,6 +110,7 @@ async function main() {
     loop("heartbeat", 60, heartbeat),
     loop("schedules", 300, syncSchedules),
     loop("onboarding", 20, () => requeueOnboarding((...a) => boss.send(...a))),
+    loop("site-deletion", 5, () => runDeletions(stopJobsWith(boss))),
     loop("notifications", 5, () => dispatchNotifications()),
     loop("escalations", 30, () => escalateDue()),
     loop("telegram", 4, () => pollTelegram()),

@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, timestamps, ts } from "@/core/db/columns";
 import { clients } from "@/core/clients/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
-import { LINK_TYPES, RESPONSIBILITIES, STAGES } from "./constants";
+import { DELETION_STATUSES, LINK_TYPES, RESPONSIBILITIES, STAGES } from "./constants";
 import type { Discovery } from "./discovery";
 import type { PartStates } from "./onboarding/parts";
 
@@ -120,4 +120,46 @@ export const siteAccess = pgTable(
     ...timestamps(),
   },
   (t) => [unique().on(t.siteId, t.userId), index().on(t.userId)],
+);
+
+/** A site that is deleted for good, step by step. It stays afterwards, so it says where the backup is. The site itself is gone then, so no foreign key. */
+export const siteDeletions = pgTable(
+  "site_deletions",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    siteId: uuid().notNull(),
+    domain: text().notNull(),
+    /** `backup`: the backup container has to act, see `docker/backup.sh`. */
+    status: text({ enum: DELETION_STATUSES }).notNull().default("stopping"),
+    /** Of the backup, without its extension: the dump is `<name>.dump`, the snapshot `<name>.json`. */
+    fileName: text().notNull(),
+    requestedBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    ip: text(),
+    /** What was deleted, in words, and how many of each. */
+    counts: jsonb().$type<Record<string, number>>().notNull().default({}),
+    /** Uploads that are still on disk. The rows are gone already. */
+    files: text().array().notNull().default(sql`'{}'::text[]`),
+    /** Why it stopped. Nothing was deleted then. */
+    error: text(),
+    attempts: integer().notNull().default(0),
+    doneAt: ts(),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("site_deletions_one_open").on(t.siteId).where(sql`status not in ('done', 'failed')`)],
+);
+
+/** The snapshot on its way to the backup container, which puts the pieces after each other in a file. */
+export const siteDeletionParts = pgTable(
+  "site_deletion_parts",
+  {
+    deletionId: uuid()
+      .notNull()
+      .references(() => siteDeletions.id),
+    position: bigint({ mode: "number" }).notNull(),
+    body: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deletionId, t.position] })],
 );
