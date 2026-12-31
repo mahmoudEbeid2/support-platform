@@ -273,7 +273,7 @@ describe("getting the data", () => {
 
 describe("no alerts", () => {
   const normalUptime = () => runUptime({ workspaceId: w.ws.workspace.id, signal: signal() }, uptime);
-  const types = async (siteId: string) => (await db.select({ type: events.type, quiet: events.quiet }).from(events).where(eq(events.siteId, siteId)));
+  const types = async (siteId: string) => (await db.select({ type: events.type, quiet: events.quiet }).from(events).where(eq(events.siteId, siteId)).orderBy(events.createdAt));
 
   it("shows a site that is down at once, and the next normal check alerts", async () => {
     // One broken site among others is not our own network.

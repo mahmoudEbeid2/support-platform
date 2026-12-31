@@ -179,7 +179,7 @@ describe("disabling and invitations", () => {
     await setMemberStatus(ws.owner.ctx, dev.member.id, "disabled");
     expect(await loadCurrentUser(dev.user.id, before)).toBeNull();
     expect(await loadCurrentUser(dev.user.id)).toBeNull();
-    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, dev.user.id));
+    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, dev.user.id)).orderBy(activityLog.createdAt);
     expect(log.map((l) => l.action)).toContain("user.disable");
   });
 

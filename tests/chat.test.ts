@@ -114,7 +114,7 @@ describe("messages", () => {
     expect(await getChatFile(dev, file!.id)).toBeNull();
     await expect(editMessage(dev, m.id, "back")).rejects.toThrow("isn't here");
     // That it happened is written down, what it said is not.
-    const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.targetType, "chat_message")));
+    const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.targetType, "chat_message"))).orderBy(activityLog.createdAt);
     expect(log.map((l) => l.action).sort()).toEqual(["chat.delete", "chat.edit"]);
     expect(JSON.stringify(log)).not.toContain("plan");
   });
@@ -207,7 +207,7 @@ describe("unread and mentions", () => {
     expect(await inbox(dev)).toHaveLength(1);
     await deleteMessage(owner, m.id);
     expect(await waiting()).toHaveLength(0);
-    expect(JSON.stringify([await inbox(dev), await db.select().from(events).where(eq(events.workspaceId, ws.workspace.id))])).not.toContain("the code is");
+    expect(JSON.stringify([await inbox(dev), await db.select().from(events).where(eq(events.workspaceId, ws.workspace.id)).orderBy(events.createdAt)])).not.toContain("the code is");
   });
 });
 

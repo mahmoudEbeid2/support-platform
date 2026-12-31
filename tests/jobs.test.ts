@@ -64,7 +64,7 @@ describe("notifications", () => {
       throw new Error("rollback");
     });
     await expect(change).rejects.toThrow("rollback");
-    expect(await db.select().from(events).where(eq(events.workspaceId, workspace.id))).toEqual([]);
+    expect(await db.select().from(events).where(eq(events.workspaceId, workspace.id)).orderBy(events.createdAt)).toEqual([]);
   });
 });
 

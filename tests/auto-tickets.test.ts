@@ -24,7 +24,7 @@ async function setup() {
   const emit = async (type: string, payload: Record<string, unknown>) => {
     const dedupeKey = unique("e");
     await emitEvent(db, { workspaceId, siteId: site.id, module: "monitoring", type: `monitoring.${type}`, dedupeKey, payload });
-    return (await db.select().from(events).where(eq(events.dedupeKey, dedupeKey)))[0]!;
+    return (await db.select().from(events).where(eq(events.dedupeKey, dedupeKey)).orderBy(events.createdAt))[0]!;
   };
   const down = (minutesAgo = 12) => emit("site_down", { check: "http", cause: "timeout while connecting", attempts: 3, since: new Date(Date.now() - minutesAgo * MIN).toISOString() });
   const solve = (type = "site_down") => closeEvents(db, { workspaceId, module: "monitoring", types: [`monitoring.${type}`], siteId: site.id });

@@ -52,7 +52,7 @@ describe("the lifecycle of a site", () => {
     broken.add(site.domain);
     await uptime();
     expect(await open(site.id)).toEqual(["http"]);
-    expect(await db.select().from(events).where(eq(events.siteId, site.id))).toMatchObject([{ type: "monitoring.site_down", quiet: true }]);
+    expect(await db.select().from(events).where(eq(events.siteId, site.id)).orderBy(events.createdAt)).toMatchObject([{ type: "monitoring.site_down", quiet: true }]);
     expect(await told()).toEqual([]);
     expect(await db.$count(notifications, eq(notifications.workspaceId, w.ws.workspace.id))).toBe(0);
     expect(await ticketCount()).toBe(0);

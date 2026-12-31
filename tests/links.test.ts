@@ -150,7 +150,7 @@ describe("saved links", () => {
   const url = `https://www.figma.com/design/${K}/Homepage`;
   const add = (u: CurrentUser, o: Partial<Parameters<typeof addLink>[1]> = {}) => addLink(u, { siteId: site.id, type: "design", name: "Homepage", url, ...o });
   const mineOnly = (t: typeof inboxItems | typeof notifications) => eq(t.workspaceId, ws.workspace.id);
-  const news = async (type: string) => db.select().from(events).where(and(eq(events.workspaceId, ws.workspace.id), eq(events.type, `links.${type}`)));
+  const news = async (type: string) => db.select().from(events).where(and(eq(events.workspaceId, ws.workspace.id), eq(events.type, `links.${type}`))).orderBy(events.createdAt);
 
   beforeEach(async () => {
     ws = await setupWorkspace();

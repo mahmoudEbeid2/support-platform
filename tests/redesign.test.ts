@@ -29,7 +29,7 @@ describe("a redesign", () => {
   let site: { id: string };
   const start = (names = ["Home", "About"]) => startRedesign(owner, site.id, { title: "Redesign 2027", ownerId: designer.id, dueOn: "2027-02-01", pages: names.map((name) => ({ name, currentUrl: `https://one.example.com/${name.toLowerCase()}` })) });
   const page = async (name: string) => (await getRedesign(dev, site.id))!.pages.find((p) => p.name === name)!;
-  const news = async (type: string) => (await db.select().from(events).where(and(eq(events.workspaceId, ws.workspace.id), eq(events.type, `links.${type}`)))).map((e) => `${e.payload.page}: ${e.payload.status}`);
+  const news = async (type: string) => (await db.select().from(events).where(and(eq(events.workspaceId, ws.workspace.id), eq(events.type, `links.${type}`))).orderBy(events.createdAt)).map((e) => `${e.payload.page}: ${e.payload.status}`);
   beforeEach(async () => {
     ws = await setupWorkspace();
     owner = ws.owner.ctx;

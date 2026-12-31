@@ -154,7 +154,7 @@ describe("managing teams", () => {
     await expect(team(name, [])).rejects.toThrow("already a team");
     await expect(saveTeam(stranger, t.id, { name: "Mine", icon: "code", color: "speed", members: [], siteScope: "all" })).rejects.toThrow("not found");
     await saveTeam(owner, t.id, { name: `${name} 2`, icon: "palette", color: "speed", members: [designer.id, admin.id], siteScope: "all" });
-    const log = await db.select().from(activityLog).where(and(eq(activityLog.targetId, t.id), eq(activityLog.action, "team.update")));
+    const log = await db.select().from(activityLog).where(and(eq(activityLog.targetId, t.id), eq(activityLog.action, "team.update"))).orderBy(activityLog.createdAt);
     expect(log[0]!.data).toMatchObject({ name: { to: `${name} 2` }, members: { from: [designer.email] } });
     expect((log[0]!.data!.members as { to: string[] }).to).toHaveLength(2);
     await deleteTeam(owner, t.id);

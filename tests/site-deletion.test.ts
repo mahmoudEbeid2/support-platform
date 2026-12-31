@@ -223,7 +223,7 @@ describe("deleting", () => {
     expect(rows).toEqual([{ secret_enc: shared.get("vault_accounts")!.secret_enc, site_id: kept.id }]);
     expect(sealed).toContain(rows[0]!.secret_enc);
 
-    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "site.delete")));
+    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "site.delete"))).orderBy(activityLog.createdAt);
     expect(log).toMatchObject({ actorUserId: owner.id, targetName: gone.domain, data: { deleted: preview.counts, files: 3, backup: `${done.fileName}.dump`, snapshot: `${done.fileName}.json` } });
     expect(sealed.some((s) => JSON.stringify(log).includes(s))).toBe(false);
     expect(describeAction("site.delete")).toEqual({ text: "deleted", showsTarget: true, after: "permanently" });

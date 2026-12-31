@@ -108,7 +108,7 @@ describe("a run", () => {
     expect(await run()).toMatchObject({ fresh: false });
     expect(asked).toBe(1);
     expect(await db.$count(reachChecks, eq(reachChecks.siteId, site.id))).toBe(1);
-    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.targetId, site.id), eq(activityLog.action, "monitoring.reach")));
+    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.targetId, site.id), eq(activityLog.action, "monitoring.reach"))).orderBy(activityLog.createdAt);
     expect(log!.data).toEqual({ result: "No, it works: works from 2 of 2 places" });
     // It tells nobody.
     expect(await db.$count(events, eq(events.siteId, site.id))).toBe(0);

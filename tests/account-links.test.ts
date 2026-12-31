@@ -52,7 +52,7 @@ describe("linking by itself", () => {
     const id = await saveAccount(owner, null, input("Natro"));
     await look(site, { registrar: ["PublicDomainRegistry", "Natro"], hosting: ["Hetzner"], email: ["Natro"] });
     expect(await links(site.id)).toMatchObject([{ role: "email_hosting", accountId: id, confirmed: false, by: null }, { role: "registrar", accountId: id, confirmed: false, by: null }]);
-    const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "vault.auto_link")));
+    const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "vault.auto_link"))).orderBy(activityLog.createdAt);
     expect(log).toHaveLength(2);
     expect(log[0]).toMatchObject({ actorLabel: "System", actorUserId: null, targetId: id });
     // Again changes nothing.

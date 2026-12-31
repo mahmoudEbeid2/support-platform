@@ -348,7 +348,7 @@ describe("the daily search", () => {
       expect(await read()).toMatchObject({ name: "GoDaddy", source: "manual", detected: "METU (ODTÜ)", notes: "team@example.com", url: "https://www.godaddy.com" });
       await saveManualProvider(ws.owner.ctx, site.id, "registrar", { name: " ", notes: "team@example.com" });
       expect(await read()).toMatchObject({ name: "METU (ODTÜ)", source: "auto", notes: "team@example.com" });
-      const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id));
+      const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id)).orderBy(activityLog.createdAt);
       expect(log.filter((l) => l.action === "monitoring.manual_provider")).toHaveLength(2);
       expect(JSON.stringify(log)).not.toContain("team@example.com");
     });
@@ -396,7 +396,7 @@ describe("the daily search", () => {
       await expect(saveWhereWePay(designer, site.id, pay)).rejects.toThrow("permission");
       const stranger = (await setupWorkspace()).owner.ctx;
       await expect(saveWhereWePay(stranger, site.id, pay)).rejects.toThrow("not found");
-      const log = JSON.stringify(await db.select().from(activityLog).where(eq(activityLog.targetId, site.id)));
+      const log = JSON.stringify(await db.select().from(activityLog).where(eq(activityLog.targetId, site.id)).orderBy(activityLog.createdAt));
       expect(log).toContain(pay.at);
       expect(log).not.toContain(pay.login);
       expect(log).not.toContain(pay.notes);

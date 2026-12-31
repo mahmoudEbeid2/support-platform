@@ -57,7 +57,7 @@ describe("setting it up", () => {
     expect(await loadCurrentUser(ctx.id, 1)).not.toBeNull();
     await endOtherSessions(await reload(ctx));
     expect(await loadCurrentUser(ctx.id, 1)).toBeNull();
-    const kept = JSON.stringify([await db.select().from(userTotp), await db.select().from(userBackupCodes), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id))]);
+    const kept = JSON.stringify([await db.select().from(userTotp), await db.select().from(userBackupCodes), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id)).orderBy(activityLog.createdAt)]);
     for (const s of [secret, ...codes]) expect(kept).not.toContain(s);
   });
 
@@ -148,7 +148,7 @@ describe("signing in", () => {
     const { user, email } = { user: ws.owner.ctx, email: ws.owner.user.email };
     expect(await signInWithPassword(email, PASS, unique("ip"))).toMatchObject({ needsCode: false });
     const { secret } = await setUp(user);
-    const logins = async () => (await db.select().from(activityLog).where(eq(activityLog.actorLabel, email))).filter((l) => l.action === "auth.login").map((l) => l.data!.method);
+    const logins = async () => (await db.select().from(activityLog).where(eq(activityLog.actorLabel, email)).orderBy(activityLog.createdAt)).filter((l) => l.action === "auth.login").map((l) => l.data!.method);
     expect(await signInWithPassword(email, PASS, unique("ip"))).toMatchObject({ needsCode: true });
     expect(await signInWithMagicToken(await createAuthToken(db, user.id, "magic"), unique("ip"))).toMatchObject({ needsCode: true });
     expect(await logins()).toEqual(["password"]);

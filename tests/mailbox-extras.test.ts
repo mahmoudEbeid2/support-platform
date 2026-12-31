@@ -65,7 +65,7 @@ describe("share links", () => {
     const log = await listVaultEvents(owner, {});
     expect(JSON.stringify(log)).toContain("share_create");
     expect(JSON.stringify(log)).toContain("share_open");
-    const kept = JSON.stringify([log, await db.select().from(vaultShares).where(eq(vaultShares.workspaceId, ws.workspace.id)), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id)), await db.select().from(inboxItems).where(eq(inboxItems.userId, owner.id))]);
+    const kept = JSON.stringify([log, await db.select().from(vaultShares).where(eq(vaultShares.workspaceId, ws.workspace.id)), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id)).orderBy(activityLog.createdAt), await db.select().from(inboxItems).where(eq(inboxItems.userId, owner.id))]);
     for (const secret of [token, PASSWORD, "fake-newer"]) expect(kept).not.toContain(secret);
   });
 

@@ -89,7 +89,7 @@ describe("accounts", () => {
     const [row] = await db.select().from(vaultAccounts).where(eq(vaultAccounts.id, id));
     const list = await listAccounts(owner);
     expect(list).toMatchObject([{ id, hasPassword: true, hasNotes: true, canReveal: true, username: "new@example.com" }]);
-    const log = await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id));
+    const log = await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id)).orderBy(activityLog.createdAt);
     const seen = await db.select().from(vaultEvents).where(eq(vaultEvents.workspaceId, ws.workspace.id));
     expect(log.find((l) => l.action === "vault.update")!.data).toEqual({ username: { from: "ops@example.com", to: "new@example.com" }, password: "changed" });
     const everything = JSON.stringify([row, list, log, seen, spy.map((s) => s.mock.calls)]);
@@ -180,7 +180,7 @@ describe("the limit", () => {
     expect(await db.$count(vaultEvents, and(eq(vaultEvents.userId, dev.id), eq(vaultEvents.action, "reveal")))).toBe(30);
     const told = await db.select().from(inboxItems).where(eq(inboxItems.workspaceId, ws.workspace.id));
     expect(told).toMatchObject([{ userId: owner.id, category: "vault", severity: "critical" }]);
-    const [event] = await db.select().from(events).where(eq(events.type, "vault.limit"));
+    const [event] = await db.select().from(events).where(eq(events.type, "vault.limit")).orderBy(events.createdAt);
     expect(JSON.stringify([event, told])).not.toContain(PASSWORD);
     expect(await db.select().from(notifications).where(eq(notifications.eventId, event!.id))).toMatchObject([{ channel: "email", recipient: owner.email }]);
     // Others go on.

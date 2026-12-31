@@ -243,7 +243,7 @@ describe("disappeared pages", () => {
     expect((await getSiteContent(w.owner, site.id)).sitemap).toMatchObject({ changed: false, seen: { missingCount: 0, missing: [] } });
     await w.run();
     expect(await w.alerts()).toHaveLength(1);
-    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id));
+    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id)).orderBy(activityLog.createdAt);
     expect(log.find((l) => l.action === "monitoring.accept_change")).toMatchObject({ data: { kind: "sitemap" } });
   });
 

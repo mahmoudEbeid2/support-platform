@@ -257,7 +257,7 @@ describe("a real email to our own inbox", () => {
       expect(await row()).toMatchObject({ spamTestState: "done", spamTest: { folder: "inbox", selector: "default" }, spamCheck: { ip: IP } });
       expect(smtp.seen.filter((l) => l === "DATA")).toHaveLength(1);
       await expect(requestSpamTest(owner, id)).rejects.toThrow("every 10 minutes");
-      const kept = JSON.stringify([await row(), await listMailboxes(owner), await spamSettings(owner), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id))]);
+      const kept = JSON.stringify([await row(), await listMailboxes(owner), await spamSettings(owner), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id)).orderBy(activityLog.createdAt)]);
       for (const secret of [MAIL_PASS, SEED_PASS]) expect(kept).not.toContain(secret);
     });
     it("one that was cut off isn't sent again", async () => {

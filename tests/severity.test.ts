@@ -128,7 +128,7 @@ describe("one severity everywhere", () => {
     await db.transaction((tx) => syncProblem(tx, { id: site.id, workspaceId: ws.workspace.id }, "sitemap_pages", { cause: "many pages disappeared", many: true }, yesterday));
     expect(await db.select().from(incidents).where(eq(incidents.siteId, site.id))).toHaveLength(1);
     await applyOutcome(site, { results: {}, active: new Set(), attempts: 1, now });
-    const sent = await db.select().from(events).where(eq(events.siteId, site.id));
+    const sent = await db.select().from(events).where(eq(events.siteId, site.id)).orderBy(events.createdAt);
     expect(sent.map((e) => [e.type, e.severity]).sort()).toEqual([[alertType("critical"), "critical"], ["monitoring.reminder", "critical"]]);
   });
 });

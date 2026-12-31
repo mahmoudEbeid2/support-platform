@@ -122,7 +122,7 @@ describe("who gets it right now", () => {
     expect(mine.why).toContain("Uptime");
     expect(mine.facts!.filter(([l]) => l === "Site")).toHaveLength(1);
     // Nothing is open because of it.
-    const [e] = await db.select().from(events).where(and(eq(events.workspaceId, w.id), eq(events.type, "news.sample")));
+    const [e] = await db.select().from(events).where(and(eq(events.workspaceId, w.id), eq(events.type, "news.sample"))).orderBy(events.createdAt);
     expect(e!.siteId).toBe(w.site.id);
     for (const key of ["expiry", "dns", "content", "staging", "mailbox", "ticket", "ticket_urgent", "mention", "vault", "job"]) expect(await sendSample(w.owner, key, w.site.id)).toContain("Sent to");
   });

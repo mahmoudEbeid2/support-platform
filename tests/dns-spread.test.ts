@@ -109,7 +109,7 @@ describe("following a change", () => {
   const run = (ask: Ask, hours: number, siteId?: string) => runSpread({ workspaceId: ws.workspace.id, siteId, signal: new AbortController().signal } as Parameters<typeof runSpread>[0], ask, () => at(hours));
   const row = async () => (await db.select().from(dnsSpread).where(eq(dnsSpread.siteId, id)))[0]!;
   const open = async () => (await db.select().from(incidents).where(and(eq(incidents.siteId, id), eq(incidents.kind, "dns_spread")))).filter((i) => !i.resolvedAt);
-  const reached = () => db.select().from(events).where(and(eq(events.siteId, id), eq(events.type, "monitoring.dns_reached")));
+  const reached = () => db.select().from(events).where(and(eq(events.siteId, id), eq(events.type, "monitoring.dns_reached"))).orderBy(events.createdAt);
   beforeEach(async () => {
     ws = await setupWorkspace();
     id = (await addSite(ws.owner.ctx, "one.example.com")).id;

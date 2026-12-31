@@ -77,7 +77,7 @@ it("changes the password and signs out sessions with updatePassword", async () =
   expect(await loadCurrentUser(user!.id, user!.sessionVersion)).toBeNull();
   expect(await signIn(e)).toBeNull();
   expect(await signIn(next)).not.toBeNull();
-  const log = await db.select().from(activityLog).where(and(eq(activityLog.targetId, user!.id), isNull(activityLog.actorUserId)));
+  const log = await db.select().from(activityLog).where(and(eq(activityLog.targetId, user!.id), isNull(activityLog.actorUserId))).orderBy(activityLog.createdAt);
   expect(log.map((l) => l.action).sort()).toEqual(["auth.password_reset", "user.seed"]);
   for (const secretValue of [e.SEED_ADMIN_PASSWORD, next.SEED_ADMIN_PASSWORD]) expect(JSON.stringify(log)).not.toContain(secretValue);
 });

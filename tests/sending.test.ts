@@ -55,7 +55,7 @@ describe("the secrets", () => {
     expect(rows.map((r) => r.name).sort()).toEqual(["resend_api_key", "smtp_password", "telegram_bot_token"]);
     for (const r of rows) expect(r.valueEnc).toMatch(/^v1\./);
     const settings = await db.select().from(workspaceSettings).where(eq(workspaceSettings.workspaceId, id()));
-    const log = await db.select().from(activityLog).where(eq(activityLog.workspaceId, id()));
+    const log = await db.select().from(activityLog).where(eq(activityLog.workspaceId, id())).orderBy(activityLog.createdAt);
     const pages = [await emailSettings(owner()), await telegramSettings(owner())];
     const everything = JSON.stringify([rows, settings, log, pages]);
     for (const s of [SMTP_PW, "fake-smtp-pass-2", API_KEY, TOKEN]) expect(everything).not.toContain(s);

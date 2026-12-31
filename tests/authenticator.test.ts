@@ -116,7 +116,7 @@ describe("2FA of an account", () => {
     expect(leftMs).toBe(30_000 - (now % 30_000));
     expect(await openBackupCodes(owner, id, yes)).toBe("fake-backup-1\nfake-backup-2");
     const mine = (t: { workspaceId: unknown }) => eq(t.workspaceId as never, ws.workspace.id);
-    const kept = JSON.stringify([await db.select().from(vaultTotp).where(mine(vaultTotp)), await getTotp(owner, id), await listAccounts(owner), await listVaultEvents(owner, {}), await db.select().from(activityLog).where(mine(activityLog)), await db.select().from(events).where(mine(events)), await db.select().from(notifications).where(mine(notifications)), await db.select().from(inboxItems).where(mine(inboxItems))]);
+    const kept = JSON.stringify([await db.select().from(vaultTotp).where(mine(vaultTotp)), await getTotp(owner, id), await listAccounts(owner), await listVaultEvents(owner, {}), await db.select().from(activityLog).where(mine(activityLog)).orderBy(activityLog.createdAt), await db.select().from(events).where(mine(events)).orderBy(events.createdAt), await db.select().from(notifications).where(mine(notifications)), await db.select().from(inboxItems).where(mine(inboxItems))]);
     for (const secret of [SECRET, code, "fake-backup"]) expect(kept).not.toContain(secret);
     expect((await listAccounts(owner))[0]).toMatchObject({ hasTotp: true, canSeeCodes: true });
     await expect(saveTotp(owner, id, entry)).rejects.toThrow("already");

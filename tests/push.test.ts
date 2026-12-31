@@ -77,7 +77,7 @@ describe("the keys", () => {
     expect(secret).toMatchObject({ name: "vapid_private_key", valueEnc: expect.stringMatching(/^v1\./) });
     const page = await pushSettings(owner);
     expect(page).toMatchObject({ ready: true, publicKey: keys.publicKey, subject: "mailto:ops@example.com", secret: { source: "dashboard", broken: false } });
-    const log = await db.select().from(activityLog).where(eq(activityLog.workspaceId, id()));
+    const log = await db.select().from(activityLog).where(eq(activityLog.workspaceId, id())).orderBy(activityLog.createdAt);
     const all = JSON.stringify([page, log, secret, await db.select().from(workspaceSettings).where(eq(workspaceSettings.workspaceId, id()))]);
     expect(all).not.toContain(keys.privateKey);
     expect(JSON.stringify(page)).not.toContain("v1.");

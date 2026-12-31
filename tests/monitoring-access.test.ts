@@ -109,8 +109,8 @@ describe("acknowledge", () => {
     expect(after).toHaveLength(3);
     // Those that still need a person come first.
     expect(after.at(-1)).toMatchObject({ id: event.id, canAck: false, ackedBy: dev.email });
-    expect((await db.select().from(events).where(eq(events.id, event.id)))[0]).toMatchObject({ ackedBy: dev.id });
-    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, event.id));
+    expect((await db.select().from(events).where(eq(events.id, event.id)).orderBy(events.createdAt))[0]).toMatchObject({ ackedBy: dev.id });
+    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, event.id)).orderBy(activityLog.createdAt);
     expect(log).toHaveLength(1);
     await expect(ackEvent((await ws.add("designer")).ctx, before[0]!.id)).rejects.toThrow("not found");
   });

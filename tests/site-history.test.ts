@@ -39,7 +39,7 @@ describe("getSiteHistory", () => {
     const problem = { workspaceId: ws.workspace.id, module: "monitoring", type: "monitoring.check_critical", payload: { check: "noindex", cause: "hidden", since: new Date().toISOString() } };
     await emitEvent(db, { ...problem, siteId: site.id, dedupeKey: "1" });
     await emitEvent(db, { ...problem, siteId: other.id, dedupeKey: "2" });
-    const [event] = await db.select().from(events).where(eq(events.siteId, site.id));
+    const [event] = await db.select().from(events).where(eq(events.siteId, site.id)).orderBy(events.createdAt);
     await ackEvent(owner, event!.id);
     await setSiteStatus(owner, site.id, "paused");
     await setSiteStatus(owner, other.id, "paused");

@@ -56,7 +56,7 @@ it("takes a false alarm out of the numbers, and keeps it in the history", async 
   expect((await history(owner)).find((e) => e.by === "checks")).toMatchObject({ title: "Site went down", falseAlarm: { by: owner.email } });
   expect((await history(owner)).filter((e) => e.by === "person" && e.action === "monitoring.false_alarm")).toHaveLength(1);
   expect((await history(limited))).toMatchObject([{ title: "Site went down", falseAlarm: { by: null } }]);
-  const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, workspaceId), eq(activityLog.action, "monitoring.false_alarm")));
+  const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, workspaceId), eq(activityLog.action, "monitoring.false_alarm"))).orderBy(activityLog.createdAt);
   expect(log).toMatchObject([{ actorUserId: owner.id, targetId: site.id, data: { check: "HTTP", cause: "timeout while connecting" } }]);
 
   // Undo: everything is as before, and both steps stay in the history.

@@ -110,7 +110,7 @@ describe("mailboxes that are saved", () => {
   let accepts: { password: string };
   const box = (address = "info@example.com", extra: Partial<MailboxInput> = {}): MailboxInput => ({ address, password: PASSWORD, webmailUrl: null, incomingHost: "mail.example.com", outgoingHost: "mail.example.com", incomingSecurity: "none", outgoingSecurity: "none", incomingPort: imap.port, outgoingPort: smtp.port, ...extra });
   const row = async (id: string) => (await db.select().from(siteMailboxes).where(eq(siteMailboxes.id, id)))[0]!;
-  const news = () => db.select().from(events).where(and(eq(events.workspaceId, ws.workspace.id), eq(events.type, "vault.mailbox_login")));
+  const news = () => db.select().from(events).where(and(eq(events.workspaceId, ws.workspace.id), eq(events.type, "vault.mailbox_login"))).orderBy(events.createdAt);
   const daily = (deps = here) => testAllLogins({ workspaceId: ws.workspace.id, signal: new AbortController().signal }, deps);
   beforeEach(async () => {
     ws = await setupWorkspace();
@@ -130,9 +130,9 @@ describe("mailboxes that are saved", () => {
     expect(await row(id!)).toMatchObject({ loginStatus: "works", loginError: null, loginPassword: "works", quotaUsedMb: 900, quotaLimitMb: 1000, quotaSource: "imap", quotaLevel: 85 });
     accepts.password = "fake-other";
     await testMailbox(owner, id!, here);
-    const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "mailbox.test")));
+    const log = await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "mailbox.test"))).orderBy(activityLog.createdAt);
     expect(log.map((l) => [l.targetName, l.data])).toEqual([["info@example.com", { result: "works" }], ["info@example.com", { result: "failed: auth" }]]);
-    const kept = JSON.stringify([log, await row(id!), await listMailboxes(owner), await db.select().from(events).where(eq(events.workspaceId, ws.workspace.id)), spies.map((s) => s.mock.calls)]);
+    const kept = JSON.stringify([log, await row(id!), await listMailboxes(owner), await db.select().from(events).where(eq(events.workspaceId, ws.workspace.id)).orderBy(events.createdAt), spies.map((s) => s.mock.calls)]);
     expect(kept).not.toContain(PASSWORD);
     for (const s of spies) s.mockRestore();
   });

@@ -207,7 +207,7 @@ describe("DNS records", () => {
     await w.run();
     expect(await w.types()).toHaveLength(2);
     await expect(acceptChange(w.owner, site.id, "dns")).rejects.toThrow("no change");
-    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id));
+    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, site.id)).orderBy(activityLog.createdAt);
     expect(log.map((l) => l.action)).toContain("monitoring.accept_change");
   });
 
@@ -318,7 +318,7 @@ describe("manual renewals", () => {
     await archiveRenewal(w.owner, r.id);
     await expect(getRenewal(w.owner, r.id)).rejects.toThrow("not found");
     expect(await listRenewals(w.owner)).toEqual([]);
-    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, r.id));
+    const log = await db.select().from(activityLog).where(eq(activityLog.targetId, r.id)).orderBy(activityLog.createdAt);
     expect(log.map((l) => l.action).sort()).toEqual(["renewal.archive", "renewal.create", "renewal.renew", "renewal.update"]);
   });
 
@@ -383,6 +383,6 @@ describe("Upcoming renewals", () => {
     await expect(saveRenewal(stranger, null, renewal({ ownerId: w.owner.id }))).rejects.toThrow("not a member");
     await expect(getSiteRenewals(stranger, site.id)).rejects.toThrow("not found");
     await expect(acceptChange(stranger, site.id, "dns")).rejects.toThrow("not found");
-    expect(await db.select().from(events).where(eq(events.workspaceId, stranger.workspace.id))).toEqual([]);
+    expect(await db.select().from(events).where(eq(events.workspaceId, stranger.workspace.id)).orderBy(events.createdAt)).toEqual([]);
   });
 });

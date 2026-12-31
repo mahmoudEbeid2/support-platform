@@ -63,7 +63,7 @@ describe("mailboxes of a site", () => {
     const [id] = await addMailboxes(owner, site.id, [box("Info@Mail.Example.com")]);
     const [row] = await db.select().from(siteMailboxes).where(eq(siteMailboxes.id, id!));
     expect(row).toMatchObject({ address: "info@mail.example.com", username: "info@mail.example.com", incomingPort: 993, siteId: site.id });
-    const everything = JSON.stringify([row, await listMailboxes(owner), await searchVault(owner), await listVaultEvents(owner, {}), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id))]);
+    const everything = JSON.stringify([row, await listMailboxes(owner), await searchVault(owner), await listVaultEvents(owner, {}), await db.select().from(activityLog).where(eq(activityLog.workspaceId, ws.workspace.id)).orderBy(activityLog.createdAt)]);
     expect(everything).not.toContain(PASSWORD);
     expect(everything).not.toContain("fake note");
     expect(await openItem(owner, { type: "mailbox", id: id! }, "secret", yes)).toBe(PASSWORD);
@@ -114,6 +114,6 @@ describe("mailboxes of a site", () => {
     const admin = (await ws.add("admin")).ctx;
     const [id] = await addMailboxes(admin, site.id, [box("a@example.com")]);
     expect(await openItem(admin, { type: "mailbox", id: id! }, "secret", yes)).toBe(PASSWORD);
-    expect(await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "mailbox.create")))).toMatchObject([{ actorUserId: admin.id, targetName: "a@example.com" }]);
+    expect(await db.select().from(activityLog).where(and(eq(activityLog.workspaceId, ws.workspace.id), eq(activityLog.action, "mailbox.create"))).orderBy(activityLog.createdAt)).toMatchObject([{ actorUserId: admin.id, targetName: "a@example.com" }]);
   });
 });

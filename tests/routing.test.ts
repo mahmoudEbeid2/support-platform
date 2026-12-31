@@ -267,7 +267,7 @@ describe("escalation", () => {
     const dev = await s.ws.add("developer");
     await s.change("uptime", { targets: [{ type: "user", id: dev.user.id }], channels: ["email"], escalateMinutes: 30, escalateTargets: [{ type: "role", id: s.owner.role.id }] });
     await s.down();
-    const [e] = await db.select().from(events).where(and(eq(events.workspaceId, s.workspaceId), eq(events.type, "monitoring.site_down")));
+    const [e] = await db.select().from(events).where(and(eq(events.workspaceId, s.workspaceId), eq(events.type, "monitoring.site_down"))).orderBy(events.createdAt);
     await ackEvent(dev.ctx, e!.id);
     await s.down();
     await db.update(events).set({ resolvedAt: new Date() }).where(and(eq(events.workspaceId, s.workspaceId), eq(events.dedupeKey, (await db.select().from(events).where(eq(events.workspaceId, s.workspaceId)).orderBy(asc(events.createdAt)))[1]!.dedupeKey)));
@@ -326,7 +326,7 @@ it("says once a day that messages don't arrive, and not about itself", async () 
   await dispatchNotifications(broken);
   await db.update(notifications).set({ attempts: 7, nextAttemptAt: new Date(0) }).where(and(eq(notifications.workspaceId, s.workspaceId), eq(notifications.status, "pending")));
   await dispatchNotifications(broken);
-  const found = await db.select().from(events).where(and(eq(events.workspaceId, s.workspaceId), eq(events.type, "delivery.failing")));
+  const found = await db.select().from(events).where(and(eq(events.workspaceId, s.workspaceId), eq(events.type, "delivery.failing"))).orderBy(events.createdAt);
   expect(found).toHaveLength(1);
   expect(found[0]!.payload).toMatchObject({ channel: "email", recipient: s.owner.email, error: "rejected" });
 });
