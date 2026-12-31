@@ -145,6 +145,26 @@ Dossira"
 
 exports[`the design of the emails > mailbox has every part, as HTML and as text > mailbox subject 1`] = `"[Email] info@eurovet.com.tr is 92% full"`;
 
+exports[`the design of the emails > mailbox_login has every part, as HTML and as text > mailbox_login 1`] = `
+"Warning: The password of info@eurovet.com.tr was changed or is wrong
+
+The login worked before, and now the server refuses it.
+
+Site: Eurovet · eurovet.com.tr
+How bad: Warning
+
+Ask who changed it, save the new password here, and press Test login.
+
+Open the mailbox: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts#00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > mailbox_login has every part, as HTML and as text > mailbox_login subject 1`] = `"[Email] The password of info@eurovet.com.tr was changed or is wrong"`;
+
 exports[`the design of the emails > mention has every part, as HTML and as text > mention 1`] = `
 "Amr mentioned you in #Eurovet
 

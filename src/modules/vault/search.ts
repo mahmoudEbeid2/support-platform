@@ -7,6 +7,6 @@ export async function searchVault(user: CurrentUser) {
   const [accounts, boxes] = await Promise.all([listAccounts(user), listMailboxes(user)]);
   return [
     { label: "Accounts", icon: "key", items: accounts.map((a) => ({ href: `/accounts/${a.id}`, label: a.name, hint: a.provider, keywords: a.username })) },
-    { label: "Mailboxes", icon: "mail", items: boxes.map((b) => ({ href: `/sites/${b.siteId}/accounts#${b.id}`, label: b.address, hint: b.site })) },
+    { label: "Mailboxes", icon: "mail", items: boxes.map((b) => ({ href: `/sites/${b.siteId}/accounts#${b.id}`, label: b.address, hint: b.site, ...(b.canTest && { test: b.id }) })) },
   ];
 }

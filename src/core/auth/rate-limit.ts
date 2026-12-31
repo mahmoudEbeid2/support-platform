@@ -1,5 +1,6 @@
-import { and, count, desc, eq, gt } from "drizzle-orm";
+import { and, count, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
+import { UserError } from "@/core/errors";
 import { loginAttempts } from "@/core/users/schema";
 
 const WINDOW_MINUTES = 15;
@@ -55,4 +56,19 @@ export async function allowAttempt(kind: keyof typeof LIMITS, ip: string, email?
     ),
   );
   return keys.every(({ max }, i) => (counts[i]?.[0]?.n ?? 0) <= max);
+}
+
+/** Too many at once. It works again later. */
+export class LimitError extends UserError {}
+
+/** Things a person starts that work on other servers. All the limits have to allow it, and only then it counts. */
+export async function limitTo(limits: { key: string; max: number; minutes: number }[], tooMany: string, now = new Date()) {
+  const ok = await db.transaction(async (tx) => {
+    // Always in the same order, so two of them never wait for each other.
+    for (const { key } of [...limits].sort((a, b) => (a.key < b.key ? -1 : 1))) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+    for (const { key, max, minutes } of limits) if ((await tx.$count(loginAttempts, and(eq(loginAttempts.key, key), gt(loginAttempts.at, new Date(now.getTime() - minutes * 60_000))))) >= max) return false;
+    await tx.insert(loginAttempts).values(limits.map(({ key }) => ({ key, at: now })));
+    return true;
+  });
+  if (!ok) throw new LimitError(tooMany);
 }

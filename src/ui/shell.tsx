@@ -1,5 +1,6 @@
 "use client";
 
+import type { FormState } from "@/core/actions";
 import { Bell, Building, CalendarClock, ChevronsUpDown, Circle, Clock, Globe, KeyRound, LayoutDashboard, Link2, List, LogOut, Mail, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Shield, Ticket, UserRound, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -104,12 +105,14 @@ const Brand = ({ title, full }: { title: string; full?: boolean }) => (
 );
 
 /** The frame around every page: the rail (a sheet on a phone), the top bar and the content. */
-export function Shell({ title, nav, sites, found, person, live, rail, inbox, quiet, unread, signOut, children }: {
+export function Shell({ title, nav, sites, found, testLogin, person, live, rail, inbox, quiet, unread, signOut, children }: {
   title: string;
   nav: Nav;
   sites: { id: string; name: string; domain: string; /** What waits there. */ marks?: ReactNode }[];
   /** What else the search finds. */
-  found: { label: string; icon: string; items: { href: string; label: string; hint?: string; keywords?: string }[] }[];
+  found: { label: string; icon: string; items: { href: string; label: string; hint?: string; keywords?: string; test?: string }[] }[];
+  /** For what the search finds with `test`: whether that login works. */
+  testLogin: (id: string) => Promise<FormState>;
   person: Person;
   live: LiveStatus | null;
   rail: RailState;
@@ -171,7 +174,7 @@ export function Shell({ title, nav, sites, found, person, live, rail, inbox, qui
               groups={[
                 { label: "Pages", items: [...pages, ...nav.searchOnly].map((p) => ({ href: p.href, label: p.label, keywords: p.keywords, icon: icons[p.icon] ?? Circle })) },
                 { label: "Sites", items: sites.map((s) => ({ href: `/sites/${s.id}`, label: s.name, hint: s.domain, icon: Globe, marks: s.marks })) },
-                ...found.map((g) => ({ label: g.label, items: g.items.map((i) => ({ ...i, icon: icons[g.icon] ?? Circle })) })),
+                ...found.map((g) => ({ label: g.label, items: g.items.map(({ test, ...i }) => ({ ...i, icon: icons[g.icon] ?? Circle, ...(test && { action: { label: "Test login", run: () => testLogin(test) } }) })) })),
               ]}
             />
           </header>

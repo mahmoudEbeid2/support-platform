@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["pg", "pg-boss", "undici"],
+  serverExternalPackages: ["pg", "pg-boss", "undici", "imapflow"],
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: "5mb" } },
   async redirects() {
     // Old links in emails and bookmarks. The table with its filters is on the Sites page now, and the query stays in the address.

@@ -5,13 +5,15 @@ import { Search, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { FormState } from "@/core/actions";
 import { cn } from "./cn";
-import { buttonStyle } from "./kit";
+import { useAction } from "./form";
+import { Button, buttonStyle } from "./kit";
 import { plain } from "./plain";
 
 export interface CommandGroup {
   label: string;
-  items: { href: string; label: string; hint?: string; keywords?: string; icon?: LucideIcon; marks?: ReactNode }[];
+  items: { href: string; label: string; hint?: string; keywords?: string; icon?: LucideIcon; marks?: ReactNode; /** A button at the end of the line. How it went comes in a toast. */ action?: { label: string; run: () => Promise<FormState> } }[];
 }
 
 const matches = (_: string, search: string, words: string[] = []) => (plain(words.join(" ")).includes(plain(search.trim())) ? 1 : 0);
@@ -23,6 +25,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 export function CommandPalette({ groups, className }: { groups: CommandGroup[]; className?: string }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const [pending, run] = useAction();
   const mac = useSyncExternalStore(never, isMac, () => false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -49,7 +52,7 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
               <Command.Empty className="px-2 py-6 text-center text-muted">Nothing found.</Command.Empty>
               {groups.filter((g) => g.items.length).map((g) => (
                 <Command.Group key={g.label} heading={g.label} className="[&_[cmdk-group-heading]]:type-hint [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-hint">
-                  {g.items.map(({ href, label, hint, keywords, icon: Icon, marks }) => (
+                  {g.items.map(({ href, label, hint, keywords, icon: Icon, marks, action }) => (
                     <Command.Item
                       key={`${href} ${label}`}
                       value={`${href} ${label}`}
@@ -62,6 +65,7 @@ export function CommandPalette({ groups, className }: { groups: CommandGroup[]; 
                     >
                       {Icon && <Icon size={16} aria-hidden className="text-muted" />} <span className="min-w-0 truncate">{label}</span> {marks}
                       {hint && <span className="type-hint ms-auto min-w-0 truncate text-hint">{hint}</span>}
+                      {action && <Button variant="secondary" className="h-7 shrink-0" disabled={pending} onClick={(e) => { e.stopPropagation(); run(action.run); }}>{action.label}</Button>}
                     </Command.Item>
                   ))}
                 </Command.Group>

@@ -3,15 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { headers } from "next/headers";
+import pLimit from "p-limit";
 import { errorMessage, formFields, formJson, mutate, type FormState } from "@/core/actions";
 import { confirmedNow } from "@/core/auth/confirm-cookie";
 import { clientIp } from "@/core/auth/ip";
 import { requireUser } from "@/core/auth/session";
-import { ConfirmError } from "@/core/errors";
+import { LimitError } from "@/core/auth/rate-limit";
+import { ConfirmError, UserError } from "@/core/errors";
 import { uuid } from "@/core/validation";
 import type { SiteRole } from "./constants";
 import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./items";
-import { addMailboxes, saveMailbox, setMailboxArchived, type MailboxInput } from "./mailboxes";
+import { loginResult, testMailbox, testTyped, type Tested } from "./login/service";
+import { loginText, loginWorks, type LoginResult } from "./login/words";
+import { addMailboxes, mailboxInput, saveMailbox, setMailboxArchived, type MailboxInput } from "./mailboxes";
 import { createShare, openShare, revokeShare, type Shared } from "./shares";
 import { importTotp, openBackupCodes, openCode, removeTotp, saveTotp, saveTotpSettings, type TotpInput } from "./totp";
 import { confirmLinks, linkSite, linkSites, pair, saveAccount, setAccountArchived, unlinkSite, unlinkSiteRole, type AccountInput, type Pair } from "./service";
@@ -105,20 +109,82 @@ export async function linkOneAction(accountId: string, _: FormState, fd: FormDat
   });
 }
 
-export async function saveMailboxAction(siteId: string, mailboxId: string | null, _: FormState, fd: FormData) {
+const typedMailbox = (fd: FormData) => {
+  const { password, notes, ...fields } = formFields(fd);
+  return { ...fields, ...secrets(fd, password, notes) } as unknown as MailboxInput;
+};
+const failure = (err: unknown) => ({ error: errorMessage(err), ...(err instanceof LimitError && { anyway: true as const }) });
+
+/** `login`: how the test went. `anyway`: it can still be saved. */
+export type LoginState = (NonNullable<FormState> & { login?: LoginResult; anyway?: true }) | null;
+
+/** Logs in with what is typed in the form, and saves nothing. */
+export async function testTypedMailboxAction(mailboxId: string | null, fd: FormData): Promise<{ error?: string; login?: LoginResult }> {
+  try {
+    const tested = await testTyped(await requireUser(), mailboxId && uuid.parse(mailboxId), mailboxInput.parse(typedMailbox(fd)));
+    return tested ? { login: tested.result } : { error: "Type the password and at least one server first." };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+/** Tries the login first. When that fails, nothing is saved until they press "Save anyway", which sends the failed result along. */
+export async function saveMailboxAction(siteId: string, mailboxId: string | null, _: FormState, fd: FormData): Promise<LoginState> {
+  const id = mailboxId && uuid.parse(mailboxId);
+  let tested: Tested | null = null;
+  try {
+    const [user, input] = [await requireUser(), typedMailbox(fd)];
+    if (fd.has("anyway")) {
+      const failed = loginResult.nullable().parse(formJson(fd, "anyway"));
+      // That it works is only for us to say.
+      tested = failed && !loginWorks(failed) ? { result: failed } : null;
+    } else {
+      tested = await testTyped(user, id, mailboxInput.parse(input), { onlyIfChanged: true });
+      if (tested && !loginWorks(tested.result)) return { error: "The login doesn't work, so nothing is saved yet.", login: tested.result, anyway: true };
+    }
+  } catch (err) {
+    return failure(err);
+  }
   return mutate(async () => {
-    const [user, { password, notes, ...fields }] = [await requireUser(), formFields(fd)];
-    const input = { ...fields, ...secrets(fd, password, notes) } as unknown as MailboxInput;
-    if (mailboxId) await saveMailbox(user, uuid.parse(mailboxId), input);
-    else await addMailboxes(user, uuid.parse(siteId), [input]);
-    return mailboxId ? "Mailbox saved." : "Mailbox added.";
+    const [user, input] = [await requireUser(), typedMailbox(fd)];
+    if (id) await saveMailbox(user, id, input, tested);
+    else await addMailboxes(user, uuid.parse(siteId), [input], [tested]);
+    const how = tested && loginWorks(tested.result) ? " The login works." : "";
+    return `${id ? "Mailbox saved." : "Mailbox added."}${how}`;
   });
 }
 
-export async function importMailboxesAction(siteId: string, list: MailboxInput[]) {
+/** More than this at once would look like an attack. The daily test does the rest. */
+const TESTED_AT_ONCE = 10;
+
+/** `failed`: what the test said, when they want to save anyway. */
+export async function importMailboxesAction(siteId: string, list: MailboxInput[], failed?: (LoginResult | null)[]): Promise<(NonNullable<FormState> & { logins?: (LoginResult | null)[]; anyway?: true }) | null> {
+  let logins: (Tested | null)[] = [];
+  try {
+    const user = await requireUser();
+    const inputs = z.array(mailboxInput).min(1, "Nothing to save.").max(100).parse(list);
+    if (failed) logins = z.array(loginResult.nullable()).max(100).parse(failed).map((result) => (result && !loginWorks(result) ? { result } : null));
+    else if (inputs.length <= TESTED_AT_ONCE) {
+      const limit = pLimit(3);
+      logins = await Promise.all(inputs.map((input) => limit(() => testTyped(user, null, input))));
+      const wrong = logins.filter((t) => t && !loginWorks(t.result)).length;
+      if (wrong) return { error: `${wrong === 1 ? "One login doesn't" : `${wrong} logins don't`} work, so nothing is saved yet.`, logins: logins.map((t) => t?.result ?? null), anyway: true };
+    }
+  } catch (err) {
+    return failure(err);
+  }
   return mutate(async () => {
-    const { length } = await addMailboxes(await requireUser(), uuid.parse(siteId), list);
-    return length === 1 ? "Mailbox added." : `${length} mailboxes added.`;
+    const { length } = await addMailboxes(await requireUser(), uuid.parse(siteId), list, logins);
+    return `${length === 1 ? "Mailbox added." : `${length} mailboxes added.`}${length > TESTED_AT_ONCE ? " The logins are tested tomorrow morning, or press Test login." : ""}`;
+  });
+}
+
+/** Logs in with what is saved. */
+export async function testMailboxAction(mailboxId: string) {
+  return mutate(async () => {
+    const { address, result } = await testMailbox(await requireUser(), uuid.parse(mailboxId));
+    if (!loginWorks(result)) throw new UserError(`${address} · ${loginText(result)}`);
+    return `${address} · ${loginText(result)}`;
   });
 }
 

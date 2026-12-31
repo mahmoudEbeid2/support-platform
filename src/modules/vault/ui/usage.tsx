@@ -16,7 +16,7 @@ export function Usage({ box: b, tz }: { box: MailboxView; tz: string }) {
     <div className="max-w-xs space-y-1">
       <p className={text}><span className="num">{size(b.quotaUsedMb)}</span>{b.quotaLimitMb ? <> of <span className="num">{size(b.quotaLimitMb)}</span> · <span className="num">{percent}%</span> full</> : " used, no limit"}</p>
       {percent !== null && <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className={cn("h-full rounded-full", bar)} style={{ width: `${Math.min(100, percent)}%` }} /></div>}
-      {b.quotaCheckedAt && <p className="type-hint text-hint">{b.quotaSource === "cpanel" ? "From cPanel" : "Typed by hand"}, <RelativeTime date={b.quotaCheckedAt} exact={formatDate(b.quotaCheckedAt, tz)} /></p>}
+      {b.quotaCheckedAt && <p className="type-hint text-hint">{{ cpanel: "From cPanel", imap: "From the mail server", manual: "Typed by hand" }[b.quotaSource ?? "manual"]}, <RelativeTime date={b.quotaCheckedAt} exact={formatDate(b.quotaCheckedAt, tz)} /></p>}
       {error}
     </div>
   );

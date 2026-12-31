@@ -12,6 +12,8 @@ import { email, optionalHttpUrl } from "@/core/validation";
 import { logVault } from "./audit";
 import { INCOMING_TYPES, SECURITIES } from "./constants";
 import { activityTarget, findMailbox, given, giveItem, sealed, secretsChanged, visibleMailboxes } from "./items";
+import { assertOwnServers, closeLoginProblem, recordLogin, type Tested } from "./login/service";
+import { SETTING_KEYS } from "./login/words";
 import { noteQuota } from "./quota";
 import { siteMailboxes } from "./schema";
 
@@ -23,6 +25,7 @@ const COLUMNS = {
   outgoingHost: m.outgoingHost, outgoingPort: m.outgoingPort, outgoingSecurity: m.outgoingSecurity,
   quotaUsedMb: m.quotaUsedMb, quotaLimitMb: m.quotaLimitMb, quotaSource: m.quotaSource, quotaCheckedAt: m.quotaCheckedAt, quotaError: m.quotaError,
   passwordChangedAt: m.passwordChangedAt, archivedAt: m.archivedAt,
+  loginTestedAt: m.loginTestedAt, loginStatus: m.loginStatus, loginResult: m.loginResult,
 };
 
 /** Without a site: all this person sees, for the search. */
@@ -33,7 +36,10 @@ export async function listMailboxes(user: CurrentUser, f: { siteId?: string; arc
     given(user, "mailbox"),
   ]);
   const own = new Set(mine.map((x) => x.id));
-  return rows.map((r) => ({ ...r, canReveal: user.isOwner || (can(user, "vault.reveal") && own.has(r.id)) }));
+  return rows.map((r) => {
+    const canReveal = user.isOwner || (can(user, "vault.reveal") && own.has(r.id));
+    return { ...r, canReveal, canTest: r.hasPassword && !r.archivedAt && (canReveal || can(user, "vault.manage")) };
+  });
 }
 export type MailboxView = Awaited<ReturnType<typeof listMailboxes>>[number];
 
@@ -70,8 +76,8 @@ async function assertFree(tx: Tx, user: CurrentUser, address: string, except?: s
   if (taken) throw new UserError(`${address} is saved already, for ${taken.site}. A mailbox belongs to one site.`);
 }
 
-/** One, or several from a pasted text. All of them or none. */
-export async function addMailboxes(user: CurrentUser, siteId: string, inputs: MailboxInput[]) {
+/** One, or several from a pasted text. All of them or none. `logins`: how the test before it went, in the same order. */
+export async function addMailboxes(user: CurrentUser, siteId: string, inputs: MailboxInput[], logins: (Tested | null)[] = []) {
   authorize(user, "vault.manage");
   parseKey(process.env.VAULT_KEY);
   const list = z.array(mailboxInput).min(1, "Nothing to save.").max(100).parse(inputs);
@@ -79,11 +85,12 @@ export async function addMailboxes(user: CurrentUser, siteId: string, inputs: Ma
   await db.transaction(async (tx) => {
     const [site] = await tx.select({ id: sites.id, domain: sites.domain }).from(sites).where(and(eq(sites.id, siteId), eq(sites.workspaceId, user.workspace.id)));
     if (!site) throw new UserError("Site not found.");
-    for (const { password, notes, quotaUsedMb, quotaLimitMb, ...fields } of list) {
+    for (const [i, { password, notes, quotaUsedMb, quotaLimitMb, ...fields }] of list.entries()) {
       await assertFree(tx, user, fields.address);
       const item = { type: "mailbox" as const, id: randomUUID() };
       const [box] = await tx.insert(m).values({ id: item.id, workspaceId: user.workspace.id, siteId, ...fields, provider: tidyName(fields.provider), username: fields.username || fields.address, ...sealed(item, { password, notes }) }).returning();
       if (quotaUsedMb != null) await noteQuota(tx, box!, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
+      if (logins[i] && password) await recordLogin(tx, box!, logins[i]);
       if (!user.isOwner) await giveItem(tx, user.workspace.id, item, [{ userId: user.id, teamId: null }]);
       await logUserAction(tx, user, { action: "mailbox.create", target: activityTarget("mailbox", item.id, fields.address), data: { site: site.domain } });
       await logVault(tx, user, "create", { ...item, name: fields.address });
@@ -93,7 +100,7 @@ export async function addMailboxes(user: CurrentUser, siteId: string, inputs: Ma
   return ids;
 }
 
-export async function saveMailbox(user: CurrentUser, id: string, input: MailboxInput) {
+export async function saveMailbox(user: CurrentUser, id: string, input: MailboxInput, login: Tested | null = null) {
   authorize(user, "vault.manage");
   parseKey(process.env.VAULT_KEY);
   const { password, notes, quotaUsedMb, quotaLimitMb, ...rest } = mailboxInput.parse(input);
@@ -102,7 +109,10 @@ export async function saveMailbox(user: CurrentUser, id: string, input: MailboxI
     const before = await findMailbox(tx, user, id);
     if (before.archivedAt) throw new UserError("Restore the mailbox first.");
     await assertFree(tx, user, fields.address, id);
-    await tx.update(m).set({ ...fields, ...sealed({ type: "mailbox", id }, { password, notes }) }).where(eq(m.id, id));
+    const changed = password !== undefined || SETTING_KEYS.some((k) => fields[k] !== before[k]);
+    await assertOwnServers(tx, user, before, { ...fields, password });
+    const [after] = await tx.update(m).set({ ...fields, ...sealed({ type: "mailbox", id }, { password, notes }), ...(changed && { loginTestedAt: null, loginStatus: null, loginError: null, loginResult: null }) }).where(eq(m.id, id)).returning();
+    if (changed && login && after!.secretEnc) await recordLogin(tx, after!, login);
     if (quotaUsedMb !== undefined && (quotaUsedMb !== before.quotaUsedMb || (quotaLimitMb ?? null) !== before.quotaLimitMb)) await noteQuota(tx, { ...before, address: fields.address }, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
     await logUserAction(tx, user, { action: "mailbox.update", target: activityTarget("mailbox", id, fields.address), data: { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }) } });
     await logVault(tx, user, "edit", { type: "mailbox", id, name: fields.address });
@@ -116,6 +126,7 @@ export async function setMailboxArchived(user: CurrentUser, id: string, archived
     if (!!box.archivedAt === archived) return;
     if (!archived) await assertFree(tx, user, box.address);
     await tx.update(m).set({ archivedAt: archived ? new Date() : null }).where(eq(m.id, id));
+    if (archived) await closeLoginProblem(tx, box);
     await logUserAction(tx, user, { action: archived ? "mailbox.archive" : "mailbox.restore", target: activityTarget("mailbox", id, box.address) });
     await logVault(tx, user, archived ? "archive" : "restore", { type: "mailbox", id, name: box.address });
   });

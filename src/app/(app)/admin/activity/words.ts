@@ -116,6 +116,7 @@ export const ACTIONS: Record<string, string> = {
   "mailbox.create": "added the mailbox",
   "mailbox.update": "changed the mailbox",
   "mailbox.access": "changed who can see the password of",
+  "mailbox.test": "tested the login of",
   "mailbox.archive": "archived the mailbox",
   "mailbox.restore": "restored the mailbox",
   "worklog.create": "logged work:",

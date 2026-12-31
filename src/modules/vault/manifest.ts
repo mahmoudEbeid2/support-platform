@@ -22,7 +22,7 @@ export const vaultManifest: ModuleManifest = {
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
   ],
   siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
-  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" } },
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" } },
   events: {
     "vault.mailbox_full": {
       severity: (p) => (Number(p.percent) >= FULL.critical ? "critical" : "warning"),
@@ -30,6 +30,14 @@ export const vaultManifest: ModuleManifest = {
       render: (e, { link }) => ({
         title: `${Number(e.payload.percent) >= FULL.critical ? "🔴" : "🟡"} ${e.payload.address} is ${e.payload.percent}% full`,
         lines: [`${Math.round(Number(e.payload.used)).toLocaleString("en")} of ${Math.round(Number(e.payload.limit)).toLocaleString("en")} MB used.`, "When it is full, new emails are sent back. Empty it, or give it more space."],
+        actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) }],
+      }),
+    },
+    "vault.mailbox_login": {
+      severity: "warning", readPermission: "vault.read", ackPermission: "vault.read", kind: "vault.mailbox_login", path: (e) => `/sites/${e.siteId}/accounts#${e.payload.mailboxId}`,
+      render: (e, { link }) => ({
+        title: `🟡 The password of ${e.payload.address} was changed or is wrong`,
+        lines: ["The login worked before, and now the server refuses it.", "Ask who changed it, save the new password here, and press Test login."],
         actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) }],
       }),
     },
@@ -50,5 +58,7 @@ export const vaultManifest: ModuleManifest = {
       }),
     },
   },
-  jobs: [{ key: "vault.quotas", label: "Mailbox usage", cron: "40 5 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 600, retries: 1 }],
+  jobs: [{ key: "vault.quotas", label: "Mailbox usage", cron: "40 5 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 600, retries: 1 },
+    // No retry: a wrong password that is tried again and again gets our server blocked.
+    { key: "vault.logins", label: "Mailbox logins", cron: "20 6 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 3600, retries: 0 }],
 };

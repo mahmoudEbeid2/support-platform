@@ -8,6 +8,7 @@ import { listMailboxes, type MailboxView } from "@/modules/vault/mailboxes";
 import { accessOptions } from "@/modules/vault/service";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { ImportMailboxes, MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
+import { LoginBadge, LoginReport, TestLogin } from "@/modules/vault/ui/login-test";
 import { LiveCode } from "@/modules/vault/ui/live-code";
 import { Secret } from "@/modules/vault/ui/secret";
 import { CopySetup, MailServers } from "@/modules/vault/ui/setup-card";
@@ -88,7 +89,7 @@ function Mailbox({ box: b, site, problem, who, share, tz }: { tz: string; /** Th
     <li id={b.id} className="scroll-mt-20 space-y-3 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="type-label flex items-center gap-2 wrap-anywhere"><Mail size={16} aria-hidden className="shrink-0 text-muted" /> {b.address} <CopyButton text={b.address} what="Address" /></h3>
+          <h3 className="type-label flex items-center gap-2 flex-wrap wrap-anywhere"><Mail size={16} aria-hidden className="shrink-0 text-muted" /> {b.address} <CopyButton text={b.address} what="Address" /> <LoginBadge box={b} tz={tz} /></h3>
           <p className="type-hint flex flex-wrap gap-x-3 text-muted">{b.provider}{b.webmailUrl && out("Webmail", b.webmailUrl)}</p>
         </div>
         {who && (
@@ -107,11 +108,13 @@ function Mailbox({ box: b, site, problem, who, share, tz }: { tz: string; /** Th
           ...(b.quotaUsedMb !== null || b.quotaError ? [["Space", <Usage key="q" box={b} tz={tz} />] as [string, ReactNode]] : []),
         ]}
       />
+      {b.loginStatus === "failed" && b.loginResult && <LoginReport result={b.loginResult} />}
       <details>
         <summary className="type-label w-fit rounded-control text-muted">Server settings</summary>
         <div className="mt-3"><MailServers mail={b} /></div>
       </details>
       <div className="flex flex-wrap gap-2">
+        {b.canTest && <TestLogin id={b.id} />}
         <CopySetup mail={b} />
         {share && <ShareDialog item={{ type: "mailbox", id: b.id }} name={b.address} open={share} />}
       </div>

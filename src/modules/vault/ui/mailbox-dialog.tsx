@@ -1,17 +1,20 @@
 "use client";
 
 import { ClipboardPaste, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { mailHosts } from "@/core/providers/mail-hosts";
 import { Dialog } from "@/ui/dialog";
+import type { FormState } from "@/core/actions";
 import { ActionForm, useAction } from "@/ui/form";
 import { Button, Field, Input, Notice, Select, Textarea } from "@/ui/kit";
 import { PasswordField } from "@/ui/password-field";
 import { toast } from "@/ui/toast";
-import { importMailboxesAction, saveMailboxAction } from "../actions";
+import { importMailboxesAction, saveMailboxAction, testTypedMailboxAction } from "../actions";
 import { INCOMING_TYPES, SECURITIES, SECURITY_LABELS, type IncomingType, type Security } from "../constants";
+import type { LoginResult } from "../login/words";
 import type { MailboxView } from "../mailboxes";
 import { readMailboxes, type PastedMailbox } from "../paste";
+import { LoginReport } from "./login-test";
 import { SecretInputs } from "./secret-inputs";
 
 export interface MailSite {
@@ -47,8 +50,40 @@ function Form({ site, box, onDone }: { site: MailSite; box?: MailboxView; onDone
   const [incoming, setIncoming] = useState<{ type: IncomingType; security: Security; port: number | string }>({ type: start.incomingType, security: start.incomingSecurity, port: start.incomingPort });
   const [outgoing, setOutgoing] = useState<{ security: Security; port: number | string }>({ security: start.outgoingSecurity, port: start.outgoingPort });
   const securities = SECURITIES.map((s) => <option key={s} value={s}>{SECURITY_LABELS[s]}</option>);
+  const [login, setLogin] = useState<LoginResult | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [canSave, setCanSave] = useState(false);
+  const [testing, startTest] = useTransition();
+  /** They saw that it doesn't work, and want it saved. */
+  const anyway = useRef(false);
+  const forget = () => { setLogin(null); setFailed(null); setCanSave(false); };
+  const save = async (state: FormState, fd: FormData) => {
+    if (anyway.current) fd.set("anyway", JSON.stringify(login));
+    anyway.current = false;
+    const result = await saveMailboxAction(site.id, box?.id ?? null, state, fd);
+    setFailed(null);
+    setLogin(result?.login ?? null);
+    setCanSave(!!result?.anyway);
+    return result;
+  };
+  const test = (form: HTMLFormElement) => startTest(async () => {
+    const result = await testTypedMailboxAction(box?.id ?? null, new FormData(form));
+    setLogin(result.login ?? null);
+    setFailed(result.error ?? null);
+    setCanSave(false);
+  });
   return (
-    <ActionForm action={saveMailboxAction.bind(null, site.id, box?.id ?? null)} submit={box ? "Save" : "Add mailbox"} onDone={onDone}>
+    <ActionForm
+      action={save} submit={box ? "Save" : "Add mailbox"} pendingLabel="Testing and saving…" onDone={onDone}
+      footer={(
+        <span className="flex flex-wrap gap-3">
+          <Button variant="secondary" disabled={testing} onClick={(e) => test(e.currentTarget.form!)}>{testing ? "Testing…" : "Test login"}</Button>
+          {canSave && <Button type="submit" variant="ghost" onClick={() => (anyway.current = true)}>Save anyway</Button>}
+        </span>
+      )}
+    >
+      {/* What was tested is not what is typed any more. */}
+      <div className="space-y-4" onChange={forget}>
       <Field label="Address"><Input name="address" type="email" required value={address} onChange={(e) => setAddress(e.target.value)} maxLength={320} autoComplete="off" placeholder={`info@${site.domain}`} /></Field>
       <Foreign address={address} domain={site.domain} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -71,12 +106,15 @@ function Form({ site, box, onDone }: { site: MailSite; box?: MailboxView; onDone
           <Field label="Port"><Input name="outgoingPort" type="number" min={1} max={65535} value={outgoing.port} onChange={(e) => setOutgoing({ ...outgoing, port: e.target.value })} /></Field>
         </div>
       </fieldset>
-      {box?.quotaSource !== "cpanel" && (
+      {box?.quotaSource !== "cpanel" && box?.quotaSource !== "imap" && (
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-4">
-          <Field label="Space used (MB)" hint="By hand, until cPanel tells us."><Input name="quotaUsedMb" type="number" min={0} step="any" defaultValue={box?.quotaUsedMb ?? ""} /></Field>
+          <Field label="Space used (MB)" hint="By hand, until the server or cPanel tells us."><Input name="quotaUsedMb" type="number" min={0} step="any" defaultValue={box?.quotaUsedMb ?? ""} /></Field>
           <Field label="Limit (MB)"><Input name="quotaLimitMb" type="number" min={0} step="any" defaultValue={box?.quotaLimitMb ?? ""} /></Field>
         </div>
       )}
+      </div>
+      {login && <LoginReport result={login} />}
+      {failed && <Notice tone="error">{failed}</Notice>}
     </ActionForm>
   );
 }
@@ -89,16 +127,19 @@ export function ImportMailboxes({ site, problem, text, onClose, onSaved }: { sit
   const [list, setList] = useState<(PastedMailbox & { key: number })[] | null>(() => (text === undefined ? null : readMailboxes(text).map((b, key) => ({ ...b, key }))));
   const [nothing, setNothing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [logins, setLogins] = useState<Record<number, LoginResult | null> | null>(null);
+  const [canSave, setCanSave] = useState(false);
   const [pending, run] = useAction();
   const reset = (next: boolean) => {
     setOpen(next);
     if (!next) onClose?.();
     setList(null);
     setNothing(false);
-    setError(null);
+    forget();
   };
-  const set = (key: number, change: Partial<PastedMailbox>) => setList((l) => l!.map((b) => (b.key === key ? { ...b, ...change } : b)));
-  const save = () => run(async () => {
+  const forget = () => { setError(null); setLogins(null); setCanSave(false); };
+  const set = (key: number, change: Partial<PastedMailbox>) => { forget(); setList((l) => l!.map((b) => (b.key === key ? { ...b, ...change } : b))); };
+  const save = (anyway = false) => run(async () => {
     const start = mailHosts(site.provider, site.domain);
     const result = await importMailboxesAction(site.id, list!.map(({ address, username, password, incomingType, ...b }) => {
       const outgoingPort = b.outgoingPort ?? (b.outgoingHost ? 465 : start.outgoingPort);
@@ -109,8 +150,10 @@ export function ImportMailboxes({ site, problem, text, onClose, onSaved }: { sit
         incomingHost: b.incomingHost || start.incomingHost, incomingPort: b.incomingPort ?? PORTS[incomingType].ssl, incomingSecurity: [143, 110].includes(b.incomingPort ?? 0) ? "starttls" as const : "ssl" as const,
         outgoingHost: b.outgoingHost || start.outgoingHost, outgoingPort, outgoingSecurity: [587, 25].includes(outgoingPort) ? "starttls" as const : "ssl" as const,
       };
-    }));
+    }), anyway ? list!.map((b) => logins?.[b.key] ?? null) : undefined);
     setError(result?.error ?? null);
+    setCanSave(!!result?.anyway);
+    setLogins(result?.logins ? Object.fromEntries(list!.map((b, i) => [b.key, result.logins![i] ?? null])) : null);
     if (result?.ok) {
       onSaved?.();
       reset(false);
@@ -141,9 +184,10 @@ export function ImportMailboxes({ site, problem, text, onClose, onSaved }: { sit
               <li key={b.key} className="space-y-3 rounded-card border border-line p-3">
                 <div className="flex items-end gap-2">
                   <Field label="Address" className="flex-1"><Input type="email" value={b.address} onChange={(e) => set(b.key, { address: e.target.value })} autoComplete="off" /></Field>
-                  {list.length > 1 && <Button variant="ghost" size="icon" aria-label={`Leave out ${b.address}`} onClick={() => setList(list.filter((x) => x.key !== b.key))}><X /></Button>}
+                  {list.length > 1 && <Button variant="ghost" size="icon" aria-label={`Leave out ${b.address}`} onClick={() => { forget(); setList(list.filter((x) => x.key !== b.key)); }}><X /></Button>}
                 </div>
                 <Foreign address={b.address} domain={site.domain} />
+                {logins?.[b.key] && <LoginReport result={logins[b.key]!} />}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Username"><Input value={b.username} onChange={(e) => set(b.key, { username: e.target.value })} autoComplete="off" /></Field>
                   <PasswordField label="Password" value={b.password} onChange={(e) => set(b.key, { password: e.target.value })} autoComplete="new-password" />
@@ -155,8 +199,9 @@ export function ImportMailboxes({ site, problem, text, onClose, onSaved }: { sit
           </ul>
           {error && <Notice tone="error">{error}</Notice>}
           <div className="flex flex-wrap gap-2">
-            <Button disabled={pending} onClick={save}>{pending ? "Saving…" : list.length === 1 ? "Add mailbox" : `Add ${list.length} mailboxes`}</Button>
-            <Button variant="ghost" onClick={() => setList(null)}>Start again</Button>
+            <Button disabled={pending} onClick={() => save()}>{pending ? "Testing and saving…" : list.length === 1 ? "Add mailbox" : `Add ${list.length} mailboxes`}</Button>
+            {canSave && <Button variant="secondary" disabled={pending} onClick={() => save(true)}>Save anyway</Button>}
+            <Button variant="ghost" onClick={() => { forget(); setList(null); }}>Start again</Button>
           </div>
         </div>
       )}

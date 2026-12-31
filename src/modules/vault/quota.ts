@@ -19,7 +19,7 @@ const RELIEF = 5;
 export const percentUsed = (b: { quotaUsedMb: number | null; quotaLimitMb: number | null }) => (b.quotaUsedMb !== null && b.quotaLimitMb ? Math.round((b.quotaUsedMb / b.quotaLimitMb) * 100) : null);
 
 /** Saves how full a mailbox is, and tells people once when it gets tight. */
-export async function noteQuota(tx: Tx, box: Box, quota: { used: number | null; limit: number | null }, source: "manual" | "cpanel", now = new Date()) {
+export async function noteQuota(tx: Tx, box: Box, quota: { used: number | null; limit: number | null }, source: "manual" | "cpanel" | "imap", now = new Date()) {
   const percent = percentUsed({ quotaUsedMb: quota.used, quotaLimitMb: quota.limit });
   const reached = percent === null ? 0 : percent >= FULL.critical ? FULL.critical : percent >= FULL.warning ? FULL.warning : 0;
   // A little under the line is still the same news.

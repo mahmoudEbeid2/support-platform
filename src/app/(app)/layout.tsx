@@ -10,6 +10,7 @@ import { getCoreSettings } from "@/core/settings/service";
 import { listSites } from "@/core/sites/service";
 import { unreadByChannel } from "@/modules/chat/service";
 import { OpenMarks } from "@/modules/tickets/ui/open-badges";
+import { testMailboxAction } from "@/modules/vault/actions";
 import { searchVault } from "@/modules/vault/search";
 import { PasswordPrompt } from "@/ui/confirm-password";
 import { FlashToast } from "@/ui/flash";
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       nav={navFor(user)}
       sites={sites.map(({ id, name, domain }) => ({ id, name, domain, marks: open?.[id] && <OpenMarks open={open[id]} /> }))}
       found={vault}
+      testLogin={testMailboxAction}
       person={{ id: user.id, name: user.name, email: user.email, role: user.role.name }}
       live={live}
       inbox={inbox}

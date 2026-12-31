@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, doublePrecision, index, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamps, ts } from "@/core/db/columns";
 import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
+import { LOGIN_KINDS, type LoginResult } from "./login/words";
 import { ACCESS_STATUSES, ACCOUNT_KINDS, INCOMING_TYPES, SECURITIES, SITE_ROLES, VAULT_ACTIONS, TOTP_ALGORITHMS } from "./constants";
 
 /** A login somewhere, such as one Hetzner account for eleven sites. */
@@ -127,11 +128,19 @@ export const siteMailboxes = pgTable(
     /** Megabytes. No limit: null, with a used value. */
     quotaUsedMb: doublePrecision(),
     quotaLimitMb: doublePrecision(),
-    quotaSource: text({ enum: ["manual", "cpanel"] }),
+    quotaSource: text({ enum: ["manual", "cpanel", "imap"] }),
     quotaCheckedAt: ts(),
     quotaError: text(),
     /** What people were told already: 0, 85 or 95. */
     quotaLevel: integer().notNull().default(0),
+    /** The last real login with what is saved here. Null: not tested since it was changed. */
+    loginTestedAt: ts(),
+    loginStatus: text({ enum: ["works", "failed"] }),
+    /** The first thing that was wrong. */
+    loginError: text({ enum: LOGIN_KINDS }),
+    loginResult: jsonb().$type<LoginResult>(),
+    /** What the last server that looked at the password said. A server that doesn't answer changes nothing here. */
+    loginPassword: text({ enum: ["works", "wrong"] }),
     archivedAt: ts(),
     ...timestamps(),
   },
