@@ -12,11 +12,13 @@ import { SiteIcon } from "@/ui/site-icon";
 import { DaysLeft, ProblemCard } from "@/ui/status";
 import { UptimeBar, UptimeLegend } from "@/ui/uptime";
 import { Company } from "./bought-at";
-import { WhoIsOnIt } from "./problems";
+import { ProblemPages, WhoIsOnIt } from "./problems";
 import { rowId, type Site } from "./sites-table";
 import { isQuiet } from "../statuses";
 import { SiteBadge } from "./status";
 
+/** The site page shows more of them. */
+const PAGES_HERE = 3;
 const WIDE = "(min-width: 48rem)";
 const subscribe = (tell: () => void) => {
   const query = window.matchMedia(WIDE);
@@ -76,7 +78,10 @@ function Content({ site: s, dates }: { site: Site; dates: string[] }) {
       <SiteBadge {...s} />
       {s.problem ? (
         <div className="space-y-2">
-          <ProblemCard tone={s.problem.tone} title={s.problem.title} footer={<><WhoIsOnIt problem={s.problem} ack={ackEventAction} /> {check}</>}>{s.problem.text}</ProblemCard>
+          <ProblemCard tone={s.problem.tone} title={s.problem.title} footer={<><WhoIsOnIt problem={s.problem} ack={ackEventAction} /> {check}</>}>
+            {s.problem.text}
+            {s.problem.pages && <ProblemPages pages={s.problem.pages} first={PAGES_HERE} />}
+          </ProblemCard>
           {s.problems > 1 && <p className="type-hint text-hint">And <span className="num">{s.problems - 1}</span> more, on the full page.</p>}
         </div>
       ) : (

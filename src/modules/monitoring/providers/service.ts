@@ -10,7 +10,7 @@ import { sites } from "@/core/sites/schema";
 import { dnsLine } from "../dns-values";
 import { emptyToNull, optionalHttpUrl } from "@/core/validation";
 import { siteProviders } from "../schema";
-import { NO_MAIL, OWN_DNS, OWN_MAIL, providerUrl, tidyName, type ProviderKind, type ProviderNames } from "@/core/providers/providers";
+import { hostOf, NO_MAIL, OWN_DNS, OWN_MAIL, providerUrl, tidyName, type ProviderKind, type ProviderNames } from "@/core/providers/providers";
 
 export const PROVIDER_KINDS = ["registrar", "hosting", "dns", "email"] as const satisfies ProviderKind[];
 export type ProviderRow = typeof siteProviders.$inferSelect;
@@ -158,6 +158,8 @@ export async function getSiteProviders(user: CurrentUser, siteId: string) {
       item("email", domain?.emailRaw && dnsLine(domain.emailRaw)),
     ],
     proxy: p.proxy,
+    /** Who the addresses belong to on paper, when the host rents them. */
+    network: host?.hostingRaw && !host.behindProxy && host.hostingOrg && hostOf({ org: host.hostingRaw, network: null, asn: host.hostingAsn, asName: null, country: null })?.name !== host.hostingOrg ? host.hostingRaw : null,
     reseller: domain?.reseller ? { name: domain.reseller, raw: domain.resellerRaw } : null,
     /** Null for people who don't work with it. */
     pay: seesNotes ? (payOf(row) ?? { at: null, login: null, url: null, notes: null }) : null,

@@ -1,6 +1,6 @@
 import { saveMonitoringSettingsAction } from "@/modules/monitoring/actions";
 import type { MonitoringSettings } from "@/modules/monitoring/config";
-import { resolverLines } from "@/modules/monitoring/spread/resolvers";
+import { resolverLines, withoutRetired } from "@/modules/monitoring/spread/resolvers";
 import { SettingsForm } from "@/ui/form";
 import { Card, Field, Input, Textarea } from "@/ui/kit";
 
@@ -65,7 +65,7 @@ export const MonitoringSettingsCard = ({ settings }: { settings: MonitoringSetti
         </div>
       </fieldset>
       <Field label="DNS servers in other places" hint="One per line: place, name, address. Every site is compared with what they say, once a day.">
-        <Textarea name="dnsResolvers" rows={8} className="num" defaultValue={resolverLines(settings.dnsResolvers)} required />
+        <Textarea name="dnsResolvers" rows={8} className="num" defaultValue={resolverLines(withoutRetired(settings.dnsResolvers))} required />
       </Field>
       <Field label="Control URLs" hint="One per line. Checked when a site doesn't answer. If none of these answers either, the problem is our own network and the site isn't marked as down.">
         <Textarea name="controlUrls" rows={3} defaultValue={settings.controlUrls.join("\n")} required />

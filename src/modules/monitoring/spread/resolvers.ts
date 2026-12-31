@@ -21,11 +21,20 @@ export const RESOLVERS: PublicResolver[] = [
   { place: "Turkey", name: "Teknet", ip: "31.7.37.37" },
   { place: "Malaysia", name: "NTT Malaysia", ip: "203.78.194.179" },
   { place: "Malaysia", name: "TM", ip: "218.208.115.68" },
-  { place: "Egypt", name: "Raya", ip: "62.240.110.197" },
-  { place: "Germany", name: "DNS.WATCH", ip: "84.200.69.80" },
+  { place: "Egypt", name: "Egyptian Universities Network", ip: "193.227.29.241" },
+  { place: "Germany", name: "Deutsche Telekom", ip: "194.25.0.68" },
   { place: "USA", name: "Verisign", ip: "64.6.64.6" },
 ];
 export const MAX_RESOLVERS = 20;
+
+/** Ones that were on this list and stopped being useful, with the one that took their place. A workspace that saved the old list gets it too. */
+const RETIRED: Record<string, string> = { "62.240.110.197": "193.227.29.241", "84.200.69.80": "194.25.0.68" };
+export const withoutRetired = (list: PublicResolver[]) =>
+  list.flatMap((r) => {
+    const next = RETIRED[r.ip];
+    if (!next) return [r];
+    return list.some((x) => x.ip === next) ? [] : RESOLVERS.filter((x) => x.ip === next);
+  });
 
 /** For when port 53 is closed on the way. Only the big ones offer it in a form we read. */
 export const DOH: Record<string, string> = { "8.8.8.8": "https://dns.google/resolve", "1.1.1.1": "https://cloudflare-dns.com/dns-query", "9.9.9.9": "https://dns.quad9.net:5053/dns-query" };

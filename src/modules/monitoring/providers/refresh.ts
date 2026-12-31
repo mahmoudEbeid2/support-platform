@@ -19,6 +19,8 @@ import { dnsName, emailName, hostOf, registrarName, sameName, type IpOwner } fro
 export interface ProviderRecords extends DnsRecords {
   aaaa(host: string): Promise<string[]>;
   ns(domain: string): Promise<string[]>;
+  /** The name a server gives itself. */
+  ptr?(ip: string): Promise<string[]>;
 }
 
 const resolver = () => new Resolver({ timeout: 3000, tries: 2 });
@@ -26,6 +28,7 @@ export const liveProviderRecords: ProviderRecords = {
   ...liveRecords,
   aaaa: async (host) => distinct(await resolver().resolve6(host)).sort(),
   ns: async (domain) => distinct((await resolver().resolveNs(domain)).map((h) => h.toLowerCase().replace(/\.$/, ""))).sort(),
+  ptr: async (ip) => (await resolver().reverse(ip)).map((h) => h.toLowerCase().replace(/\.$/, "")),
 };
 
 export interface ProviderDeps extends IpDeps {
@@ -122,7 +125,7 @@ function ipLookup(deps: ProviderDeps, signal: AbortSignal) {
     });
   };
   return (ip: string) => {
-    const running = asked.get(ip) ?? lookup(ip);
+    const running = asked.get(ip) ?? Promise.all([lookup(ip), quiet(deps.records.ptr?.(ip) ?? Promise.resolve([]))]).then(([owner, names]): IpOwner => ({ ...owner, ip, server: names?.[0] ?? null }));
     asked.set(ip, running);
     return running;
   };

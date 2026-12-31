@@ -93,6 +93,9 @@ describe("the owner of an address", () => {
     expect(hostOf(owner({ org: "Amazon.com, Inc.", network: "AMAZON-CF" }))).toEqual({ name: "Amazon CloudFront", proxy: true });
     expect(hostOf(owner({ org: "Tiny Host Ltd" }))).toEqual({ name: "Tiny Host Ltd", proxy: false });
     expect(hostOf(owner({}))).toBeNull();
+    // Zume rents its addresses: the machine tells, by its address or by its own name.
+    for (const zume of [{ ip: "185.221.63.17" }, { ip: "185.221.63.99", server: "web3.bhx.zumedns.com" }]) expect(hostOf(owner({ org: "Alpha Internet Limited", ...zume }))).toEqual({ name: "Zume", proxy: false });
+    expect(hostOf(owner({ org: "Alpha Internet Limited", ip: "185.221.63.99", server: "notzumedns.com" }))?.name).toBe("Alpha Internet Limited");
   });
   it("refuses other answers", () => expect(() => parseIpRdap("{}")).toThrow("Not an RDAP answer"));
   it("finds the registry of an address by its range", () => {
@@ -129,7 +132,7 @@ describe("DNS and email", () => {
 
 describe("the daily search", () => {
   let ws: Awaited<ReturnType<typeof setupWorkspace>>;
-  let world: { a: string[] | Error; aaaa: string[]; mx: string[] | Error; ns: string[]; as: AsInfo | Error; tr: string; registrar: number | object; ip: Record<string, string | number>; now: Date };
+  let world: { a: string[] | Error; aaaa: string[]; mx: string[] | Error; ns: string[]; as: AsInfo | Error; tr: string; registrar: number | object; ip: Record<string, string | number>; ptr: string[]; now: Date };
   let asked: string[];
   const [HETZNER, HETZNER2, CLOUDFLARE, NATRO] = ["5.1.0.1", "5.1.0.2", "5.1.0.3", "5.1.0.4"] as const;
   beforeEach(async () => {
@@ -139,7 +142,7 @@ describe("the daily search", () => {
     // The cache is shared by all workspaces.
     await db.delete(ipInfo);
     world = {
-      a: [HETZNER], aaaa: [], mx: ["10 mail.x.com"], ns: ["ada.ns.cloudflare.com"], as: { asn: 1, asName: "Test", country: "DE" }, tr: fixture("domain/tr.txt"),
+      a: [HETZNER], aaaa: [], mx: ["10 mail.x.com"], ns: ["ada.ns.cloudflare.com"], ptr: [], as: { asn: 1, asName: "Test", country: "DE" }, tr: fixture("domain/tr.txt"),
       registrar: { objectClassName: "domain", entities: [{ roles: ["reseller"], vcardArray: ["vcard", [["fn", {}, "text", "Hostinger UAB"]]] }] },
       ip: { [HETZNER]: "hetzner", [HETZNER2]: "hetzner", [CLOUDFLARE]: "cloudflare", [NATRO]: "natro" }, now: new Date("2026-12-24T04:20:00Z"),
     };
@@ -160,7 +163,7 @@ describe("the daily search", () => {
   const reply = (url: string, body: string, status = 200) => ({ status, url, headers: new Headers(), body });
   const deps: RefreshDeps = {
     get, whois: async () => world.tr, delayMs: 0, now: () => world.now, asn: () => give(world.as),
-    records: { a: () => give(world.a), aaaa: () => give(world.aaaa), mx: () => give(world.mx), ns: () => give(world.ns) },
+    records: { a: () => give(world.a), aaaa: () => give(world.aaaa), mx: () => give(world.mx), ns: () => give(world.ns), ptr: () => give(world.ptr) },
   };
   const run = async (siteId?: string) => {
     world.now = new Date(world.now.getTime() + 86_400_000);
@@ -199,6 +202,22 @@ describe("the daily search", () => {
     world.registrar = { objectClassName: "domain", entities: [] };
     await run();
     expect(await row(site.id)).toMatchObject({ ...known, reseller: null, resellerRaw: null });
+    expect(await sent()).toEqual([]);
+  });
+
+  it("names the provider of a rented server, and keeps the owner of the address as a detail", async () => {
+    const site = await add();
+    world.ptr = ["web2.bhx.zumedns.com"];
+    await run();
+    expect(await row(site.id)).toMatchObject({ hostingOrg: "Zume", hostingRaw: "Hetzner Online GmbH" });
+    const view = await getSiteProviders(ws.owner.ctx, site.id);
+    expect(view.items.find((i) => i.kind === "hosting")!.name).toBe("Zume");
+    expect(view.network).toBe("Hetzner Online GmbH");
+    // Without the name of the server it is the owner again, and that is not a move.
+    world.ptr = [];
+    await run();
+    expect(await row(site.id)).toMatchObject({ hostingOrg: "Hetzner" });
+    expect((await getSiteProviders(ws.owner.ctx, site.id)).network).toBeNull();
     expect(await sent()).toEqual([]);
   });
 

@@ -18,6 +18,16 @@ const FIRST = 4;
 export const WhoIsOnIt = ({ problem: p, ack }: { problem: Pick<OpenProblem, "id" | "acked" | "ackedBy" | "canAck">; ack: (id: string) => Promise<FormState> }) =>
   p.canAck ? <ActionButton action={() => ack(p.id)} done="Noted. We stop reminding about it.">I&apos;m on it</ActionButton> : p.acked && <Badge>{p.ackedBy ? `${p.ackedBy} is on it` : "Someone is on it"}</Badge>;
 
+/** The pages a problem is about, and the way to the rest of them. */
+export function ProblemPages({ pages: { shown, total, href }, first = shown.length }: { pages: NonNullable<OpenProblem["pages"]>; first?: number }) {
+  const list = shown.slice(0, first);
+  return (
+    <div className="mt-3 border-t border-line-strong pt-3">
+      <PageFindings pages={list} />
+      {total > list.length && <Link href={href} className={`${textLink} mt-2 inline-block`}>and <span className="num">{total - list.length}</span> more</Link>}
+    </div>
+  );
+}
 
 /** The ticket that was opened for a problem, by the id of the problem. */
 type Tickets = Record<string, number>;
@@ -43,12 +53,7 @@ export function SiteProblems({ problems, tickets = {}, paused, ack }: { problems
           }
         >
           {p.text}{p.change && <> <Link href={p.change} className={textLink}>See what changed</Link></>}
-          {p.pages && (
-            <div className="mt-3 border-t border-line-strong pt-3">
-              <PageFindings pages={p.pages.shown} />
-              {p.pages.total > p.pages.shown.length && <Link href={p.pages.href} className={`${textLink} mt-2 inline-block`}>and <span className="num">{p.pages.total - p.pages.shown.length}</span> more</Link>}
-            </div>
-          )}
+          {p.pages && <ProblemPages pages={p.pages} />}
         </ProblemCard>
       ))}
     </section>

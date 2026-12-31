@@ -11,6 +11,7 @@ import type { DnsData } from "../hourly/dns-records";
 import { syncProblem } from "../problems";
 import { baselines, dnsSpread, siteCheckSettings, siteState, snapshots } from "../schema";
 import { agrees, type Ask, liveAsk, lookAround } from "./look";
+import { withoutRetired } from "./resolvers";
 import { spreadCounts, SPREAD_HOURS, type SpreadResult } from "./words";
 
 /** Once a day, or every hour while a change is on its way. */
@@ -32,7 +33,7 @@ export async function checkSpread(site: Site, o: { settings: MonitoringSettings;
   const [normal, [before]] = await Promise.all([normalOf(site.id), db.select().from(dnsSpread).where(eq(dnsSpread.siteId, site.id))]);
   const host = new URL(site.url).hostname;
   const baseline = normal.host === host ? (normal.a ?? []) : [];
-  const result = await lookAround(site, { resolvers: o.settings.dnsResolvers, baseline, fine: before?.fine ?? [], more: o.more }, ask);
+  const result = await lookAround(site, { resolvers: withoutRetired(o.settings.dnsResolvers), baseline, fine: before?.fine ?? [], more: o.more }, ask);
   const now = o.now ?? new Date();
   return db.transaction(async (tx) => {
     // In line with the hourly checks of the same site.

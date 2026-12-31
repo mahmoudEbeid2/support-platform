@@ -10,7 +10,7 @@ import { isItDown } from "@/modules/monitoring/reach/service";
 import { replyText, type ReachResult } from "@/modules/monitoring/reach/words";
 import { baselines, dnsSpread, incidents, reachChecks, siteCheckSettings } from "@/modules/monitoring/schema";
 import { liveAsk, lookAround, namesOf, type Ask } from "@/modules/monitoring/spread/look";
-import { MAX_RESOLVERS, parseResolvers, resolverLines, RESOLVERS } from "@/modules/monitoring/spread/resolvers";
+import { MAX_RESOLVERS, parseResolvers, resolverLines, RESOLVERS, withoutRetired } from "@/modules/monitoring/spread/resolvers";
 import { runSpread } from "@/modules/monitoring/spread/run";
 import { acceptSpread, checkDnsNow, getWhere } from "@/modules/monitoring/spread/service";
 import { spreadSummary, whereNote, whereRows } from "@/modules/monitoring/spread/words";
@@ -91,6 +91,12 @@ describe("the list", () => {
   it("is read back as it was written", () => {
     expect(parseResolvers(resolverLines(RESOLVERS))).toEqual(RESOLVERS);
     expect(RESOLVERS.length).toBeLessThanOrEqual(MAX_RESOLVERS);
+    // A saved list with one that stopped answering gets the one that took its place, once.
+    const raya = { place: "Egypt", name: "Raya", ip: "62.240.110.197" };
+    const egypt = RESOLVERS.find((r) => r.place === "Egypt")!;
+    expect(withoutRetired([raya, RESOLVERS[0]!])).toEqual([egypt, RESOLVERS[0]]);
+    expect(withoutRetired([raya, egypt])).toEqual([egypt]);
+    expect(withoutRetired(RESOLVERS)).toEqual(RESOLVERS);
     expect([...new Set(RESOLVERS.map((r) => r.place))]).toEqual(["Worldwide", "Turkey", "Malaysia", "Egypt", "Germany", "USA"]);
   });
 });

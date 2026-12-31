@@ -7,6 +7,7 @@ export { sameName };
  * The names we show for registrars, hosts, DNS and email. To add one, add a line:
  * - `match`: on the company or network name, lower case and without accents ("Çizgi" → "cizgi")
  * - `asn`: networks of a host
+ * - `servers`: machines of a host that rents its addresses from someone else: an IP, or the ending of the server's own name (reverse DNS)
  * - `ns`, `mx`: endings of nameservers and mail servers
  * - `proxy`: its addresses hide the real host
  * The first match wins. Clouds that carry other hosts' addresses are at the end.
@@ -15,6 +16,7 @@ export interface Provider {
   name: string;
   match?: RegExp;
   asn?: number[];
+  servers?: string[];
   ns?: (string | RegExp)[];
   mx?: (string | RegExp)[];
   proxy?: true;
@@ -70,6 +72,8 @@ export const PROVIDERS: Provider[] = [
   { name: "Nics Telekom", match: /nics telekom/, url: "https://www.nicproxy.com" },
   { name: "Atak Domain", match: /atak domain/, ns: ["atakdomain.com"], url: "https://www.atakdomain.com" },
   { name: "Güzel Hosting", match: /guzel ?(\.net|hosting)|^gnet internet/, ns: ["guzelhosting.com"], url: "https://www.guzel.net.tr" },
+  // Its servers are in networks of others, such as Alpha Internet Limited.
+  { name: "Zume", match: /\bzume(dns)?\b/, servers: ["185.221.63.17", "zumedns.com"], ns: ["zumedns.com"], mx: ["zumedns.com"] },
   { name: "Radore", match: /radore/, asn: [42926], url: "https://www.radore.com" },
   { name: "METU (ODTÜ)", match: /^odtu gelistirme vakfi/ },
 
@@ -126,12 +130,16 @@ export interface IpOwner {
   asn: number | null;
   asName: string | null;
   country: string | null;
+  /** The address itself, and the name its server gives itself: "web2.bhx.zumedns.com". */
+  ip?: string;
+  server?: string | null;
 }
 
-/** The owner's name first, then the network that carries it: a host's customer can own the range on paper. */
+/** Whose machine it is, when we know. Then the owner's name, then the network that carries it: a host's customer can own the range on paper. */
 export function hostOf(ip: IpOwner): { name: string; proxy: boolean } | null {
   const text = fold(`${ip.org ?? ""}\n${ip.network ?? ""}`);
   const found =
+    PROVIDERS.find((p) => p.servers?.some((s) => s === ip.ip || (ip.server && ends(ip.server, [s])))) ??
     // Its addresses say Akamai, and only the network number tells.
     PROVIDERS.find((p) => p.name === "Linode" && ip.asn !== null && p.asn!.includes(ip.asn)) ??
     PROVIDERS.find((p) => p.match && text.split("\n").some((t) => p.match!.test(t))) ??

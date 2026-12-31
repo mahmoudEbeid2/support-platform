@@ -127,6 +127,7 @@ export function SiteRenewals({ siteId, host, data, dates, problems, providers, t
             <Details
               items={[
                 ["Provider", <Editable key="h" edit={edit("hosting")}><ProviderValue provider={hosting} hidden={!!providers.proxy && hosting.source === "auto"} /></Editable>],
+                ...(providers.network ? [["Network", <span key="n" className="text-muted">{providers.network}</span>] as [string, ReactNode]] : []),
                 ...(hosting.notes ? [["Account", hosting.notes] as [string, ReactNode]] : []),
                 ...(plan ? renewalRows(plan) : [["Renews on", <span key="d" className="text-hint">No date yet</span>] as [string, ReactNode]]),
               ]}
