@@ -2,7 +2,7 @@
 
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITIES, SEVERITY_LABELS, type NewsCategory } from "@/core/notifications/categories";
+import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITIES, SEVERITY_LABELS, TICKET_TYPES, TYPE_LABELS, type NewsCategory } from "@/core/notifications/categories";
 import { saveOverrideAction, saveRuleAction } from "@/core/notifications/rules/actions";
 import type { Kind, RuleOptions, RuleView } from "@/core/notifications/rules/service";
 import { FormDialog } from "@/ui/form";
@@ -41,6 +41,15 @@ function Fields({ rule, category: fixed, categories, kinds, options }: { rule?: 
           </div>
         )}
       </fieldset>
+      {category === "tickets" && (
+        <fieldset>
+          <legend className={legend}>Only these ticket types</legend>
+          <div className="flex flex-wrap gap-2">
+            {TICKET_TYPES.map((t) => <label key={t} className={chip}><input type="checkbox" name="ticketType" value={t} defaultChecked={rule?.ticketTypes.includes(t)} className="sr-only" />{TYPE_LABELS[t]}</label>)}
+          </div>
+          <p className="type-hint mt-1 text-hint">None chosen: all types.</p>
+        </fieldset>
+      )}
       <fieldset>
         <legend className={legend}>Who hears about it</legend>
         <RecipientPicker key={category} name="targets" category={category} options={options} initial={rule?.targets ?? []} siteId={scope === "sites" && siteIds.length === 1 ? siteIds[0] : null} />

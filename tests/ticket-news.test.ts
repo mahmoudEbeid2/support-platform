@@ -49,32 +49,38 @@ describe("a new ticket", () => {
     expect(await w.to()).not.toContain(`email ${w.amr.email}`);
     const sent = await w.sent();
     expect(sent.every(soon)).toBe(true);
-    expect(sent.find((n) => n.recipient === w.basma.email)!.reason).toBe("Tickets: New ticket");
+    expect(sent.find((n) => n.recipient === w.basma.email)!.reason).toBe("Tickets: New ticket (technical or content)");
   });
 
-  it("that nobody is responsible for reaches the Owners, or the alert list", async () => {
+  it("that nobody is responsible for reaches the role that does this work, and the Owners while nobody is an Admin", async () => {
     const second = await w.ws.add("owner");
     await createTicket(w.amr, ticket(null));
-    expect(await w.to()).toEqual([`email ${w.owner.email}`, `email ${second.user.email}`].sort());
+    expect(await w.to()).toEqual([`email ${w.basma.email}`, `email ${w.owner.email}`, `email ${second.user.email}`].sort());
     expect(await w.heard(await reload(second.ctx))).toEqual(["Amr opened #1 FIX"]);
     await updateWorkspaceSettings(w.owner, { name: "Test", timezone: "UTC", settings: { alertEmails: ["ops@example.com"] } });
     await createTicket(w.amr, ticket(null));
+    expect(await w.to()).not.toContain("email ops@example.com");
+    // The only Designer opens a design ticket: nobody else would know.
+    const { ctx } = await w.ws.add("designer");
+    await createTicket(ctx, ticket(null, { type: "design", assigneeId: ctx.id }));
     expect(await w.to()).toContain("email ops@example.com");
   });
 
-  it("of the only responsible person falls back too: they know already", async () => {
+  it("of the only responsible person reaches the others of the role: they know already", async () => {
     await w.people([[w.amr, ["technical"]]]);
     await createTicket(w.amr, ticket(w.site.id));
-    expect(await w.to()).toEqual([`email ${w.owner.email}`]);
+    expect(await w.to()).toEqual([`email ${w.basma.email}`, `email ${w.owner.email}`].sort());
   });
 
-  it("that is urgent also goes to Telegram and the alert list", async () => {
+  it("that is urgent also goes to Telegram and the Owners", async () => {
+    await w.ws.add("admin").then(({ user }) => db.update(users).set({ email: `admin-${w.id}@example.com` }).where(eq(users.id, user.id)));
+    const admin = `email admin-${w.id}@example.com`;
     await w.group();
     await w.people([[w.basma, ["technical"]]]);
     await createTicket(w.amr, ticket(w.site.id));
-    expect(await w.to()).toEqual([`email ${w.basma.email}`]);
+    expect(await w.to()).toEqual([admin, `email ${w.basma.email}`].sort());
     await createTicket(w.amr, ticket(w.site.id, { priority: "urgent" }));
-    expect(await w.to()).toEqual([`email ${w.basma.email}`, `email ${w.basma.email}`, `email ${w.owner.email}`, "telegram -100"].sort());
+    expect(await w.to()).toEqual([admin, admin, `email ${w.basma.email}`, `email ${w.basma.email}`, `email ${w.owner.email}`, "telegram -100"].sort());
     // One that becomes urgent later is told the same way, once.
     const t = await createTicket(w.owner, ticket(w.site.id));
     const before = (await w.to()).filter((x) => x === "telegram -100").length;
@@ -122,7 +128,7 @@ describe("the default rules", () => {
     // From here on it follows the defaults again.
     await db.update(notificationRules).set({ targets: [{ type: "alert_list" }] }).where(eq(notificationRules.id, (await rule("uptime")).id));
     await syncRules(db, w.id);
-    expect((await rule("uptime")).targets).toHaveLength(2);
+    expect((await rule("uptime")).targets).toHaveLength(4);
     // A rule of their own has no default.
     await saveRule(w.owner, null, { category: "uptime", name: "Mine", targets: [{ type: "owners" }], channels: ["email"], maxDays: "", escalateMinutes: "" });
     const own = (await listRules(w.owner)).rules.find((r) => r.name === "Mine")!;

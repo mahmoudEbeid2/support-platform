@@ -94,7 +94,7 @@ async function openTicket(tx: Tx, { event, info, key }: { event: Event; info: In
   if (urgent && source === "monitoring") {
     await emitEvent(tx, {
       workspaceId, module: "tickets", type: "tickets.urgent_ticket", siteId: siteId ?? undefined, dedupeKey: `tickets.urgent:${ticket.id}`,
-      payload: { number: ticket.number, title: ticket.title, site: site?.name ?? null, text: info.text, assignee: people.find((p) => p.id === assigneeId)?.name ?? null },
+      payload: { ticketType: ticket.type, number: ticket.number, title: ticket.title, site: site?.name ?? null, text: info.text, assignee: people.find((p) => p.id === assigneeId)?.name ?? null },
     });
   }
 }

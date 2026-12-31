@@ -6,7 +6,7 @@ import type { Target } from "@/core/recipients/targets";
 import { sites } from "@/core/sites/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
-import { CHANNELS, NEWS_CATEGORIES, SEVERITIES } from "./categories";
+import { CHANNELS, NEWS_CATEGORIES, SEVERITIES, TICKET_TYPES } from "./categories";
 
 /** Who hears about what, and how. */
 export const notificationRules = pgTable(
@@ -20,6 +20,8 @@ export const notificationRules = pgTable(
     category: text({ enum: NEWS_CATEGORIES }).notNull(),
     /** Empty: everything in the category. */
     kinds: text().array().notNull().default(sql`'{}'::text[]`),
+    /** Of news about tickets: only these types. Null: all of them. */
+    ticketTypes: text({ enum: TICKET_TYPES }).array(),
     minSeverity: text({ enum: SEVERITIES }).notNull().default("info"),
     /** Dates that come closer: only from this many days before. */
     maxDays: integer(),

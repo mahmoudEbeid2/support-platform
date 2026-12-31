@@ -37,7 +37,7 @@ describe("notifications", () => {
       push: async () => {},
     };
     await Promise.all([dispatchNotifications(senders), dispatchNotifications(senders)]);
-    expect(sent.sort()).toEqual(['email ops@example.com 🟢 Job "Test job" is running again', 'telegram -100123 🟢 Job "Test job" is running again']);
+    expect(sent.sort()).toEqual([`email ${owner.user.email} 🟢 Job "Test job" is running again`, 'email ops@example.com 🟢 Job "Test job" is running again', 'telegram -100123 🟢 Job "Test job" is running again'].sort());
   });
 
   it("falls back to the Owners, retries failures and records the error", async () => {

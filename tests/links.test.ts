@@ -185,6 +185,7 @@ describe("saved links", () => {
   });
 
   it("numbers versions, keeps the old ones and can go back", async () => {
+    const colleague = (await ws.add("designer")).ctx;
     const { link, version } = await add(designer, { note: "First" });
     const v2 = await addVersion(designer, link.id, { url: "https://drive.google.com/drive/folders/1f", note: "New header" });
     expect(await getLink(dev, link.id)).toMatchObject({ source: "google_drive", version: { number: 2, note: "New header" }, versions: 2 });
@@ -194,12 +195,12 @@ describe("saved links", () => {
     await makeCurrent(designer, version.id);
     expect(await getLink(dev, link.id)).toMatchObject({ source: "figma", version: { number: 1 } });
     expect(v2.version.number).toBe(2);
-    // To the people of the site, not to who did it.
+    // To the other Designers, not to who did it, and not to Developers.
     expect((await news("new_version")).length).toBe(2);
     const inbox = await db.select().from(inboxItems).where(and(mineOnly(inboxItems), eq(inboxItems.kind, "links.new_version")));
-    expect(new Set(inbox.map((i) => i.userId))).toEqual(new Set([owner.id, dev.id]));
+    expect(new Set(inbox.map((i) => i.userId))).toEqual(new Set([colleague.id]));
     expect(inbox[0]!.href).toBe(`/sites/${site.id}/links?open=${link.id}`);
-    expect(await db.select().from(notifications).where(and(mineOnly(notifications), eq(notifications.channel, "email")))).toHaveLength(0);
+    expect(await db.select().from(notifications).where(and(mineOnly(notifications), eq(notifications.channel, "email")))).toHaveLength(2);
   });
 
   it("asks for a review, and approving makes it current", async () => {
@@ -210,8 +211,8 @@ describe("saved links", () => {
     await requestReview(designer, version.id);
     await expect(requestReview(designer, version.id)).rejects.toThrow("already");
     expect((await getLink(dev, link.id)).waiting).toBe(2);
-    // Whoever looks after the design also gets an email.
-    expect((await db.select().from(notifications).where(and(mineOnly(notifications), eq(notifications.channel, "email")))).map((n) => n.recipient)).toEqual([dev.email.toLowerCase()]);
+    // Whoever looks after the design gets an email: the new version, and the review.
+    expect((await db.select().from(notifications).where(and(mineOnly(notifications), eq(notifications.channel, "email")))).map((n) => n.recipient)).toEqual([dev.email.toLowerCase(), dev.email.toLowerCase()]);
     await approve(dev, version.id);
     expect(await getLink(dev, link.id)).toMatchObject({ status: "current", waiting: null, version: { number: 2 } });
     expect(await news("review_done")).toHaveLength(1);

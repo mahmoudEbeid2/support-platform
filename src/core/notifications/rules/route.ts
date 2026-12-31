@@ -5,8 +5,8 @@ import { resolveRecipients, type RecipientContext } from "@/core/recipients/reso
 import { isPersonal, type Target } from "@/core/recipients/targets";
 import { users } from "@/core/users/schema";
 import { kindDefs } from "@/registry";
-import { canMute, CATEGORY_LABELS, SEVERITIES, type Channel, type NewsCategory, type NewsSeverity } from "../categories";
-import { FROM_PEOPLE } from "./defaults";
+import { canMute, CATEGORY_LABELS, SEVERITIES, type Channel, type NewsCategory, type NewsSeverity, type TicketType } from "../categories";
+import { forOwners, fromPeople } from "./defaults";
 import { notificationMutes, notificationRuleOverrides, notificationRules } from "../schema";
 
 export interface News extends Omit<RecipientContext, "siteId"> {
@@ -18,6 +18,8 @@ export interface News extends Omit<RecipientContext, "siteId"> {
   weight?: NewsSeverity;
   /** Of dates that come closer. */
   daysLeft?: number;
+  /** Of news about a ticket. */
+  ticketType?: TicketType;
   /** Who did it. They know already. */
   except?: string | null;
   /** The monitor opened the ticket, and told people about the problem itself. */
@@ -45,11 +47,12 @@ const rank = (s: NewsSeverity) => SEVERITIES.indexOf(s);
 
 export const ruleName = (r: { name: string; category: NewsCategory }) => [CATEGORY_LABELS[r.category].label, r.name].filter(Boolean).join(": ");
 
-export function ruleMatches(rule: Pick<Rule, "enabled" | "category" | "kinds" | "minSeverity" | "maxDays" | "siteScope" | "siteIds">, n: Pick<News, "kind" | "severity" | "weight" | "siteId" | "daysLeft">) {
+export function ruleMatches(rule: Pick<Rule, "enabled" | "category" | "kinds" | "ticketTypes" | "minSeverity" | "maxDays" | "siteScope" | "siteIds">, n: Pick<News, "kind" | "severity" | "weight" | "siteId" | "daysLeft" | "ticketType">) {
   return (
     rule.enabled &&
     rule.category === kindDefs.get(n.kind)?.category &&
     (!rule.kinds.length || rule.kinds.includes(n.kind)) &&
+    (!rule.ticketTypes?.length || (n.ticketType !== undefined && rule.ticketTypes.includes(n.ticketType))) &&
     rank(n.weight ?? n.severity) >= rank(rule.minSeverity) &&
     (rule.maxDays === null || n.daysLeft === undefined || n.daysLeft <= rule.maxDays) &&
     (rule.siteScope === "all" || (n.siteId !== null && rule.siteIds.includes(n.siteId)))
@@ -60,10 +63,11 @@ export function ruleMatches(rule: Pick<Rule, "enabled" | "category" | "kinds" | 
 export async function routeNews(ex: Executor, n: News): Promise<Routed> {
   const category = kindDefs.get(n.kind)?.category;
   if (!category) throw new Error(`Unknown kind of news: ${n.kind}`);
-  const rules = (await ex.select().from(notificationRules).where(and(eq(notificationRules.workspaceId, n.workspaceId), eq(notificationRules.category, category), eq(notificationRules.enabled, true)))).filter((r) => ruleMatches(r, n) && !(n.automatic && r.key && FROM_PEOPLE.includes(r.key)));
+  const rules = (await ex.select().from(notificationRules).where(and(eq(notificationRules.workspaceId, n.workspaceId), eq(notificationRules.category, category), eq(notificationRules.enabled, true)))).filter((r) => ruleMatches(r, n) && !(n.automatic && r.key && fromPeople(r.key)));
   if (!rules.length) return { inApp: [], emails: [], chats: [], pushes: [], escalations: [] };
   const [own] = n.siteId ? await ex.select({ targets: notificationRuleOverrides.targets }).from(notificationRuleOverrides).where(and(eq(notificationRuleOverrides.siteId, n.siteId), eq(notificationRuleOverrides.category, category))) : [];
-  const reached = await deliverTo(ex, n, rules.map((r) => ({ targets: own?.targets ?? r.targets, channels: r.channels, name: ruleName(r) })));
+  const reached = await deliverTo(ex, n, rules.map((r) => ({ // A site can have its own people, but the Owners hear about what is critical anyway.
+    targets: r.key && forOwners(r.key) ? r.targets : (own?.targets ?? r.targets), channels: r.channels, name: ruleName(r) })));
   return { ...reached, escalations: rules.flatMap((r) => (r.escalateMinutes && r.escalateTargets.length ? [{ ruleId: r.id, minutes: r.escalateMinutes }] : [])) };
 }
 

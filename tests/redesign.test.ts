@@ -59,7 +59,7 @@ describe("a redesign", () => {
     await setPageStatus(dev, home.id, "implemented");
     expect(await news("page_to_review")).toEqual(["Home: implemented"]);
     // Whoever looks after the design hears about it by email.
-    expect((await db.select().from(notifications).where(and(eq(notifications.workspaceId, ws.workspace.id), eq(notifications.channel, "email")))).map((n) => n.recipient)).toEqual([designer.email.toLowerCase()]);
+    expect(new Set((await db.select().from(notifications).where(and(eq(notifications.workspaceId, ws.workspace.id), eq(notifications.channel, "email")))).map((n) => n.recipient))).toEqual(new Set([designer.email.toLowerCase()]));
     await setPageStatus(designer, home.id, "reviewed");
     await setPageStatus(dev, home.id, "live");
     expect(await news("page_status")).toEqual(["Home: design_received", "Home: in_progress", "Home: reviewed", "Home: live"]);

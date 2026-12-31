@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 import { requirePage } from "@/core/auth/session";
-import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITY_LABELS } from "@/core/notifications/categories";
+import { CATEGORY_LABELS, CHANNEL_LABELS, CHANNELS, SEVERITY_LABELS, TYPE_LABELS } from "@/core/notifications/categories";
 import { deleteOverrideAction, deleteRuleAction, resetRuleAction } from "@/core/notifications/rules/actions";
 import { pushSettings } from "@/core/push/keys";
 import { listRules, ruleOptions, usedCategories, type RuleView } from "@/core/notifications/rules/service";
@@ -24,7 +24,7 @@ const minutes = (n: number) => (n % 60 ? `${n} min` : `${n / 60} h`);
 
 export default async function NotificationRulesPage({ searchParams }: { searchParams: Promise<{ site?: string }> }) {
   const user = await requirePage("core.settings.manage");
-  const [{ rules, overrides, kinds, quiet }, options] = await Promise.all([listRules(user), ruleOptions(user)]);
+  const [{ rules, overrides, kinds, quiet, empty }, options] = await Promise.all([listRules(user), ruleOptions(user)]);
   const wanted = (await searchParams).site;
   const audience = await whoHears(user, options.sites.some((s) => s.id === wanted) ? wanted! : null);
   const push = user.isOwner ? await pushSettings(user) : null;
@@ -38,6 +38,11 @@ export default async function NotificationRulesPage({ searchParams }: { searchPa
   };
   return (
     <SettingsFrame user={user} here="/admin/settings/notifications" title="Who hears about what?" sub="The bell, email, Telegram and push, for each kind of news." action={<RuleDialog categories={categories} kinds={kinds} options={options} />}>
+      {empty.length > 0 && (
+        <Notice tone="warn" title="Some roles have nobody in them">
+          {empty.map((e) => <span key={e.role} className="block">No one has the {e.role} role — {e.instead}s get these for now.</span>)}
+        </Notice>
+      )}
       <Table head={[{ label: "About", className: "md:w-1/3" }, { label: "Who", className: "w-1/4 max-sm:hidden" }, ...CHANNELS.map((c) => ({ label: CHANNEL_LABELS[c], className: "max-md:hidden" })), { label: "How bad", className: "max-xl:hidden" }, <span key="on" className="block text-end">On</span>]}>
         {categories.map((c) => (
           <Fragment key={c}>
@@ -50,8 +55,9 @@ export default async function NotificationRulesPage({ searchParams }: { searchPa
                       <p className="type-label">{r.name || CATEGORY_LABELS[c].label}{r.name && i === 0 && <span className="type-hint block font-normal text-hint">{CATEGORY_LABELS[c].label}</span>}</p>
                       <p className="type-hint text-muted">{about(r) ?? CATEGORY_LABELS[c].hint}</p>
                       {!r.enabled && <Badge tone="off">Off</Badge>}
-                      {r.changed && <p className="type-hint flex flex-wrap items-center gap-x-1.5 text-muted">Your version differs from the default · <ActionButton variant="ghost" className="h-6 px-1.5 text-brand" action={resetRuleAction.bind(null, r.id)} done="It is the default again." title="Reset to default?" confirm={`"${label(r)}" goes back to how we set it up. Your changes to it are gone.`}>Reset to default</ActionButton></p>}
+                      {r.changed && <p className="type-hint flex flex-wrap items-center gap-x-1.5 text-muted">Differs from the default · <ActionButton variant="ghost" className="h-6 px-1.5 text-brand" action={resetRuleAction.bind(null, r.id)} done="It is the default again." title="Reset to default?" confirm={`"${label(r)}" goes back to how we set it up. Your changes to it are gone.`}>Reset to default</ActionButton></p>}
                       {r.siteScope === "sites" && <Badge>{r.siteIds.length === 1 ? (options.sites.find((s) => s.id === r.siteIds[0])?.name ?? "1 site") : `${r.siteIds.length} sites`}</Badge>}
+                      {r.ticketTypes.length > 0 && <p className="type-hint text-muted">Only {r.ticketTypes.map((t) => TYPE_LABELS[t].toLowerCase()).join(", ")} tickets</p>}
                       {r.maxDays && <Badge>{r.maxDays} days before</Badge>}
                       {r.escalateMinutes && <div className="type-hint flex flex-wrap items-center gap-1.5 text-muted">After {minutes(r.escalateMinutes)}: <TargetChips targets={r.escalateTargets} names={options} /></div>}
                       <div className="space-y-2 sm:hidden"><TargetChips targets={r.targets} names={options} /></div>
@@ -76,7 +82,7 @@ export default async function NotificationRulesPage({ searchParams }: { searchPa
       </Table>
       {(audience.warnings.bot || audience.warnings.group) && <Notice tone="warn" title={audience.warnings.bot ? "Telegram isn't set up" : "The Telegram group isn't set"}><Link href="/admin/settings/telegram" className={textLink}>{audience.warnings.bot ? "Add the bot" : "Add the group"}</Link>. {audience.warnings.bot ? "Until then nobody gets anything on Telegram." : "Until then only people who connected their own Telegram get it there."}</Notice>}
       <div id="who"><AudienceCard list={audience.list} siteId={audience.site?.id ?? null} sites={options.sites} /></div>
-      <Card title="Sites with their own people" hint="For these sites, they hear about it instead of the people above" actions={<OverrideDialog categories={categories} options={options} />}>
+      <Card title="Sites with their own people" hint="For these sites, they hear about it instead of the people above. The Owners still hear about what is critical" actions={<OverrideDialog categories={categories} options={options} />}>
         {overrides.length ? (
           <ul className="divide-y divide-line">
             {overrides.map((o) => (

@@ -11,7 +11,7 @@ import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { optionalUuid } from "@/core/validation";
-import { CHANNEL_LABELS, type Channel, type NewsCategory } from "./categories";
+import { CHANNEL_LABELS, type Channel, type NewsCategory, type TicketType } from "./categories";
 import { routeNews, type Routed } from "./rules/route";
 import { DEMO_SITE, type Sample, sampleEventEmail, sampleNews, SAMPLES } from "./samples";
 
@@ -44,6 +44,7 @@ function route(user: CurrentUser, s: Sample, site: Awaited<ReturnType<typeof sit
   const news = sampleNews(s, site ?? DEMO_SITE);
   return routeNews(db, {
     workspaceId: user.workspace.id, siteId: site?.id ?? null, kind: news.kind!, severity: news.severity, permission: news.permission,
+    ticketType: news.payload.ticketType as TicketType | undefined,
     daysLeft: typeof news.payload.daysLeft === "number" ? news.payload.daysLeft : undefined,
     // Nobody is mentioned in a sample, so it goes to whoever tries it.
     mentionedIds: s.key === "mention" ? [user.id] : [],

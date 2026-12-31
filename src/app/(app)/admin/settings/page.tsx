@@ -57,7 +57,7 @@ export default async function SettingsPage() {
   return (
     <SettingsFrame user={user} here="/admin/settings" title="Settings" sub="For everyone in this workspace." sections={sections}>
       <div id="workspace">
-        <Card title="Workspace and alerts" hint="Problems go to these emails, and to the group under Telegram">
+        <Card title="Workspace and alerts" hint="Critical problems and what expires also go to these emails. Who hears about the rest is under Notifications">
           <SettingsForm action={saveSettingsAction} submit="Save settings">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Workspace name"><Input name="name" defaultValue={name} maxLength={100} required /></Field>

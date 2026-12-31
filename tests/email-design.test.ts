@@ -92,8 +92,8 @@ describe("who gets it right now", () => {
     expect(down.people).toContainEqual({ name: "Basma", email: w.basma.email, channels: expect.arrayContaining(["in_app", "email", "telegram", "push"]) as never });
     expect(down.people).toContainEqual({ name: "ops@example.com", email: null, channels: ["email"] });
     expect(down.groups).toEqual(["The group of the workspace"]);
-    // Without a site nobody is responsible, but what expires is for everyone.
-    expect((await row(w.owner, "down", null)).people.map((p) => p.name)).not.toContain("Basma");
+    // By role, also without a site. What expires is for everyone.
+    expect((await row(w.owner, "down", null)).people.map((p) => p.name)).toContain("Basma");
     expect((await row(w.owner, "expiry", null)).people.map((p) => p.name)).toEqual(expect.arrayContaining(["Basma", "ops@example.com"]));
     await setMute(w.basma, "renewals", "email", true);
     expect((await row(w.owner, "expiry", w.site.id)).people.find((p) => p.name === "Basma")!.channels).not.toContain("email");

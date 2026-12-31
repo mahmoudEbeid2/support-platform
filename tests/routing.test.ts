@@ -35,8 +35,10 @@ async function setup() {
   const outbox = async () => (await db.select({ c: notifications.channel, r: notifications.recipient }).from(notifications).where(eq(notifications.workspaceId, workspaceId)).orderBy(asc(notifications.channel), asc(notifications.recipient))).map((n) => `${n.c} ${n.r}`);
   const inbox = async () => (await db.select({ email: users.email, title: inboxItems.title }).from(inboxItems).innerJoin(users, eq(users.id, inboxItems.userId)).where(eq(inboxItems.workspaceId, workspaceId)));
   const rule = async (category: string) => (await listRules(owner)).rules.find((r) => r.category === category)!;
-  /** Changes the default rule of a category. */
+  /** Changes the default rule of a category. What the Owners always hear is off, so only this rule speaks. */
   const change = async (category: string, values: object) => {
+    const owners = (await listRules(owner)).rules.find((r) => r.category === category && r.name === "Critical, for the Owners");
+    if (owners?.channels.length) await switchRule(owner, owners.id, { enabled: false });
     const { id, ...old } = await rule(category);
     await saveRule(owner, id, { ...old, ...values });
   };
@@ -68,23 +70,25 @@ it("every event that reaches people is in the catalog, under its own module", ()
 });
 
 describe("without anyone touching the rules", () => {
-  it("alerts go to every Owner and to the group, as before", async () => {
+  it("critical alerts go to the Admins, every Owner and the group", async () => {
     const s = await setup();
     const second = await s.ws.add("owner");
-    await s.ws.add("admin");
+    const admin = await s.ws.add("admin");
     await settings(s, { telegramChatId: "-1001" });
     await s.down();
-    expect(await s.outbox()).toEqual([`email ${s.owner.email}`, `email ${second.user.email}`, "telegram -1001"].sort());
-    expect((await s.inbox()).map((i) => i.email).sort()).toEqual([s.owner.email, second.user.email].sort());
+    expect(await s.outbox()).toEqual([`email ${s.owner.email}`, `email ${second.user.email}`, `email ${admin.user.email}`, "telegram -1001"].sort());
+    expect((await s.inbox()).map((i) => i.email).sort()).toEqual([s.owner.email, second.user.email, admin.user.email].sort());
   });
 
-  it("the alert emails replace the Owners, also when they are of nobody here", async () => {
+  it("the alert emails get what is critical, besides the people of the rules", async () => {
     const s = await setup();
     const { user } = await s.ws.add("admin");
     await settings(s, { alertEmails: ["ops@example.com", user.email], telegramChatId: "" });
     await s.slow();
-    expect(await s.outbox()).toEqual([`email ops@example.com`, `email ${user.email}`].sort());
+    expect(await s.outbox()).toEqual([`email ${user.email}`]);
     expect((await s.inbox()).map((i) => i.email)).toEqual([user.email]);
+    await s.down();
+    expect((await s.outbox()).slice().sort()).toEqual([`email ops@example.com`, `email ${s.owner.email}`, `email ${user.email}`, `email ${user.email}`].sort());
   });
 
   it("the default rules are only added once, and a changed one stays changed", async () => {
@@ -101,7 +105,7 @@ describe("without anyone touching the rules", () => {
 });
 
 describe("matching", () => {
-  const rule = { enabled: true, category: "renewals" as const, kinds: [], minSeverity: "info" as const, maxDays: null, siteScope: "all" as const, siteIds: [] };
+  const rule = { enabled: true, category: "renewals" as const, kinds: [], ticketTypes: null, minSeverity: "info" as const, maxDays: null, siteScope: "all" as const, siteIds: [] };
   const news = { kind: "monitoring.expiring", severity: "warning" as const, siteId: "a", daysLeft: 30 };
   it.each([
     [{}, {}, true],
@@ -162,9 +166,11 @@ describe("delivery", () => {
     await settings(s, { telegramChatId: "-1001" });
     await saveOverride(s.owner, { siteId: s.site.id, category: "uptime", targets: [{ type: "user", id: rahma.user.id }] });
     await s.down();
-    expect(await s.outbox()).toEqual([`email ${rahma.user.email}`]);
+    // It is critical, so the Owners hear about it too.
+    expect(await s.outbox()).toEqual([`email ${rahma.user.email}`, `email ${s.owner.email}`, "telegram -1001"].sort());
     await s.slow();
-    expect(await s.outbox()).toHaveLength(3);
+    expect((await s.outbox()).filter((o) => o.includes(rahma.user.email))).toHaveLength(1);
+    expect(await s.outbox()).toHaveLength(5);
   });
 
   it("follows what people muted, but never for critical uptime", async () => {
@@ -279,8 +285,8 @@ describe("tickets", () => {
     const team = await s.team("All", [me.user.id, assignee.user.id, other.user.id]);
     await saveRule(s.owner, null, { category: "tickets", name: "New ones", kinds: ["tickets.created"], targets: [{ type: "team", id: team.id }], channels: ["in_app", "email"], maxDays: "", escalateMinutes: "" });
     await createTicket(me.ctx, { siteId: s.site.id, type: "technical", title: "Fix it", assigneeId: assignee.user.id });
-    expect((await s.inbox()).map((i) => `${i.email} ${i.title}`).sort()).toEqual([`${assignee.user.email} ${me.user.email} asked you for #1 Fix it`, `${other.user.email} ${me.user.email} opened #1 Fix it`].sort());
-    expect(await s.outbox()).toEqual([`email ${assignee.user.email}`, `email ${other.user.email}`].sort());
+    expect((await s.inbox()).map((i) => `${i.email} ${i.title}`).sort()).toEqual([`${assignee.user.email} ${me.user.email} asked you for #1 Fix it`, `${other.user.email} ${me.user.email} opened #1 Fix it`, `${s.owner.email} ${me.user.email} opened #1 Fix it`].sort());
+    expect(await s.outbox()).toEqual([`email ${assignee.user.email}`, `email ${other.user.email}`, `email ${s.owner.email}`].sort());
     vi.unstubAllEnvs();
   });
 });

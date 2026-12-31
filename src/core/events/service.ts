@@ -4,7 +4,7 @@ import { addToInbox } from "@/core/inbox/service";
 import { tellOver } from "@/core/inbox/signal";
 import type { EventRecord, RenderedEvent, Severity } from "@/core/modules/types";
 import type { EmailProvider } from "@/core/notifications/email/config";
-import { LIVE_ONLY } from "@/core/notifications/categories";
+import { LIVE_ONLY, type TicketType } from "@/core/notifications/categories";
 import { quietUntil } from "@/core/notifications/quiet";
 import { routeNews, type Routed } from "@/core/notifications/rules/route";
 import { eventEscalations } from "@/core/notifications/schema";
@@ -68,6 +68,7 @@ export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, held, 
     const routed = await routeNews(tx, {
       workspaceId: e.workspaceId, siteId: e.siteId ?? null, kind, severity, weight: def.weight && resolve(def.weight, payload), permission: def.readPermission, except,
       daysLeft: typeof payload.daysLeft === "number" ? payload.daysLeft : undefined,
+      ticketType: payload.ticketType as TicketType | undefined,
     });
     await deliver(tx, row, kind, routed, { sendAt });
     if (def.ackPermission && routed.escalations.length) {

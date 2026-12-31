@@ -1,12 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { pool } from "@/core/db/client";
+import { localDay } from "@/core/validation";
 import { setSitePeople } from "@/core/sites/service";
 import { openBySite, openByType } from "@/modules/tickets/open";
 import { createTicket, updateTicket } from "@/modules/tickets/service";
 import { addSite, reload, setupWorkspace, unique } from "./helpers";
 
 const DAY = 86_400_000;
-const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+/** As the workspace counts days, which is another one than in UTC around midnight. */
+const day = (n: number) => localDay(new Date(Date.now() + n * DAY), "Africa/Cairo");
 
 it("counts the open tickets of each site by type, in one query", async () => {
   const ws = await setupWorkspace();

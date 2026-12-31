@@ -1,4 +1,4 @@
-import { AtSign, BellRing, Hourglass, Shield, UserCheck, UserRound, Users, Wrench, ShieldCheck, type LucideIcon } from "lucide-react";
+import { AtSign, BellRing, Hourglass, Send, Shield, UserCheck, UserRound, Users, Wrench, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { RuleOptions } from "@/core/notifications/rules/service";
 import type { Target } from "@/core/recipients/targets";
 import type { Responsibility } from "@/core/sites/constants";
@@ -26,6 +26,7 @@ export function targetLook(t: Target, names: Names): { label: string; hint: stri
     case "everyone": return { label: "Everyone", hint: "Who may see the site", icon: Users };
     case "owners": return { label: "Owners", hint: "Everyone with the Owner role", icon: ShieldCheck };
     case "alert_list": return { label: "Alert list", hint: "The emails and the Telegram group in the settings", icon: BellRing };
+    case "alert_group": return { label: "Telegram group", hint: "The one in the settings, only on Telegram", icon: Send };
     case "site_responsible": return t.responsibility ? { label: RESPONSIBLE[t.responsibility], hint: "From the settings of the site", icon: Wrench } : { label: "Everyone responsible for the site", hint: "From the settings of the site", icon: Wrench };
     case "alert_fallback": return { label: "Alert list, if nobody else", hint: "Only when the others are nobody", icon: BellRing };
     case "ticket_requester": return { label: "Who asked for it", hint: "When it is answered or done", icon: UserRound };

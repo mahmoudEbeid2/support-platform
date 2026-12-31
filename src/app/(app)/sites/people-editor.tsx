@@ -46,7 +46,7 @@ export function PeopleEditor({ access, onChange, people }: { access: SitePerson[
           {free.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name} (${p.email})` : p.email}</option>)}
         </Select>
       )}
-      {open.length > 0 && <p className="type-hint text-muted">Nobody yet for: {open.map((r) => RESPONSIBILITY_LABELS[r].label.toLowerCase()).join(", ")}. Until then the alert list hears about it, and tickets go to an Owner.</p>}
+      {open.length > 0 && <p className="type-hint text-muted">Nobody yet for: {open.map((r) => RESPONSIBILITY_LABELS[r].label.toLowerCase()).join(", ")}. Until then the roles in the notification rules hear about it, and tickets go to an Owner.</p>}
     </div>
   );
 }

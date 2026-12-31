@@ -159,15 +159,16 @@ describe("notifications", () => {
     const t = await createTicket(rahma, input(site.id, { type: "technical", description: "Ask @rahma ali or @Omar" }));
     // Assigned and mentioned, but one item.
     expect(await kinds(omar)).toEqual(["mention"]);
-    // Nobody but the assignee was told by email that there is a ticket, and it went out at once.
+    // By email: the assignee, who is the only Developer, and the Owner, as nobody is an Admin. It went out at once.
     const first = await emails(workspaceId);
-    expect(first).toMatchObject([{ n: { channel: "email", recipient: omar.email } }]);
-    expect(first[0]!.n.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    expect(first.map((s) => `${s.n.channel} ${s.n.recipient}`).sort()).toEqual([`email ${omar.email}`, `email ${owner.email}`].sort());
+    for (const s of first) expect(s.n.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
     expect(await kinds(rahma)).toEqual([]);
     await replyToTicket(omar, t.number, { body: "Done?", sendBack: true });
     await replyToTicket(omar, t.number, { body: "@Rahma Ali please" });
     expect((await kinds(rahma)).sort()).toEqual(["mention", "turn"]);
-    expect(await kinds(owner)).toEqual([]);
+    // Only that there is one.
+    expect(await kinds(owner)).toEqual(["created"]);
     expect(await getInbox(rahma)).toMatchObject({ unread: 2, tickets: 1, items: [{ href: `/tickets/${t.number}`, unread: true }, {}] });
 
     await markRead(rahma, { id: (await getInbox(rahma)).items[0]!.id });
@@ -181,8 +182,8 @@ describe("notifications", () => {
   it("email only the person whose turn it is and the mentioned ones, and group replies", async () => {
     const { site, rahma, omar, owner, workspaceId } = await team();
     const t = await createTicket(owner, input(site.id, { assigneeId: owner.id }));
-    // They look after the site, so they hear that there is one. The owner did it.
-    expect((await emails(workspaceId)).map((s) => s.n.recipient).sort()).toEqual([rahma.email, omar.email].sort());
+    // Rahma is a Designer, so she hears that there is a design ticket. The owner did it.
+    expect((await emails(workspaceId)).map((s) => s.n.recipient)).toEqual([rahma.email]);
     await clear(workspaceId, [rahma, omar]);
     // Rahma joins the talk, and it is not her turn.
     await replyToTicket(rahma, t.number, { body: "One" });

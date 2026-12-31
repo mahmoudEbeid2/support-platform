@@ -2,7 +2,7 @@ import { eventDef, kindDefs } from "@/registry";
 import { renderEvent } from "@/core/events/service";
 import type { EventRecord, Severity } from "@/core/modules/types";
 import { pagesPayload } from "@/core/pages/findings";
-import type { NewsCategory } from "./categories";
+import { TYPE_LABELS, type NewsCategory } from "./categories";
 import { inviteEmail, resetEmail, shareEmail, signInEmail, testEmail } from "./email/direct";
 import { eventEmail } from "./email/event-email";
 import type { Email } from "./email/template";
@@ -17,6 +17,8 @@ export interface Sample {
   payload: (site: SampleSite, now: Date) => Record<string, unknown>;
   /** Only for the preview. */
   previewOnly?: true;
+  /** It reaches other people, but its email looks like another one. */
+  noPreview?: true;
 }
 export type SampleSite = { id: string; name: string; domain: string };
 export const DEMO_SITE: SampleSite = { id: "00000000-0000-4000-8000-000000000000", name: "Eurovet", domain: "eurovet.com.tr" };
@@ -38,10 +40,12 @@ export const SAMPLES: Sample[] = [
       ...pagesPayload(["contact", "about"].map((slug, i) => ({ url: `https://${s.domain}/${slug}`, object: { type: "post" as const, id: 40 + i, root: `https://${s.domain}` }, found: `info@old.example`, expected: `info@${s.domain}` }))),
     }),
   },
-  { key: "staging", label: "A link or staging site stopped opening", module: "links", type: "links.staging_down", payload: (s) => ({ siteId: s.id, linkId: DEMO_SITE.id, name: "Staging", reason: "The site answers with HTTP 503" }) },
+  { key: "staging", label: "A staging site is down", module: "links", type: "links.staging_down", payload: (s) => ({ siteId: s.id, linkId: DEMO_SITE.id, name: "Staging", reason: "The site answers with HTTP 503" }) },
   { key: "mailbox", label: "A mailbox is almost full", module: "vault", type: "vault.mailbox_full", payload: (s) => ({ address: `info@${s.domain}`, percent: 92, used: 920, limit: 1000, mailboxId: DEMO_SITE.id }) },
-  { key: "ticket", label: "New ticket", module: "tickets", type: "tickets.ticket_update", payload: ticket({ updates: [{ what: "Amr opened", text: "Nothing arrives since this morning." }] }) },
-  { key: "ticket_urgent", label: "Urgent ticket", module: "tickets", type: "tickets.ticket_update", payload: ticket({ priority: "urgent", updates: [{ what: "Amr opened", text: "The checkout is broken." }] }) },
+  { key: "review", label: "A design waits for a review", module: "links", type: "links.review_requested", payload: (s) => ({ siteId: s.id, linkId: DEMO_SITE.id, name: "Homepage", number: 3, who: "Amr", note: "A new header" }), noPreview: true },
+  ...(["design", "content", "domain", "other"] as const).map((type): Sample => ({ key: `ticket_${type}`, label: `New ticket: ${TYPE_LABELS[type].toLowerCase()}`, module: "tickets", type: "tickets.ticket_update", payload: ticket({ ticketType: type, title: "A test ticket", updates: [{ what: "Amr opened", text: "Nothing to do here." }] }), noPreview: true })),
+  { key: "ticket", label: "New ticket: technical", module: "tickets", type: "tickets.ticket_update", payload: ticket({ ticketType: "technical", updates: [{ what: "Amr opened", text: "Nothing arrives since this morning." }] }) },
+  { key: "ticket_urgent", label: "Urgent ticket: technical", module: "tickets", type: "tickets.ticket_update", payload: ticket({ ticketType: "technical", priority: "urgent", updates: [{ what: "Amr opened", text: "The checkout is broken." }] }) },
   { key: "ticket_ar", label: "Reply in Arabic", module: "tickets", type: "tickets.ticket_update", payload: ticket({ title: "النموذج لا يرسل", updates: [{ what: "رد من عمرو", text: "تم إصلاح المشكلة، برجاء المراجعة." }] }), previewOnly: true },
   { key: "mention", label: "Someone is mentioned in the chat", module: "chat", type: "chat.mentioned", payload: (s) => ({ who: "Amr", channel: `#${s.name}`, text: "Can you look at the footer?", siteId: s.id, seq: 1, messageId: DEMO_SITE.id }) },
   { key: "vault", label: "Someone opened many passwords", module: "vault", type: "vault.limit", payload: () => ({ who: "amr@example.com" }) },
@@ -50,12 +54,12 @@ export const SAMPLES: Sample[] = [
 ];
 
 /** The kind of news a sample stands for. Tickets and mentions send theirs without the rules of the event. */
-const KINDS: Record<string, string> = { ticket: "tickets.created", ticket_urgent: "tickets.created", mention: "chat.mention" };
+const KINDS: Record<string, string> = { mention: "chat.mention" };
 export function sampleNews(s: Sample, site: SampleSite, now = new Date()) {
   const def = eventDef(s.module, s.type)!;
   const payload = s.payload(site, now);
   const severity: Severity = s.key === "ticket_urgent" ? "critical" : typeof def.severity === "function" ? def.severity(payload) : def.severity;
-  const kind = KINDS[s.key] ?? (typeof def.kind === "function" ? def.kind(payload) : def.kind);
+  const kind = KINDS[s.key] ?? (s.key.startsWith("ticket") ? "tickets.created" : undefined) ?? (typeof def.kind === "function" ? def.kind(payload) : def.kind);
   const aboutSite = !["job", "vault", "summary"].includes(s.key);
   return { payload, severity, kind, category: kindDefs.get(kind ?? "")?.category as NewsCategory | undefined, permission: def.readPermission, event: { id: DEMO_SITE.id, type: s.type, severity, payload, createdAt: now, site: aboutSite ? site : null } satisfies EventRecord };
 }
@@ -71,7 +75,7 @@ export function sampleEventEmail(s: Sample, site: SampleSite, c: SampleContext, 
 export function sampleEmails(c: SampleContext, now = new Date()): { key: string; label: string; email: Email }[] {
   const href = appUrl("/login");
   return [
-    ...SAMPLES.map((s) => ({ key: s.key, label: s.label, email: sampleEventEmail(s, DEMO_SITE, c, now) })),
+    ...SAMPLES.filter((s) => !s.noPreview).map((s) => ({ key: s.key, label: s.label, email: sampleEventEmail(s, DEMO_SITE, c, now) })),
     { key: "invite", label: "Invitation", email: inviteEmail({ ...c, days: 7, href }) },
     { key: "sign_in", label: "Sign-in link", email: signInEmail({ ...c, minutes: 15, href }) },
     { key: "reset", label: "Password reset", email: resetEmail({ ...c, minutes: 60, href }) },

@@ -549,7 +549,7 @@ describe("shared hosting outage", () => {
     for (const s of all) expect((await stateOf(s.id))?.status).toBe(broken.includes(s) ? "down" : "up");
     for (const s of broken) expect(await openIncidents(s.id)).toHaveLength(1);
     const queued = await db.select().from(notifications).where(eq(notifications.workspaceId, ws.workspace.id));
-    expect(queued.filter((q) => q.channel === "email")).toHaveLength(n);
+    expect(queued.filter((q) => q.channel === "email" && q.recipient === "ops@example.com")).toHaveLength(n);
     expect(queued.filter((q) => q.channel === "telegram")).toHaveLength(n);
 
     for (const s of broken) answers[s.domain] = 200;

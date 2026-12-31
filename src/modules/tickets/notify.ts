@@ -61,7 +61,7 @@ export async function notifyPeople(
   const turn = turnOf(t);
   const site = await siteOf(tx, t.siteId);
   const card = { site: site?.name ?? null, domain: site?.domain ?? null, priority: t.priority, status: t.status, assignee: people.find((p) => p.id === t.assigneeId)?.name ?? null };
-  const base = { workspaceId: t.workspaceId, siteId: t.siteId, permission: "tickets.read", severity: t.priority === "urgent" ? ("critical" as const) : ("info" as const), except: o.actorId, automatic: t.source !== "manual" };
+  const base = { workspaceId: t.workspaceId, siteId: t.siteId, permission: "tickets.read", severity: t.priority === "urgent" ? ("critical" as const) : ("info" as const), except: o.actorId, ticketType: t.type, automatic: t.source !== "manual" };
   const reached = { inApp: new Set<string>(), emails: new Set<string>(), chats: new Set<string>(), pushes: new Set<string>() };
   const send = async (kind: string, title: string, to: Omit<Routed, "escalations">) => {
     const group = GROUPED.includes(kind);

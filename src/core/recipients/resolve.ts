@@ -7,6 +7,7 @@ import { siteAccess } from "@/core/sites/schema";
 import { teamMembers, teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { peopleWho, type Member } from "./people";
+import { rolesOf, standInFor } from "./stand-in";
 import type { Target } from "./targets";
 
 export { targetSchema, type Target } from "./targets";
@@ -47,7 +48,11 @@ export interface Resolved {
 /** Turns targets into people: each person once, only active ones, and only those who may see the site. */
 export async function resolveRecipients(ex: Executor, targets: readonly Target[], ctx: RecipientContext): Promise<Resolved> {
   if (!targets.length) return { people: [], teams: [], emails: [], chats: [] };
-  const list = targets.some((t) => t.type === "alert_list") ? await alertList(ex, ctx.workspaceId) : { emails: [], chats: [] };
+  const has = (type: Target["type"]) => targets.some((t) => t.type === type);
+  const settings = has("alert_list") || has("alert_group") ? await alertList(ex, ctx.workspaceId) : { emails: [], chats: [] };
+  const list = has("alert_list") ? settings : { ...settings, emails: [] };
+  // While nobody has a role, someone else hears about it in their place.
+  const roleOf = has("role") ? await rolesOf(ex, ctx.workspaceId) : [];
   const members = await peopleWho(ex, ctx.workspaceId, ctx.permission, ctx.siteId);
   const teamIds = targets.flatMap((t) => (t.type === "team" ? t.id : []));
   const found = teamIds.length
@@ -64,11 +69,12 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
       case "owners": return m.isOwner;
       case "alert_list": return list.emails.includes(m.email.toLowerCase());
       case "user": return m.id === t.id;
-      case "role": return m.roleId === t.id;
+      case "role": return m.roleId === (standInFor(roleOf, t.id)?.id ?? t.id);
       case "team": return inTeams.some((x) => x.teamId === t.id && x.userId === m.id);
       case "site_responsible": return responsible.some((r) => r.userId === m.id && (t.responsibility ? responsibilitiesOf(r).includes(t.responsibility) : responsibilitiesOf(r).length > 0));
       // Whoever sends it looks if someone was found, see `deliverTo`.
-      case "alert_fallback": return false;
+      case "alert_fallback":
+      case "alert_group": return false;
       case "ticket_requester": return ctx.requesterId === m.id;
       case "ticket_assignee": return ctx.assigneeId === m.id;
       case "ticket_turn": return ctx.turnId === m.id;

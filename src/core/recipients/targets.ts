@@ -10,6 +10,8 @@ export const targetSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("owners") }),
   /** The alert emails and the Telegram group in the settings. Without alert emails: every Owner. */
   z.object({ type: z.literal("alert_list") }),
+  /** Only the Telegram group in the settings. */
+  z.object({ type: z.literal("alert_group") }),
   /** Without a responsibility: everyone who is responsible for something on the site. */
   z.object({ type: z.literal("site_responsible"), responsibility: z.enum(RESPONSIBILITIES).optional() }),
   /** The alert list, but only when nobody else in the rule was found. */

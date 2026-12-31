@@ -7,6 +7,7 @@ import { authorize, type CurrentUser } from "@/core/permissions/can";
 import { roles } from "@/core/permissions/schema";
 import { peopleWho } from "@/core/recipients/people";
 import { resolveRecipients } from "@/core/recipients/resolve";
+import { rolesOf, standInFor } from "@/core/recipients/stand-in";
 import { isPersonal, targetSchema, type Target } from "@/core/recipients/targets";
 import { getCoreSettings, updateWorkspaceSettings } from "@/core/settings/service";
 import { sites } from "@/core/sites/schema";
@@ -14,8 +15,8 @@ import { teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
 import { optionalUuid, uuid } from "@/core/validation";
 import { getModule, kindDefs } from "@/registry";
-import { canMute, CATEGORY_LABELS, CHANNELS, NEWS_CATEGORIES, SEVERITIES, type Channel, type NewsCategory } from "../categories";
-import { DEFAULT_RULES, defaultValues, differs, RULE_RESET } from "./defaults";
+import { canMute, CATEGORY_LABELS, CHANNELS, NEWS_CATEGORIES, SEVERITIES, TICKET_TYPES, TYPE_LABELS, type Channel, type NewsCategory } from "../categories";
+import { builtinRoles, DEFAULT_RULES, defaultValues, differs, RULE_RESET } from "./defaults";
 import { ruleName } from "./route";
 import { notificationMutes, notificationRuleOverrides, notificationRules } from "../schema";
 
@@ -29,7 +30,7 @@ export const usedCategories = (user: Pick<CurrentUser, "enabledModules">) => NEW
 
 export async function listRules(user: CurrentUser) {
   authorize(user, MANAGE);
-  const [rules, overrides, settings] = await Promise.all([
+  const [rules, overrides, settings, roleIds, everyRole] = await Promise.all([
     db.select().from(notificationRules).where(eq(notificationRules.workspaceId, user.workspace.id)).orderBy(asc(notificationRules.createdAt), asc(notificationRules.key)),
     db
       .select({ id: notificationRuleOverrides.id, category: notificationRuleOverrides.category, targets: notificationRuleOverrides.targets, site: { id: sites.id, name: sites.name, domain: sites.domain } })
@@ -38,14 +39,22 @@ export async function listRules(user: CurrentUser) {
       .where(eq(notificationRuleOverrides.workspaceId, user.workspace.id))
       .orderBy(asc(sites.name)),
     getCoreSettings(db, user.workspace.id),
+    builtinRoles(db, user.workspace.id),
+    rolesOf(db, user.workspace.id),
   ]);
   return {
     kinds: catalog(user),
     rules: rules.map((r) => ({
-      id: r.id, fixed: r.key !== null, /** Someone changed a rule that is there from the start. */ changed: differs(r), name: r.name, category: r.category, kinds: r.kinds, minSeverity: r.minSeverity, maxDays: r.maxDays, targets: r.targets, channels: r.channels,
+      id: r.id, fixed: r.key !== null, /** Someone changed a rule that is there from the start. */ changed: differs(r, roleIds), name: r.name, category: r.category, kinds: r.kinds, ticketTypes: r.ticketTypes ?? [], minSeverity: r.minSeverity, maxDays: r.maxDays, targets: r.targets, channels: r.channels,
       siteScope: r.siteScope, siteIds: r.siteIds, enabled: r.enabled, escalateMinutes: r.escalateMinutes, escalateTargets: r.escalateTargets,
     })),
     overrides,
+    /** Roles in the rules that nobody has, and who hears about it in their place. */
+    empty: everyRole.flatMap((role) => {
+      const used = [...rules.filter((r) => r.enabled).flatMap((r) => [...r.targets, ...(r.escalateMinutes ? r.escalateTargets : [])]), ...overrides.flatMap((o) => o.targets)].some((t) => t.type === "role" && t.id === role.id);
+      const instead = used && standInFor(everyRole, role.id);
+      return instead ? [{ role: role.name, instead: instead.name }] : [];
+    }),
     quiet: { from: settings.quietFrom, to: settings.quietTo },
   };
 }
@@ -112,6 +121,7 @@ export const ruleInput = z
     name: z.string().trim().max(80).default(""),
     category: z.enum(NEWS_CATEGORIES),
     kinds: z.array(z.string()).max(100).default([]),
+    ticketTypes: z.array(z.enum(TICKET_TYPES)).default([]),
     minSeverity: z.enum(SEVERITIES).default("info"),
     maxDays: days,
     targets: targetList,
@@ -165,10 +175,12 @@ export async function saveRule(user: CurrentUser, id: string | null, input: z.in
     const [to, more] = [await checked(tx, ws, data.targets), await checked(tx, ws, data.escalateMinutes ? data.escalateTargets : [])];
     const own = data.siteScope === "sites" ? (await tx.select({ id: sites.id }).from(sites).where(and(eq(sites.workspaceId, ws), inArray(sites.id, siteIds)))).map((s) => s.id) : [];
     if (data.siteScope === "sites" && !own.length) throw new UserError("Site not found.");
-    const values = { ...data, category, kinds, name: before?.key ? before.name : data.name, targets: to.targets, escalateTargets: more.targets, siteIds: own };
+    const types = TICKET_TYPES.filter((t) => data.ticketTypes.includes(t));
+    const ticketTypes = category === "tickets" && types.length && types.length < TICKET_TYPES.length ? types : null;
+    const values = { ...data, category, kinds, ticketTypes, name: before?.key ? before.name : data.name, targets: to.targets, escalateTargets: more.targets, siteIds: own };
     const [rule] = before ? await tx.update(notificationRules).set(values).where(eq(notificationRules.id, before.id)).returning() : await tx.insert(notificationRules).values({ ...values, workspaceId: ws }).returning();
     const words = async (r: typeof notificationRules.$inferSelect) => ({
-      about: r.kinds.map((k) => kindDefs.get(k)?.label ?? k), severity: r.minSeverity, days: r.maxDays, to: await describe(tx, ws, r.targets), channels: r.channels, sites: r.siteScope === "all" ? "all" : r.siteIds.length,
+      about: r.kinds.map((k) => kindDefs.get(k)?.label ?? k), ticketTypes: r.ticketTypes?.map((t) => TYPE_LABELS[t]) ?? "all", severity: r.minSeverity, days: r.maxDays, to: await describe(tx, ws, r.targets), channels: r.channels, sites: r.siteScope === "all" ? "all" : r.siteIds.length,
       on: r.enabled, escalateAfter: r.escalateMinutes, escalateTo: await describe(tx, ws, r.escalateTargets),
     });
     const now = await words(rule!);
@@ -193,7 +205,7 @@ export async function resetRule(user: CurrentUser, id: string) {
     const rule = await findRule(tx, user, id);
     const d = DEFAULT_RULES.find((x) => x.key === rule.key);
     if (!d) throw new UserError("This rule has no default.");
-    await tx.update(notificationRules).set(defaultValues(d)).where(eq(notificationRules.id, id));
+    await tx.update(notificationRules).set(defaultValues(d, await builtinRoles(tx, user.workspace.id))).where(eq(notificationRules.id, id));
     await logUserAction(tx, user, { action: RULE_RESET, target: { type: "notification_rule", id, name: ruleName(rule) } });
   });
 }

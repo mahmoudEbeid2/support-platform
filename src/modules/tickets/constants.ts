@@ -1,7 +1,5 @@
 // Pure data: the browser uses it too.
-export const TICKET_TYPES = ["design", "technical", "content", "domain", "other"] as const;
-export type TicketType = (typeof TICKET_TYPES)[number];
-export const TYPE_LABELS: Record<TicketType, string> = { design: "Design", technical: "Technical", content: "Content", domain: "Domain", other: "Other" };
+export { TICKET_TYPES, TYPE_LABELS, type TicketType } from "@/core/notifications/categories";
 
 export const TICKET_STATUSES = ["new", "in_progress", "waiting", "done"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
