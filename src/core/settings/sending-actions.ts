@@ -5,7 +5,7 @@ import { confirmedNow } from "@/core/auth/confirm-cookie";
 import { requireUser } from "@/core/auth/session";
 import type { EmailProvider } from "@/core/notifications/email/config";
 import { sendTestEmail, sendTestTelegram } from "@/core/notifications/service";
-import { removeSecret, saveProvider, saveTelegram, setPrimary, type SendingSecret } from "./sending";
+import { removeSecret, saveProvider, saveSeedInbox, saveSpamhausKey, saveTelegram, setPrimary, type SendingSecret } from "./sending";
 
 export async function saveProviderAction(provider: EmailProvider, _: FormState, fd: FormData) {
   return mutate(async () => {
@@ -43,4 +43,18 @@ export async function testEmailAction(provider: EmailProvider, _: FormState, fd:
 
 export async function testTelegramGroupAction() {
   return mutate(async () => sendTestTelegram(await requireUser()));
+}
+
+export async function saveSeedInboxAction(_: FormState, fd: FormData) {
+  return mutate(async () => {
+    const user = await requireUser();
+    await saveSeedInbox(user, formFields(fd), await confirmedNow(user));
+  });
+}
+
+export async function saveSpamhausKeyAction(_: FormState, fd: FormData) {
+  return mutate(async () => {
+    const user = await requireUser();
+    await saveSpamhausKey(user, fd.get("secret"), await confirmedNow(user));
+  });
 }

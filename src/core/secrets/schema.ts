@@ -4,7 +4,7 @@ import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
 
 /** The settings nobody may read back: they are saved, used and replaced, never shown. */
-export const SECRET_NAMES = ["smtp_password", "resend_api_key", "telegram_bot_token", "vapid_private_key", "globalping_token"] as const;
+export const SECRET_NAMES = ["smtp_password", "resend_api_key", "telegram_bot_token", "vapid_private_key", "globalping_token", "seed_inbox_password", "spamhaus_dqs_key"] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 
 export const workspaceSecrets = pgTable(

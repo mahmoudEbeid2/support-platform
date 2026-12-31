@@ -22,7 +22,7 @@ export const vaultManifest: ModuleManifest = {
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
   ],
   siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
-  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" } },
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" }, "vault.mail_listed": { category: "email", label: "Emails are on a blocklist" } },
   events: {
     "vault.mailbox_full": {
       severity: (p) => (Number(p.percent) >= FULL.critical ? "critical" : "warning"),
@@ -40,6 +40,18 @@ export const vaultManifest: ModuleManifest = {
         lines: ["The login worked before, and now the server refuses it.", "Ask who changed it, save the new password here, and press Test login."],
         actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) }],
       }),
+    },
+    "vault.mail_listed": {
+      severity: (p) => (p.spamhaus ? "critical" : "warning"),
+      readPermission: "vault.read", ackPermission: "vault.read", kind: "vault.mail_listed", path: (e) => `/sites/${e.payload.siteId}/accounts#${e.payload.mailboxId}`,
+      render: (e, { link }) => {
+        const [lists, sites] = [(e.payload.lists as string[]).join(", "), Number(e.payload.sites)];
+        return {
+          title: `${e.payload.spamhaus ? "🔴" : "🟡"} ${e.payload.target} is on a blocklist: ${lists}`,
+          lines: [`Emails ${e.payload.kind === "ip" ? "from this server" : "of this domain"} can go to spam or be refused.`, ...(sites > 1 ? [`${sites} sites send with it.`] : []), "Find out who sends the spam first, then ask the list to remove it."],
+          actions: [{ label: "See what to do", href: link(`/sites/${e.payload.siteId}/accounts#${e.payload.mailboxId}`) }],
+        };
+      },
     },
     "vault.totp_viewed": {
       severity: "warning", readPermission: "vault.manage", kind: "vault.totp_viewed", path: (e) => `/accounts/${e.payload.accountId}`, history: false,
@@ -60,5 +72,6 @@ export const vaultManifest: ModuleManifest = {
   },
   jobs: [{ key: "vault.quotas", label: "Mailbox usage", cron: "40 5 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 600, retries: 1 },
     // No retry: a wrong password that is tried again and again gets our server blocked.
-    { key: "vault.logins", label: "Mailbox logins", cron: "20 6 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 3600, retries: 0 }],
+    { key: "vault.logins", label: "Mailbox logins", cron: "20 6 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 3600, retries: 0 },
+    { key: "vault.spam", label: "Blocklists and email DNS", cron: "50 6 * * *", staleAfterMinutes: 36 * 60, timeoutSeconds: 1800, retries: 1 }],
 };

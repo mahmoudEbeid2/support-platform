@@ -24,6 +24,8 @@ import { newTicketOptions, openRequests } from "@/modules/tickets/service";
 import { NewTicketDialog } from "@/modules/tickets/ui/new-ticket";
 import { OpenBadges } from "@/modules/tickets/ui/open-badges";
 import { TicketStatusBadge } from "@/modules/tickets/ui/labels";
+import { siteSpam } from "@/modules/vault/spam/service";
+import { SiteSpamLine } from "@/modules/vault/ui/spam";
 import { getWorkSummary } from "@/modules/worklog/service";
 import { formatDate, formatSeconds } from "@/ui/format";
 import { RelativeTime } from "@/ui/health";
@@ -117,12 +119,13 @@ function RunningRedesign({ redesign: r, tz }: { redesign: RedesignView; tz: stri
 }
 
 async function Answers({ user, site, summary: s, providers, requests, redesign, badges }: Loaded & { badges: ReactNode; redesign: RedesignView | null; requests: Requests | null; summary: NonNullable<Awaited<ReturnType<typeof loadSummary>>>; providers: Awaited<ReturnType<typeof getSiteProviders>> }) {
-  const [content, { dns }, events, tickets] = await Promise.all([
+  const [content, { dns }, events, tickets, spam] = await Promise.all([
     getSiteContent(user, site.id),
     getSiteRenewals(user, site.id),
     // A reminder says again what is on the list already.
     listSiteEvents(user, site, { except: ["monitoring.reminder"], limit: 3 }),
     requests ? ticketsOfEvents(user.workspace.id, s.problems.map((p) => p.id)) : {},
+    siteSpam(user, site.id),
   ]);
   const tz = user.workspace.timezone;
   const tab = (name: string) => `/sites/${site.id}/${name}`;
@@ -163,7 +166,9 @@ async function Answers({ user, site, summary: s, providers, requests, redesign, 
         <QuestionCard
           question="DNS & email" answer={records.text} tone={records.tone} href={`${tab("renewals")}#dns`} more="Renewals"
           hint={join(known("dns") && `DNS at ${known("dns")}`, known("email") && `email at ${known("email")}`)}
-        />
+        >
+          {spam && <SiteSpamLine spam={spam} href={tab("accounts")} tz={tz} />}
+        </QuestionCard>
         {redesign && <div className="col-span-full grid"><RunningRedesign redesign={redesign} tz={tz} /></div>}
         {requests && <div className="col-span-full grid"><OpenRequests siteId={site.id} requests={requests} badges={badges} /></div>}
       </div>

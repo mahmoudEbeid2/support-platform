@@ -1,10 +1,12 @@
 import { Archive, ExternalLink, Mail, Pencil, Plus } from "lucide-react";
 import type { ReactNode } from "react";
+import { seedInbox } from "@/core/settings/sending";
 import { vaultProblem } from "@/core/secrets/crypto";
 import { setMailboxArchivedAction } from "@/modules/vault/actions";
 import { FOUND_ROLES, ROLE_LABELS, type SiteRole } from "@/modules/vault/constants";
 import { accessOf } from "@/modules/vault/items";
 import { listMailboxes, type MailboxView } from "@/modules/vault/mailboxes";
+import { siteSpam } from "@/modules/vault/spam/service";
 import { accessOptions } from "@/modules/vault/service";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { ImportMailboxes, MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
@@ -13,6 +15,7 @@ import { LiveCode } from "@/modules/vault/ui/live-code";
 import { Secret } from "@/modules/vault/ui/secret";
 import { CopySetup, MailServers } from "@/modules/vault/ui/setup-card";
 import { ShareDialog } from "@/modules/vault/ui/share-dialog";
+import { SiteSpamLine, SpamButtons, SpamReport } from "@/modules/vault/ui/spam";
 import { Usage } from "@/modules/vault/ui/usage";
 import { SiteAccountLine } from "@/modules/vault/ui/site-account";
 import { CopyButton } from "@/ui/copy-button";
@@ -31,6 +34,7 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
   const [options, given] = manage ? await Promise.all([accessOptions(user), accessOf(user, "mailbox", boxes.map((b) => b.id))]) : [null, {}];
   const shares = Object.fromEntries(await Promise.all(boxes.filter((b) => b.hasPassword && canShare(user, b.canReveal)).map(async (b) => [b.id, await shareList(user, { type: "mailbox", id: b.id })] as const)));
   const { linked, found, manage: choices, accounts: list } = accounts!;
+  const [spam, seed] = await Promise.all([siteSpam(user, site.id), seedInbox(user.workspace.id).then(Boolean)]);
   const problem = vaultProblem();
   const mailSite: MailSite = { id: site.id, domain: site.registrableDomain, provider: found.email_hosting?.[0] ?? "" };
   const ref = { id: site.id, name: site.name };
@@ -71,7 +75,8 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
           </div>
         )}
       >
-        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} site={mailSite} problem={problem} tz={user.workspace.timezone} share={shares[b.id] ?? null} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
+        {spam && <div className="mb-4 flex flex-wrap items-center gap-2"><SiteSpamLine spam={spam} tz={user.workspace.timezone} /></div>}
+        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} site={mailSite} problem={problem} tz={user.workspace.timezone} seed={seed} share={shares[b.id] ?? null} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
           : <p className="text-muted">{manage ? "No mailbox yet. Paste what the hosting company sent, or add one by hand." : "No mailbox yet."}</p>}
         {old.length > 0 && (
           <details className="mt-4 border-t border-line pt-4">
@@ -84,7 +89,7 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
   );
 }
 
-function Mailbox({ box: b, site, problem, who, share, tz }: { tz: string; /** The links that wait. Null for people who can't share. */ share: ShareView[] | null; box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
+function Mailbox({ box: b, site, problem, who, share, tz, seed }: { tz: string; /** There is an inbox to send tests to. */ seed: boolean; /** The links that wait. Null for people who can't share. */ share: ShareView[] | null; box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
   return (
     <li id={b.id} className="scroll-mt-20 space-y-3 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -109,12 +114,14 @@ function Mailbox({ box: b, site, problem, who, share, tz }: { tz: string; /** Th
         ]}
       />
       {b.loginStatus === "failed" && b.loginResult && <LoginReport result={b.loginResult} />}
+      <SpamReport box={b} tz={tz} />
       <details>
         <summary className="type-label w-fit rounded-control text-muted">Server settings</summary>
         <div className="mt-3"><MailServers mail={b} /></div>
       </details>
       <div className="flex flex-wrap gap-2">
         {b.canTest && <TestLogin id={b.id} />}
+        <SpamButtons box={b} seed={seed} />
         <CopySetup mail={b} />
         {share && <ShareDialog item={{ type: "mailbox", id: b.id }} name={b.address} open={share} />}
       </div>

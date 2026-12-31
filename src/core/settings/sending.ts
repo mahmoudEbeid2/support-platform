@@ -25,14 +25,19 @@ type ResendFields = Omit<ResendConfig, "apiKey">;
 const text = z.string().catch("");
 const sender = { fromName: text, fromAddress: text, replyTo: text };
 const NAMESPACE = "email";
+/** An inbox of our own, that test emails are sent to. */
+export interface SeedFields { address: string; username: string; host: string; port: number; inbox: string; spam: string }
+export interface SeedInbox extends SeedFields { password: string }
+const NO_SEED: SeedFields = { address: "", username: "", host: "", port: 993, inbox: "INBOX", spam: "[Gmail]/Spam" };
 /** What is in the database. Forgiving: a row that can't be read must not stop every email. */
 const storedFields = z.object({
   smtp: z.object({ host: text, port: text, security: z.enum(["", ...SECURITY]).catch(""), username: text, ...sender }).catch({ host: "", port: "", security: "", username: "", fromName: "", fromAddress: "", replyTo: "" }),
   resend: z.object(sender).catch({ fromName: "", fromAddress: "", replyTo: "" }),
+  seed: z.object({ address: text, username: text, host: text, port: z.number().int().catch(993), inbox: z.string().catch("INBOX"), spam: z.string().catch("[Gmail]/Spam") }).catch(NO_SEED),
 });
 
 interface Stored {
-  fields: { smtp: SmtpFields; resend: ResendFields };
+  fields: { smtp: SmtpFields; resend: ResendFields; seed: SeedFields };
   provider: EmailProvider | "";
   telegramChatId: string;
   /** Still closed. They are only opened when something is sent. */
@@ -113,6 +118,16 @@ export const telegramToken = async (workspaceId: string) => open(await cached(wo
 
 /** For Globalping, which looks at sites from other countries. Empty: we use it without an account. */
 export const globalpingToken = async (workspaceId: string) => open(await cached(workspaceId), "globalping_token", "").value;
+
+/** Null: there is none, or its password can't be opened. */
+export async function seedInbox(workspaceId: string): Promise<SeedInbox | null> {
+  const stored = await cached(workspaceId);
+  const { value: password } = open(stored, "seed_inbox_password", "");
+  return password && stored.fields.seed.host && stored.fields.seed.address ? { ...stored.fields.seed, password } : null;
+}
+
+/** For asking Spamhaus with an account. Empty: we ask without one. */
+export const spamhausKey = async (workspaceId: string) => open(await cached(workspaceId), "spamhaus_dqs_key", "").value;
 
 /** Every bot that people can connect to. */
 export async function telegramTokens() {
@@ -209,7 +224,7 @@ const newSecret = z.string().trim().max(500).regex(/^\P{Cc}*$/u, "Use one line")
 
 /** The ones of these pages. The key for push has its own rules, see `core/push/keys`. */
 export type SendingSecret = Exclude<SecretName, "vapid_private_key">;
-const SECRET_WORD: Record<SendingSecret, string> = { smtp_password: "smtpPassword", resend_api_key: "resendApiKey", telegram_bot_token: "telegramBotToken", globalping_token: "globalpingToken" };
+const SECRET_WORD: Record<SendingSecret, string> = { smtp_password: "smtpPassword", resend_api_key: "resendApiKey", telegram_bot_token: "telegramBotToken", globalping_token: "globalpingToken", seed_inbox_password: "spamTestPassword", spamhaus_dqs_key: "spamhausKey" };
 
 async function putSecret(tx: Tx, user: CurrentUser, stored: Stored, name: SendingSecret, value: string) {
   const id = stored.secrets[name]?.id ?? randomUUID();
@@ -316,6 +331,44 @@ export async function saveGlobalpingToken(user: CurrentUser, value: unknown, by:
 export async function globalpingTokenView(user: CurrentUser): Promise<{ view: SecretView; locked: string | null }> {
   authorize(user, "settings.email");
   return { view: secretView(await read(db, user.workspace.id), "globalping_token", ""), locked: vaultProblem() };
+}
+
+/** Labels say what they are of: "Spam test host". */
+const ofSeed = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [`spamTest${k[0]!.toUpperCase()}${k.slice(1)}`, v]));
+const folder = z.string().trim().min(1, "Write the name of the folder").max(200).regex(/^\P{Cc}*$/u, "Use one line");
+export const seedInput = z.object({
+  address: optionalEmail, username: z.string().trim().max(320).default(""), host: smtpInput.shape.host,
+  port: z.coerce.number().int().min(1).max(65_535), inbox: folder, spam: folder,
+});
+
+export async function saveSeedInbox(user: CurrentUser, input: Record<string, unknown>, by: Confirmed) {
+  // Google shows an App Password in groups of four.
+  const secret = newSecret.parse(input.secret ?? "").replace(/^(\w{4}) (\w{4}) (\w{4}) (\w{4})$/, "$1$2$3$4");
+  const seed = seedInput.parse(input);
+  await change(user, by, async (tx, stored) => {
+    const before = stored.fields.seed;
+    // Like `keepWithHost`: the saved password is only for the server it was typed for.
+    if (stored.secrets.seed_inbox_password && !secret && before.host && seed.host !== before.host) throw new UserError(`The saved password is for ${before.host}. Type the password for ${seed.host || "the new server"}.`);
+    if (secret) await putSecret(tx, user, stored, "seed_inbox_password", secret);
+    await putSettings(tx, user.workspace.id, NAMESPACE, { seed });
+    return { ...ofSeed(diff(before as unknown as Record<string, unknown>, seed)), ...(secret && { spamTestPassword: "changed" }) };
+  });
+}
+
+export async function saveSpamhausKey(user: CurrentUser, value: unknown, by: Confirmed) {
+  const secret = newSecret.pipe(z.string().regex(/^([a-z0-9]{20,40})?$/i, "This doesn't look like a DQS key: it has only letters and numbers.")).parse(value ?? "");
+  if (!secret) return;
+  await change(user, by, async (tx, stored) => {
+    await putSecret(tx, user, stored, "spamhaus_dqs_key", secret);
+    return { spamhausKey: "changed" };
+  });
+}
+
+export async function spamSettings(user: CurrentUser) {
+  authorize(user, "settings.email");
+  const stored = await read(db, user.workspace.id);
+  const password = secretView(stored, "seed_inbox_password", "");
+  return { locked: vaultProblem(), seed: stored.fields.seed, password, ready: Boolean(password.source && !password.broken && stored.fields.seed.host && stored.fields.seed.address), key: secretView(stored, "spamhaus_dqs_key", "") };
 }
 
 /** Tests go to any address someone types, so there is a limit. */

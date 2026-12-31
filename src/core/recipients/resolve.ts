@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Executor } from "@/core/db/client";
 import { getCoreSettings } from "@/core/settings/service";
 import { roles } from "@/core/permissions/schema";
-import { responsibilitiesOf } from "@/core/sites/constants";
+import { responsibilitiesOf, type Responsibility } from "@/core/sites/constants";
 import { siteAccess } from "@/core/sites/schema";
 import { teamMembers, teams } from "@/core/teams/schema";
 import { users, workspaceMembers } from "@/core/users/schema";
@@ -16,6 +16,8 @@ export interface RecipientContext {
   workspaceId: string;
   /** The site it is about. Null is about the whole workspace. */
   siteId: string | null;
+  /** Other sites it is about too. Their responsible people hear about it, and nobody else because of them. */
+  alsoSiteIds?: readonly string[];
   /** Needed to see it. People without it on this site never hear about it. */
   permission: string;
   assigneeId?: string | null;
@@ -63,7 +65,27 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
     ? await ex.select({ userId: siteAccess.userId, responsibility: siteAccess.responsibility, responsibilities: siteAccess.responsibilities }).from(siteAccess).where(and(eq(siteAccess.siteId, ctx.siteId), eq(siteAccess.workspaceId, ctx.workspaceId)))
     : [];
 
+  // By person: what they look after on the other sites.
+  const elsewhere = new Map<string, { member: Member; responsibilities: Responsibility[] }>();
+  if (ctx.alsoSiteIds?.length && has("site_responsible")) {
+    const rows = await ex.select({ siteId: siteAccess.siteId, userId: siteAccess.userId, responsibility: siteAccess.responsibility, responsibilities: siteAccess.responsibilities }).from(siteAccess).where(and(inArray(siteAccess.siteId, [...ctx.alsoSiteIds]), eq(siteAccess.workspaceId, ctx.workspaceId)));
+    for (const siteId of new Set(rows.filter((r) => responsibilitiesOf(r).length).map((r) => r.siteId))) {
+      const may = await peopleWho(ex, ctx.workspaceId, ctx.permission, siteId);
+      for (const r of rows.filter((x) => x.siteId === siteId)) {
+        const member = may.find((m) => m.id === r.userId);
+        if (member) elsewhere.set(r.userId, { member, responsibilities: [...(elsewhere.get(r.userId)?.responsibilities ?? []), ...responsibilitiesOf(r)] });
+      }
+    }
+  }
+  const caresFor = (id: string, responsibility?: Responsibility) => {
+    const found = elsewhere.get(id)?.responsibilities ?? [];
+    return responsibility ? found.includes(responsibility) : found.length > 0;
+  };
+  const everyone = [...members, ...[...elsewhere.values()].map((e) => e.member).filter((m) => !members.some((x) => x.id === m.id))];
+
   const fits = (t: Target, m: Member): boolean => {
+    // Someone who is only here for another site.
+    if (t.type !== "site_responsible" && !members.some((x) => x.id === m.id)) return false;
     switch (t.type) {
       case "everyone": return true;
       case "owners": return m.isOwner;
@@ -71,7 +93,7 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
       case "user": return m.id === t.id;
       case "role": return m.roleId === (standInFor(roleOf, t.id)?.id ?? t.id);
       case "team": return inTeams.some((x) => x.teamId === t.id && x.userId === m.id);
-      case "site_responsible": return responsible.some((r) => r.userId === m.id && (t.responsibility ? responsibilitiesOf(r).includes(t.responsibility) : responsibilitiesOf(r).length > 0));
+      case "site_responsible": return caresFor(m.id, t.responsibility) || responsible.some((r) => r.userId === m.id && (t.responsibility ? responsibilitiesOf(r).includes(t.responsibility) : responsibilitiesOf(r).length > 0));
       // Whoever sends it looks if someone was found, see `deliverTo`.
       case "alert_fallback":
       case "alert_group": return false;
@@ -84,7 +106,7 @@ export async function resolveRecipients(ex: Executor, targets: readonly Target[]
   };
   return {
     ...list,
-    people: members.flatMap((m) => {
+    people: everyone.flatMap((m) => {
       const via = targets.flatMap((t, i) => (fits(t, m) ? i : []));
       return via.length ? [{ ...m, via }] : [];
     }),

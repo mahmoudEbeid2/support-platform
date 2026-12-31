@@ -31,7 +31,7 @@ const Cell = ({ list, marked, note }: { list: string[] | null; marked?: (v: stri
 
 const Editable = ({ edit, children }: { edit: ReactNode; children: ReactNode }) => <span className="flex items-start justify-between gap-2"><span className="min-w-0">{children}</span>{edit}</span>;
 
-export function SiteRenewals({ siteId, host, data, dates, problems, providers, timezone, can }: {
+export function SiteRenewals({ siteId, host, data, dates, problems, providers, timezone, email, can }: {
   siteId: string;
   /** The address we open. */
   host: string;
@@ -41,6 +41,8 @@ export function SiteRenewals({ siteId, host, data, dates, problems, providers, t
   problems: OpenProblem[];
   providers: Providers;
   timezone: string;
+  /** Whether its emails arrive, in one line. */
+  email?: ReactNode;
   can: { manage: boolean; run: boolean; accept: boolean };
 }) {
   const { domain, expiry, ssl, dns } = data;
@@ -164,6 +166,7 @@ export function SiteRenewals({ siteId, host, data, dates, problems, providers, t
               ))}
             </Table>
           ) : <p className="text-muted">Not checked yet. It runs once an hour.</p>}
+          {email && <div className="mt-4 border-t border-line pt-4">{email}</div>}
         </Card>
       </section>
     </div>

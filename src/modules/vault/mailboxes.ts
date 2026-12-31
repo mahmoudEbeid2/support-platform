@@ -26,6 +26,7 @@ const COLUMNS = {
   quotaUsedMb: m.quotaUsedMb, quotaLimitMb: m.quotaLimitMb, quotaSource: m.quotaSource, quotaCheckedAt: m.quotaCheckedAt, quotaError: m.quotaError,
   passwordChangedAt: m.passwordChangedAt, archivedAt: m.archivedAt,
   loginTestedAt: m.loginTestedAt, loginStatus: m.loginStatus, loginResult: m.loginResult,
+  spamCheckedAt: m.spamCheckedAt, spamCheck: m.spamCheck, spamTestState: m.spamTestState, spamTestAt: m.spamTestAt, spamTest: m.spamTest,
 };
 
 /** Without a site: all this person sees, for the search. */
@@ -110,8 +111,9 @@ export async function saveMailbox(user: CurrentUser, id: string, input: MailboxI
     if (before.archivedAt) throw new UserError("Restore the mailbox first.");
     await assertFree(tx, user, fields.address, id);
     const changed = password !== undefined || SETTING_KEYS.some((k) => fields[k] !== before[k]);
+    const moved = fields.address !== before.address || fields.outgoingHost !== before.outgoingHost || fields.incomingHost !== before.incomingHost;
     await assertOwnServers(tx, user, before, { ...fields, password });
-    const [after] = await tx.update(m).set({ ...fields, ...sealed({ type: "mailbox", id }, { password, notes }), ...(changed && { loginTestedAt: null, loginStatus: null, loginError: null, loginResult: null }) }).where(eq(m.id, id)).returning();
+    const [after] = await tx.update(m).set({ ...fields, ...sealed({ type: "mailbox", id }, { password, notes }), ...(changed && { loginTestedAt: null, loginStatus: null, loginError: null, loginResult: null }), ...(moved && { spamCheckedAt: null, spamCheck: null, spamTestState: null, spamTestAt: null, spamTest: null }) }).where(eq(m.id, id)).returning();
     if (changed && login && after!.secretEnc) await recordLogin(tx, after!, login);
     if (quotaUsedMb !== undefined && (quotaUsedMb !== before.quotaUsedMb || (quotaLimitMb ?? null) !== before.quotaLimitMb)) await noteQuota(tx, { ...before, address: fields.address }, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
     await logUserAction(tx, user, { action: "mailbox.update", target: activityTarget("mailbox", id, fields.address), data: { ...diff(before as Record<string, unknown>, fields), ...secretsChanged({ password, notes }) } });

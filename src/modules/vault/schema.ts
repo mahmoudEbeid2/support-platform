@@ -6,6 +6,7 @@ import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
 import { LOGIN_KINDS, type LoginResult } from "./login/words";
+import { TEST_STATES, type SpamCheck, type SpamTest } from "./spam/words";
 import { ACCESS_STATUSES, ACCOUNT_KINDS, INCOMING_TYPES, SECURITIES, SITE_ROLES, VAULT_ACTIONS, TOTP_ALGORITHMS } from "./constants";
 
 /** A login somewhere, such as one Hetzner account for eleven sites. */
@@ -141,10 +142,31 @@ export const siteMailboxes = pgTable(
     loginResult: jsonb().$type<LoginResult>(),
     /** What the last server that looked at the password said. A server that doesn't answer changes nothing here. */
     loginPassword: text({ enum: ["works", "wrong"] }),
+    /** SPF, DKIM and the like, and the blocklists. Null: not checked since it was changed. */
+    spamCheckedAt: ts(),
+    spamCheck: jsonb().$type<SpamCheck>(),
+    /** The last real email to our own inbox. The result stays while the next one runs. */
+    spamTestState: text({ enum: TEST_STATES }),
+    spamTestAt: ts(),
+    spamTest: jsonb().$type<SpamTest>(),
     archivedAt: ts(),
     ...timestamps(),
   },
   (t) => [index().on(t.siteId), uniqueIndex("site_mailboxes_address").on(t.workspaceId, t.address).where(sql`${t.archivedAt} is null`)],
+);
+
+/** Addresses and domains that send emails, and the blocklists they were on the last time. Many sites can share one. */
+export const mailListings = pgTable(
+  "mail_listings",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    kind: text({ enum: ["ip", "domain"] }).notNull(),
+    target: text().notNull(),
+    lists: text().array().notNull().default(sql`'{}'::text[]`),
+    ...timestamps(),
+  },
+  (t) => [unique().on(t.workspaceId, t.kind, t.target)],
 );
 
 /** Like `vault_access`, for a mailbox. */

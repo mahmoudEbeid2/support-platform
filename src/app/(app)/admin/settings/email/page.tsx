@@ -2,7 +2,7 @@ import { CircleCheck, CircleOff } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { type EmailProvider, providerName } from "@/core/notifications/email/config";
-import { emailSettings } from "@/core/settings/sending";
+import { emailSettings, spamSettings } from "@/core/settings/sending";
 import { setPrimaryAction } from "@/core/settings/sending-actions";
 import { ActionButton } from "@/ui/form";
 import { formatDate } from "@/ui/format";
@@ -10,13 +10,14 @@ import { RelativeTime } from "@/ui/health";
 import { Badge, Card, Notice } from "@/ui/kit";
 import { LastTries, VaultLocked } from "../sending-parts";
 import { SettingsFrame } from "../settings-frame";
+import { SpamCards } from "./spam-cards";
 import { ResendForm, SmtpForm, TestEmail } from "./provider-forms";
 
 export const metadata: Metadata = { title: "Email settings" };
 
 export default async function EmailSettingsPage() {
   const user = await requirePage("settings.email");
-  const s = await emailSettings(user);
+  const [s, spam] = await Promise.all([emailSettings(user), spamSettings(user)]);
   const { timezone } = user.workspace;
   const time = (at: Date | null) => at && <RelativeTime date={at} exact={formatDate(at, timezone)} />;
   const first = s.primary && s[s.primary];
@@ -48,6 +49,7 @@ export default async function EmailSettingsPage() {
       {s.ignored && <Notice tone="warn">{s.chosen ? <>You chose {providerName[s.chosen]} to send first</> : <>EMAIL_PROVIDER in the server env is “{s.ignored}”</>}, but that provider isn&apos;t fully set up.</Notice>}
       {card("smtp")}
       {card("resend")}
+      <SpamCards settings={spam} />
       <p className="type-hint text-hint">Empty fields use the value of the server env, if there is one. Changes work within 10 seconds, without a restart.</p>
     </SettingsFrame>
   );

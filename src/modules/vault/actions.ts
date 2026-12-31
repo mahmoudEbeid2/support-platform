@@ -16,6 +16,7 @@ import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./i
 import { loginResult, testMailbox, testTyped, type Tested } from "./login/service";
 import { loginText, loginWorks, type LoginResult } from "./login/words";
 import { addMailboxes, mailboxInput, saveMailbox, setMailboxArchived, type MailboxInput } from "./mailboxes";
+import { checkSpam, requestSpamTest, testSeedInbox } from "./spam/service";
 import { createShare, openShare, revokeShare, type Shared } from "./shares";
 import { importTotp, openBackupCodes, openCode, removeTotp, saveTotp, saveTotpSettings, type TotpInput } from "./totp";
 import { confirmLinks, linkSite, linkSites, pair, saveAccount, setAccountArchived, unlinkSite, unlinkSiteRole, type AccountInput, type Pair } from "./service";
@@ -272,4 +273,21 @@ export async function removeTotpAction(accountId: string) {
     await removeTotp(await requireUser(), uuid.parse(accountId));
     return "2FA removed from here. It still works on the phone.";
   });
+}
+
+/** SPF, DKIM, DMARC and the blocklists. */
+export async function spamCheckAction(mailboxId: string) {
+  return mutate(async () => {
+    const { address, label } = await checkSpam(await requireUser(), uuid.parse(mailboxId));
+    return `${address} · ${label.text}`;
+  });
+}
+
+/** One real email from the mailbox to our own inbox. */
+export async function spamTestAction(mailboxId: string) {
+  return mutate(async () => `The test of ${await requestSpamTest(await requireUser(), uuid.parse(mailboxId))} started. The answer shows here, in two minutes at most.`);
+}
+
+export async function testSeedInboxAction() {
+  return mutate(async () => testSeedInbox(await requireUser()));
 }

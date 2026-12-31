@@ -69,6 +69,7 @@ export async function emitEvent(ex: Executor, { onlyProvider, to, sendAt, held, 
       workspaceId: e.workspaceId, siteId: e.siteId ?? null, kind, severity, weight: def.weight && resolve(def.weight, payload), permission: def.readPermission, except,
       daysLeft: typeof payload.daysLeft === "number" ? payload.daysLeft : undefined,
       ticketType: payload.ticketType as TicketType | undefined,
+      alsoSiteIds: Array.isArray(payload.siteIds) ? payload.siteIds.map(String) : undefined,
     });
     await deliver(tx, row, kind, routed, { sendAt });
     if (def.ackPermission && routed.escalations.length) {

@@ -125,6 +125,26 @@ Dossira"
 
 exports[`the design of the emails > job has every part, as HTML and as text > job subject 1`] = `"[System] Job "Uptime checks" is not running"`;
 
+exports[`the design of the emails > mail_listed has every part, as HTML and as text > mail_listed 1`] = `
+"Critical: eurovet.com.tr is on a blocklist: Spamhaus DBL
+
+Emails of this domain can go to spam or be refused.
+
+Site: Eurovet · eurovet.com.tr
+How bad: Critical
+
+Find out who sends the spam first, then ask the list to remove it.
+
+See what to do: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts#00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > mail_listed has every part, as HTML and as text > mail_listed subject 1`] = `"[Email] eurovet.com.tr is on a blocklist: Spamhaus DBL"`;
+
 exports[`the design of the emails > mailbox has every part, as HTML and as text > mailbox 1`] = `
 "Warning: info@eurovet.com.tr is 92% full
 

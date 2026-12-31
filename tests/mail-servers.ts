@@ -38,6 +38,8 @@ export const imapServer = (o: { password: string; quota?: [number, number]; fold
     if (command === "CAPABILITY") return say("* CAPABILITY IMAP4rev1 QUOTA UIDPLUS", `${tag} OK done`);
     if (command === "LOGIN") return line.includes(`"${o.password}"`) || line.endsWith(` ${o.password}`) ? say(`${tag} OK [CAPABILITY IMAP4rev1 QUOTA UIDPLUS] Logged in`) : say(o.refuse ? `${tag} NO ${o.refuse}` : `${tag} NO [AUTHENTICATIONFAILED] Authentication failed: ${line}`);
     if (command === "NAMESPACE") return say('* NAMESPACE (("" "/")) NIL NIL', `${tag} OK done`);
+    // How a client asks for the separator.
+    if (command === "LIST" && line.endsWith('"" ""')) return say('* LIST (\\Noselect) "/" ""', `${tag} OK done`);
     if (command === "LIST" || command === "LSUB") return say(...Object.keys(o.folders?.() ?? { INBOX: [] }).map((f) => `* ${command} () "/" "${f}"`), `${tag} OK done`);
     if (command === "GETQUOTAROOT") return o.quota ? say('* QUOTAROOT INBOX ""', `* QUOTA "" (STORAGE ${o.quota[0]} ${o.quota[1]})`, `${tag} OK done`) : say(`${tag} NO no quota`);
     if (command === "SELECT" || command === "EXAMINE") {
