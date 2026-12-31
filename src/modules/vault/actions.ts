@@ -3,16 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import pLimit from "p-limit";
 import { errorMessage, formFields, formJson, mutate, type FormState } from "@/core/actions";
 import { confirmedNow } from "@/core/auth/confirm-cookie";
 import { clientIp } from "@/core/auth/ip";
 import { requireUser } from "@/core/auth/session";
+import { enqueueSoon } from "@/core/sites/onboarding/service";
 import { LimitError } from "@/core/auth/rate-limit";
 import { ConfirmError, UserError } from "@/core/errors";
 import { uuid } from "@/core/validation";
 import type { SiteRole } from "./constants";
 import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./items";
+import { importMailboxes, planImport, testRow, type Imported, type ImportRow, type Plan } from "./import/service";
 import { loginResult, testMailbox, testTyped, type Tested } from "./login/service";
 import { loginText, loginWorks, type LoginResult } from "./login/words";
 import { addMailboxes, mailboxInput, saveMailbox, setMailboxArchived, type MailboxInput } from "./mailboxes";
@@ -178,6 +181,36 @@ export async function importMailboxesAction(siteId: string, list: MailboxInput[]
     const { length } = await addMailboxes(await requireUser(), uuid.parse(siteId), list, logins);
     return `${length === 1 ? "Mailbox added." : `${length} mailboxes added.`}${length > TESTED_AT_ONCE ? " The logins are tested tomorrow morning, or press Test login." : ""}`;
   });
+}
+
+/** What we know about these addresses. No password is sent for it. */
+export async function planImportAction(addresses: string[]): Promise<{ plan?: Plan; error?: string }> {
+  try {
+    return { plan: await planImport(await requireUser(), addresses) };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+/** One line of an import. `wait`: too many this minute, so it is asked again. */
+export async function testImportAction(input: MailboxInput): Promise<{ login?: LoginResult; proof?: string; wait?: true; error?: string }> {
+  try {
+    return (await testRow(await requireUser(), input)) ?? { error: "There is nothing to log in with." };
+  } catch (err) {
+    return err instanceof LimitError ? { wait: true } : { error: errorMessage(err) };
+  }
+}
+
+export async function bulkImportAction(rows: ImportRow[]): Promise<{ done?: Imported; error?: string }> {
+  try {
+    const done = await importMailboxes(await requireUser(), rows);
+    const added = done.sites.flatMap((s) => (s.isNew && s.id ? [s.id] : []));
+    if (added.length) after(() => enqueueSoon(added));
+    revalidatePath("/", "layout");
+    return { done };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
 }
 
 /** Logs in with what is saved. */

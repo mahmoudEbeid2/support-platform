@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { logUserAction } from "@/core/activity/service";
 import { clients } from "@/core/clients/schema";
 import { slugify } from "@/core/clients/service";
+import { csvRows } from "@/core/csv";
 import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import { authorize, authorizeEverywhere, type CurrentUser } from "@/core/permissions/can";
@@ -13,37 +14,10 @@ import { createSite, type SiteInput } from "./service";
 
 const MAX_ROWS = 1000;
 
-/** RFC 4180: quoted fields, escaped quotes, CRLF. Detects `;`, used by Excel in many locales. */
+/** Detects `;`, used by Excel in many locales. */
 export function parseCsv(text: string): Record<string, string>[] {
-  const src = text.replace(/^\uFEFF/, "");
-  const header = src.split(/\r?\n/, 1)[0] ?? "";
-  const sep = header.split(";").length > header.split(",").length ? ";" : ",";
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  const endField = () => {
-    row.push(field.trim());
-    field = "";
-  };
-  const endRow = () => {
-    endField();
-    rows.push(row);
-    row = [];
-  };
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
-    if (quoted) {
-      if (c !== '"') field += c;
-      else if (src[i + 1] === '"') field += src[++i];
-      else quoted = false;
-    } else if (c === '"' && field === "") quoted = true;
-    else if (c === sep) endField();
-    else if (c === "\n") endRow();
-    else field += c;
-  }
-  if (field || row.length) endRow();
-  const [keys = [], ...body] = rows.filter((r) => r.some(Boolean));
+  const header = text.split(/\r?\n/, 1)[0] ?? "";
+  const [keys = [], ...body] = csvRows(text, header.split(";").length > header.split(",").length ? ";" : ",");
   return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, r[i] ?? ""])));
 }
 

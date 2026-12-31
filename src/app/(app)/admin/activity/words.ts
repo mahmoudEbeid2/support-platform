@@ -114,6 +114,7 @@ export const ACTIONS: Record<string, string> = {
   "vault.share": "made a share link for",
   "vault.share_revoke": "took back a share link of",
   "mailbox.create": "added the mailbox",
+  "mailbox.import": "imported",
   "mailbox.update": "changed the mailbox",
   "mailbox.access": "changed who can see the password of",
   "mailbox.test": "tested the login of",

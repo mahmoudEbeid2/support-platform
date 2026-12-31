@@ -4,6 +4,8 @@ const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["pg", "pg-boss", "undici", "imapflow"],
+  // `next dev` would print what is sent to an action, and that can be a password.
+  logging: { serverFunctions: false },
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: "5mb" } },
   async redirects() {
     // Old links in emails and bookmarks. The table with its filters is on the Sites page now, and the query stays in the address.

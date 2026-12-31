@@ -49,14 +49,19 @@ export function readLogin(text: string) {
   return { username, password: of("password"), loginUrl: /https?:\/\/[^\s<>"']+/i.exec(text)?.[0].replace(/[.,;)]+$/, "") };
 }
 
+/** Only the ones with an address. */
+export const readMailboxes = (text: string): PastedMailbox[] => readBlocks(text).filter((b) => EMAIL.test(b.address));
+
 /** One or several blocks such as "Username: … Password: … Incoming Server: … Outgoing Server: …", also when each is on one line. */
-export function readMailboxes(text: string): PastedMailbox[] {
+export function readBlocks(text: string): PastedMailbox[] {
   const found = [...text.matchAll(LABEL)].map((m) => ({ slot: LABELS.find(([slot]) => m.groups![slot] !== undefined)![0], label: m[0].toLowerCase(), from: m.index, to: m.index + m[0].length }));
   const blocks: Partial<Record<Slot, string>>[] = [];
   let now: Partial<Record<Slot, string>> = {};
   let type: IncomingType = "imap";
   const types: IncomingType[] = [];
+  let repeated = false;
   const close = () => {
+    repeated = false;
     if (Object.keys(now).length) {
       blocks.push(now);
       types.push(type);
@@ -68,6 +73,10 @@ export function readMailboxes(text: string): PastedMailbox[] {
     // A value ends with its line, or where the next label starts.
     const value = text.slice(f.to, found[i + 1]?.from).trim().split(/\r?\n/)[0]!.trim();
     const who = f.slot === "username" || f.slot === "address";
+    // The same name and password again, now for the outgoing server.
+    const again = who && now.password !== undefined && [now.username, now.address].some((x) => x !== undefined && x.toLowerCase() === value.toLowerCase());
+    if (again) repeated = true;
+    if (again || (f.slot === "password" && repeated && now.password !== undefined)) return;
     // The next one starts with a name again.
     if (now[f.slot] !== undefined ? f.slot !== "incoming" : who && now.password !== undefined && (now.username ?? now.address) !== undefined) close();
     if (f.slot === "incoming" && now.incoming !== undefined) return;
@@ -76,8 +85,9 @@ export function readMailboxes(text: string): PastedMailbox[] {
   });
   close();
   return blocks.flatMap((b, i) => {
-    const address = (EMAIL.exec(b.address ?? "") ?? EMAIL.exec(b.username ?? ""))?.[0].toLowerCase() ?? "";
-    if (!address) return [];
+    const address = (EMAIL.exec(b.address ?? "") ?? EMAIL.exec(b.username ?? ""))?.[0].toLowerCase() ?? (b.address || b.username || "");
+    // Without any name it isn't a mailbox. One with a wrong address is shown, so someone can correct it.
+    if (!address || (!EMAIL.test(address) && !b.password)) return [];
     const [incoming, outgoing] = [host(b.incoming), host(b.outgoing)];
     const only = b.pop3 !== undefined && b.imap === undefined ? "pop3" : types[i]!;
     // cPanel writes this sentence where the password would be.

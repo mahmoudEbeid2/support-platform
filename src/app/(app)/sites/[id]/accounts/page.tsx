@@ -9,7 +9,8 @@ import { listMailboxes, type MailboxView } from "@/modules/vault/mailboxes";
 import { siteSpam } from "@/modules/vault/spam/service";
 import { accessOptions } from "@/modules/vault/service";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
-import { ImportMailboxes, MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
+import { BulkImport } from "@/modules/vault/ui/bulk-import";
+import { MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
 import { LoginBadge, LoginReport, TestLogin } from "@/modules/vault/ui/login-test";
 import { LiveCode } from "@/modules/vault/ui/live-code";
 import { Secret } from "@/modules/vault/ui/secret";
@@ -70,14 +71,14 @@ export default async function SiteAccountsPage({ params }: PageProps<"/sites/[id
         title={<>Mailboxes <span className="num text-hint">{boxes.length}</span></>} hint="They belong to this site only"
         actions={manage && !site.archivedAt && (
           <div className="flex flex-wrap gap-2">
-            <ImportMailboxes site={mailSite} problem={problem} />
+            <BulkImport siteId={site.id} companies={{ [site.id]: mailSite.provider }} problem={problem} />
             <MailboxDialog site={mailSite} problem={problem} trigger={<Button variant="secondary"><Plus /> Add mailbox</Button>} />
           </div>
         )}
       >
         {spam && <div className="mb-4 flex flex-wrap items-center gap-2"><SiteSpamLine spam={spam} tz={user.workspace.timezone} /></div>}
         {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} site={mailSite} problem={problem} tz={user.workspace.timezone} seed={seed} share={shares[b.id] ?? null} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
-          : <p className="text-muted">{manage ? "No mailbox yet. Paste what the hosting company sent, or add one by hand." : "No mailbox yet."}</p>}
+          : <p className="text-muted">{manage ? "No mailbox yet. Import what the hosting company sent, or add one by hand." : "No mailbox yet."}</p>}
         {old.length > 0 && (
           <details className="mt-4 border-t border-line pt-4">
             <summary className="type-label w-fit rounded-control text-muted">Archived <span className="num">{old.length}</span></summary>

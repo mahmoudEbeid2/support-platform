@@ -77,6 +77,16 @@ async function assertFree(tx: Tx, user: CurrentUser, address: string, except?: s
   if (taken) throw new UserError(`${address} is saved already, for ${taken.site}. A mailbox belongs to one site.`);
 }
 
+/** `site`: the one of the transaction. Its activity and who may open it are up to the caller. */
+export async function insertMailbox(tx: Tx, user: CurrentUser, site: { id: string }, { password, notes, quotaUsedMb, quotaLimitMb, ...fields }: z.output<typeof mailboxInput>) {
+  await assertFree(tx, user, fields.address);
+  const item = { type: "mailbox" as const, id: randomUUID() };
+  const [box] = await tx.insert(m).values({ id: item.id, workspaceId: user.workspace.id, siteId: site.id, ...fields, provider: tidyName(fields.provider), username: fields.username || fields.address, ...sealed(item, { password, notes }) }).returning();
+  if (quotaUsedMb != null) await noteQuota(tx, box!, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
+  await logVault(tx, user, "create", { ...item, name: fields.address });
+  return box!;
+}
+
 /** One, or several from a pasted text. All of them or none. `logins`: how the test before it went, in the same order. */
 export async function addMailboxes(user: CurrentUser, siteId: string, inputs: MailboxInput[], logins: (Tested | null)[] = []) {
   authorize(user, "vault.manage");
@@ -86,16 +96,12 @@ export async function addMailboxes(user: CurrentUser, siteId: string, inputs: Ma
   await db.transaction(async (tx) => {
     const [site] = await tx.select({ id: sites.id, domain: sites.domain }).from(sites).where(and(eq(sites.id, siteId), eq(sites.workspaceId, user.workspace.id)));
     if (!site) throw new UserError("Site not found.");
-    for (const [i, { password, notes, quotaUsedMb, quotaLimitMb, ...fields }] of list.entries()) {
-      await assertFree(tx, user, fields.address);
-      const item = { type: "mailbox" as const, id: randomUUID() };
-      const [box] = await tx.insert(m).values({ id: item.id, workspaceId: user.workspace.id, siteId, ...fields, provider: tidyName(fields.provider), username: fields.username || fields.address, ...sealed(item, { password, notes }) }).returning();
-      if (quotaUsedMb != null) await noteQuota(tx, box!, { used: quotaUsedMb, limit: quotaLimitMb ?? null }, "manual");
-      if (logins[i] && password) await recordLogin(tx, box!, logins[i]);
-      if (!user.isOwner) await giveItem(tx, user.workspace.id, item, [{ userId: user.id, teamId: null }]);
-      await logUserAction(tx, user, { action: "mailbox.create", target: activityTarget("mailbox", item.id, fields.address), data: { site: site.domain } });
-      await logVault(tx, user, "create", { ...item, name: fields.address });
-      ids.push(item.id);
+    for (const [i, input] of list.entries()) {
+      const box = await insertMailbox(tx, user, site, input);
+      if (logins[i] && input.password) await recordLogin(tx, box, logins[i]);
+      if (!user.isOwner) await giveItem(tx, user.workspace.id, { type: "mailbox", id: box.id }, [{ userId: user.id, teamId: null }]);
+      await logUserAction(tx, user, { action: "mailbox.create", target: activityTarget("mailbox", box.id, box.address), data: { site: site.domain } });
+      ids.push(box.id);
     }
   });
   return ids;
