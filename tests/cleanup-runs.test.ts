@@ -254,7 +254,8 @@ describe("many mailboxes", () => {
   });
 
   it("stops all of them: what was done stays done, and the rest isn't touched", async () => {
-    boxes[A!]!.folders.INBOX!.mail = Array.from({ length: 600 }, (_, i) => mail(i + 1, { date: "2020-01-01", size: 1024 }));
+    // Either one can be the first.
+    for (const a of [A!, B!]) boxes[a]!.folders.INBOX!.mail = Array.from({ length: 600 }, (_, i) => mail(i + 1, { date: "2020-01-01", size: 1024 }));
     const v = await look({ olderMonths: 24 }, { kind: "sites", ids: [one.id] });
     await startRun(owner, v.id, { mode: "trash", off: [] }, yes);
     await runMany(ws.workspace.id, { ...deps, sliceMs: -1 });
@@ -262,8 +263,7 @@ describe("many mailboxes", () => {
     await drain();
     const done = await getRun(owner, v.id);
     expect(done).toMatchObject({ state: "cancelled", skipped: [] });
-    expect([done.summary!.messages, uids(A!, "INBOX").length, uids(B!, "INBOX")].slice(0, 2)).toEqual([200, 400]);
-    expect(uids(B!, "INBOX")).toEqual([1, 2, 3]);
+    expect([done.summary!.messages, ...[A!, B!].map((a) => uids(a, "INBOX").length).sort()]).toEqual([200, 400, 600]);
     const next = await startRunPreview(owner, all, rules({ emptySpam: true }), yes);
     expect(await cancelRun(owner, next)).toContain("Nothing was changed");
     await drain();
