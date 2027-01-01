@@ -39,7 +39,8 @@ export async function listMailboxes(user: CurrentUser, f: { siteId?: string; arc
   const own = new Set(mine.map((x) => x.id));
   return rows.map((r) => {
     const canReveal = user.isOwner || (can(user, "vault.reveal") && own.has(r.id));
-    return { ...r, canReveal, canTest: r.hasPassword && !r.archivedAt && (canReveal || can(user, "vault.manage")) };
+    const canClean = r.hasPassword && !r.archivedAt && r.incomingType === "imap" && !!r.incomingHost && can(user, "vault.cleanup", { siteId: r.siteId }) && (user.isOwner || own.has(r.id));
+    return { ...r, canReveal, canClean, canTest: r.hasPassword && !r.archivedAt && (canReveal || can(user, "vault.manage")) };
   });
 }
 export type MailboxView = Awaited<ReturnType<typeof listMailboxes>>[number];

@@ -5,6 +5,7 @@ import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
+import { CLEANUP_MODES, CLEANUP_STATES, type CleanupRules, type FolderProgress, type Found } from "./cleanup/words";
 import { LOGIN_KINDS, type LoginResult } from "./login/words";
 import { TEST_STATES, type SpamCheck, type SpamTest } from "./spam/words";
 import { ACCESS_STATUSES, ACCOUNT_KINDS, INCOMING_TYPES, SECURITIES, SITE_ROLES, VAULT_ACTIONS, TOTP_ALGORITHMS } from "./constants";
@@ -169,6 +170,55 @@ export const mailListings = pgTable(
   (t) => [unique().on(t.workspaceId, t.kind, t.target)],
 );
 
+/** Making space in a mailbox: a look first, and then the work, which goes on where it stopped. */
+export const mailboxCleanups = pgTable(
+  "mailbox_cleanups",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    mailboxId: uuid()
+      .notNull()
+      // So the release before this one can still delete a site.
+      .references(() => siteMailboxes.id, { onDelete: "cascade" }),
+    createdBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    state: text({ enum: CLEANUP_STATES }).notNull().default("preview"),
+    rules: jsonb().$type<CleanupRules>().notNull(),
+    /** The rules in words, for the history. */
+    what: text().notNull(),
+    /** The login and server it was made with. */
+    server: text().notNull(),
+    mode: text({ enum: CLEANUP_MODES }),
+    /** Without the samples once it is over. */
+    found: jsonb().$type<Found>(),
+    /** By folder: the exact messages people saw counted, as "1:5,9". Nothing else is touched. Empty once it is over. */
+    uids: jsonb().$type<Record<string, string>>(),
+    progress: jsonb().$type<FolderProgress[]>().notNull().default([]),
+    /** Megabytes. */
+    usedMb: doublePrecision(),
+    limitMb: doublePrecision(),
+    usedAfterMb: doublePrecision(),
+    /** Who works on it now, and until when it is theirs. */
+    lease: uuid(),
+    leaseUntil: ts(),
+    /** Not before this. */
+    nextAt: ts(),
+    /** How often it failed in a row. */
+    tries: integer().notNull().default(0),
+    cancelAsked: boolean().notNull().default(false),
+    /** The download of a copy. */
+    copyState: text({ enum: ["running", "done", "failed"] }),
+    copyAt: ts(),
+    error: text(),
+    /** Of a preview. */
+    expiresAt: ts(),
+    finishedAt: ts(),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.mailboxId, t.createdAt), uniqueIndex("mailbox_cleanups_one_open").on(t.mailboxId).where(sql`${t.state} in ('preview', 'ready', 'running')`)],
+);
+
 /** Like `vault_access`, for a mailbox. */
 export const mailboxAccess = pgTable(
   "mailbox_access",
@@ -250,6 +300,8 @@ export const vaultEvents = pgTable(
     itemId: uuid().notNull(),
     /** As it was called then. */
     itemName: text().notNull(),
+    /** What exactly, when the action alone doesn't say it. Never what was seen. */
+    detail: text(),
     ip: text(),
     createdAt: createdAt(),
   },

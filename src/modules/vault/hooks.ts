@@ -6,7 +6,7 @@ import type { ProviderNames } from "@/core/providers/providers";
 import { sameName } from "@/core/providers/same";
 import { FOUND_ROLES } from "./constants";
 import { candidates, foundOf } from "./match";
-import { mailboxAccess, siteMailboxes, vaultAccounts, vaultAccountSites, vaultEvents, vaultLinkRefusals, vaultShares } from "./schema";
+import { mailboxAccess, mailboxCleanups, siteMailboxes, vaultAccounts, vaultAccountSites, vaultEvents, vaultLinkRefusals, vaultShares } from "./schema";
 
 /** One account fits: it is linked, and someone confirms it later. None or several: people choose. */
 async function providersKnown(tx: Tx, site: { id: string; workspaceId: string; domain: string }, names: ProviderNames) {
@@ -39,6 +39,7 @@ const siteData: SiteData = {
       { table: vaultAccountSites, where: eq(vaultAccountSites.siteId, id) },
       { table: vaultLinkRefusals, where: eq(vaultLinkRefusals.siteId, id) },
       { table: vaultShares, where: and(eq(vaultShares.itemType, "mailbox"), inArray(vaultShares.itemId, boxes))! },
+      { table: mailboxCleanups, where: inArray(mailboxCleanups.mailboxId, boxes) },
       { table: mailboxAccess, where: inArray(mailboxAccess.mailboxId, boxes) },
       { table: siteMailboxes, where: eq(siteMailboxes.siteId, id), what: "Mailboxes, with their passwords" },
     ];

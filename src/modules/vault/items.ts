@@ -78,7 +78,7 @@ export async function findItem(ex: Executor, user: CurrentUser, item: ItemRef) {
 }
 
 /** Whether this person may open what is inside. Owners always, others when they were given it. */
-export async function mayOpen(ex: Executor, user: CurrentUser, permission: "vault.reveal" | "vault.totp" | "vault.share", item: ItemRef) {
+export async function mayOpen(ex: Executor, user: CurrentUser, permission: "vault.reveal" | "vault.totp" | "vault.share" | "vault.cleanup", item: ItemRef) {
   if (user.isOwner) return can(user, permission);
   if (!can(user, permission)) return false;
   return (await ex.select({ id: sql`1` }).from(given(user, item.type).as("mine")).where(sql`"mine".${sql.identifier(item.type === "account" ? "account_id" : "mailbox_id")} = ${item.id}`).limit(1)).length > 0;

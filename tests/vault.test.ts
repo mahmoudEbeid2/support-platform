@@ -236,7 +236,7 @@ describe("typing your own password again", () => {
 
 it("new workspaces give the permissions to the right roles", async () => {
   const of = async (key: SystemRoleKey) => (await db.select({ p: rolePermissions.permission }).from(rolePermissions).where(eq(rolePermissions.roleId, (await ws.role(key)).id))).map((r) => r.p).filter((p) => p.startsWith("vault.")).sort();
-  expect(await of("admin")).toEqual(["vault.manage", "vault.read", "vault.reveal", "vault.share", "vault.totp"]);
+  expect(await of("admin")).toEqual(["vault.cleanup", "vault.manage", "vault.read", "vault.reveal", "vault.share", "vault.totp"]);
   expect(await of("developer")).toEqual(["vault.read", "vault.reveal"]);
   expect(await of("designer")).toEqual(["vault.read"]);
   expect(await of("client")).toEqual([]);

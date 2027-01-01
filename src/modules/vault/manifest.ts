@@ -1,4 +1,5 @@
 import type { ModuleManifest } from "@/core/modules/types";
+import { MB, sizeText } from "./cleanup/words";
 import { FULL, REVEALS_PER_HOUR } from "./constants";
 
 export const vaultManifest: ModuleManifest = {
@@ -9,10 +10,11 @@ export const vaultManifest: ModuleManifest = {
     { key: "vault.reveal", label: "See passwords, of the accounts they were given", siteScoped: true, needsTwoFactor: true },
     { key: "vault.totp", label: "See 2FA codes, of the accounts they were given", siteScoped: true, needsTwoFactor: true, perPerson: true },
     { key: "vault.share", label: "Share a password with a link that works once", siteScoped: true },
+    { key: "vault.cleanup", label: "Clean up mailboxes: delete old emails, of the mailboxes they were given", siteScoped: true },
     { key: "vault.manage", label: "Add and change accounts, and who can see them", siteScoped: false },
   ],
   defaultGrants: {
-    admin: ["vault.read", "vault.reveal", "vault.totp", "vault.share", "vault.manage"],
+    admin: ["vault.read", "vault.reveal", "vault.totp", "vault.share", "vault.cleanup", "vault.manage"],
     developer: ["vault.read", "vault.reveal"],
     designer: ["vault.read"],
   },
@@ -22,7 +24,7 @@ export const vaultManifest: ModuleManifest = {
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
   ],
   siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
-  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" }, "vault.mail_listed": { category: "email", label: "Emails are on a blocklist" } },
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_cleaned": { category: "email", label: "A mailbox was cleaned up" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" }, "vault.mail_listed": { category: "email", label: "Emails are on a blocklist" } },
   events: {
     "vault.mailbox_full": {
       severity: (p) => (Number(p.percent) >= FULL.critical ? "critical" : "warning"),
@@ -30,8 +32,27 @@ export const vaultManifest: ModuleManifest = {
       render: (e, { link }) => ({
         title: `${Number(e.payload.percent) >= FULL.critical ? "🔴" : "🟡"} ${e.payload.address} is ${e.payload.percent}% full`,
         lines: [`${Math.round(Number(e.payload.used)).toLocaleString("en")} of ${Math.round(Number(e.payload.limit)).toLocaleString("en")} MB used.`, "When it is full, new emails are sent back. Empty it, or give it more space."],
-        actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) }],
+        actions: [
+          { label: "Free up space", href: link(`/sites/${e.site?.id}/accounts?cleanup=${e.payload.mailboxId}#${e.payload.mailboxId}`) },
+          { label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${e.payload.mailboxId}`) },
+        ],
       }),
+    },
+    "vault.mailbox_cleaned": {
+      severity: (p) => (p.state === "failed" || Number(p.problems) ? "warning" : "info"),
+      readPermission: "vault.read", kind: "vault.mailbox_cleaned", path: (e) => `/sites/${e.siteId}/accounts#${e.payload.mailboxId}`,
+      render: (e, { link }) => {
+        const p = e.payload;
+        const gb = (mb: unknown) => sizeText(Number(mb) * MB);
+        return {
+          title: `${p.state === "failed" || Number(p.problems) ? "🟡" : "🧹"} ${p.who} cleaned up ${p.address}`,
+          lines: [
+            `${p.detail}.`, ...(p.error ? [String(p.error)] : []),
+            `Space freed: ${gb(p.freedMb)}.${p.usedMb === null ? "" : ` Used now: ${gb(p.usedMb)}${p.limitMb ? ` of ${gb(p.limitMb)}` : ""}.`}`,
+          ],
+          actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${p.mailboxId}`) }],
+        };
+      },
     },
     "vault.mailbox_login": {
       severity: "warning", readPermission: "vault.read", ackPermission: "vault.read", kind: "vault.mailbox_login", path: (e) => `/sites/${e.siteId}/accounts#${e.payload.mailboxId}`,

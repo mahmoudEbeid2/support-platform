@@ -13,6 +13,8 @@ import { enqueueSoon } from "@/core/sites/onboarding/service";
 import { LimitError } from "@/core/auth/rate-limit";
 import { ConfirmError, UserError } from "@/core/errors";
 import { uuid } from "@/core/validation";
+import { cancelCleanup, cleanupFolders, startCleanup, startPreview } from "./cleanup/service";
+import type { CleanupMode, CleanupRules } from "./cleanup/words";
 import type { SiteRole } from "./constants";
 import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./items";
 import { importMailboxes, planImport, testRow, type Imported, type ImportRow, type Plan } from "./import/service";
@@ -306,6 +308,50 @@ export async function removeTotpAction(accountId: string) {
     await removeTotp(await requireUser(), uuid.parse(accountId));
     return "2FA removed from here. It still works on the phone.";
   });
+}
+
+/* Cleaning up a mailbox. All but stopping ask for the person's own password, like opening a password does. */
+
+const refused = (err: unknown) => ({ error: errorMessage(err), ...(err instanceof ConfirmError && { confirm: true as const }) });
+
+export async function cleanupFoldersAction(mailboxId: string): Promise<NonNullable<FormState> & { found?: Awaited<ReturnType<typeof cleanupFolders>> }> {
+  try {
+    const user = await requireUser();
+    return { found: await cleanupFolders(user, uuid.parse(mailboxId), await confirmedNow(user)) };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+/** Answers with the id. Only looks. */
+export async function previewCleanupAction(mailboxId: string, rules: CleanupRules): Promise<NonNullable<FormState> & { id?: string }> {
+  try {
+    const user = await requireUser();
+    return { id: await startPreview(user, uuid.parse(mailboxId), rules, await confirmedNow(user)) };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+export async function startCleanupAction(cleanupId: string, mode: CleanupMode, typed: string) {
+  return mutate(async () => {
+    const user = await requireUser();
+    return `Cleaning up ${await startCleanup(user, uuid.parse(cleanupId), { mode, typed: String(typed) }, await confirmedNow(user))}. You can close this window.`;
+  });
+}
+
+export async function cancelCleanupAction(cleanupId: string) {
+  return mutate(async () => cancelCleanup(await requireUser(), uuid.parse(cleanupId)));
+}
+
+/** The download itself is a plain link, which can't ask for the password. */
+export async function confirmedAction(): Promise<NonNullable<FormState>> {
+  try {
+    if (!(await confirmedNow(await requireUser())).confirmed) throw new ConfirmError();
+    return { ok: "Confirmed." };
+  } catch (err) {
+    return refused(err);
+  }
 }
 
 /** SPF, DKIM, DMARC and the blocklists. */

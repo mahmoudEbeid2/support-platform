@@ -3,7 +3,7 @@ import { createServer, type AddressInfo, type Server, type Socket } from "node:n
 /** Small mail servers for the tests. They know one login, and write down what they were sent. */
 export interface MailServer { port: number; seen: string[]; close(): Promise<void> }
 
-async function serve(onLine: (line: string, socket: Socket, state: Record<string, unknown>) => void, hello: string | null): Promise<MailServer> {
+export async function serve(onLine: (line: string, socket: Socket, state: Record<string, unknown>) => void, hello: string | null): Promise<MailServer> {
   const sockets = new Set<Socket>();
   const seen: string[] = [];
   const server: Server = createServer((socket) => {

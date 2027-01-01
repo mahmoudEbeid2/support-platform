@@ -253,6 +253,13 @@
       "when": 1798719980061,
       "tag": "0035_mail_deliverability",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798820910881,
+      "tag": "0036_mailbox_cleanups",
+      "breakpoints": true
     }
   ]
 }

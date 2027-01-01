@@ -4,7 +4,7 @@ import { RelativeTime } from "@/ui/health";
 import { FULL } from "../constants";
 import type { MailboxView } from "../mailboxes";
 
-const size = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toLocaleString("en", { maximumFractionDigits: 1 })} GB` : `${Math.round(mb).toLocaleString("en")} MB`);
+export const size = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toLocaleString("en", { maximumFractionDigits: 1 })} GB` : `${Math.round(mb).toLocaleString("en")} MB`);
 
 /** How full a mailbox is. Null when nobody knows. */
 export function Usage({ box: b, tz }: { box: MailboxView; tz: string }) {

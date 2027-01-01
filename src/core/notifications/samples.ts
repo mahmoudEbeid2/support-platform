@@ -42,6 +42,7 @@ export const SAMPLES: Sample[] = [
   },
   { key: "staging", label: "A staging site is down", module: "links", type: "links.staging_down", payload: (s) => ({ siteId: s.id, linkId: DEMO_SITE.id, name: "Staging", reason: "The site answers with HTTP 503" }) },
   { key: "mailbox", label: "A mailbox is almost full", module: "vault", type: "vault.mailbox_full", payload: (s) => ({ address: `info@${s.domain}`, percent: 92, used: 920, limit: 1000, mailboxId: DEMO_SITE.id }) },
+  { key: "mailbox_cleaned", label: "A mailbox was cleaned up", module: "vault", type: "vault.mailbox_cleaned", payload: (s) => ({ address: `info@${s.domain}`, mailboxId: DEMO_SITE.id, who: "Amr", detail: "1,240 messages, 3.2 GB (Spam + older than 2 years), moved to Trash, Spam and Trash deleted for good", state: "done", error: null, problems: 0, freedMb: 410, usedMb: 510, limitMb: 1000 }) },
   { key: "mailbox_login", label: "A mailbox password stopped working", module: "vault", type: "vault.mailbox_login", payload: (s) => ({ address: `info@${s.domain}`, mailboxId: DEMO_SITE.id }) },
   { key: "mail_listed", label: "Emails are on a blocklist", module: "vault", type: "vault.mail_listed", payload: (s) => ({ target: s.domain, kind: "domain", lists: ["Spamhaus DBL"], spamhaus: true, sites: 1, siteId: s.id, mailboxId: DEMO_SITE.id }) },
   { key: "review", label: "A design waits for a review", module: "links", type: "links.review_requested", payload: (s) => ({ siteId: s.id, linkId: DEMO_SITE.id, name: "Homepage", number: 3, who: "Amr", note: "A new header" }), noPreview: true },

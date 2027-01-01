@@ -12,8 +12,8 @@ export interface Item {
   name: string;
 }
 
-export const logVault = (ex: Executor, user: CurrentUser, action: VaultAction, item: Item) =>
-  ex.insert(vaultEvents).values({ workspaceId: user.workspace.id, userId: user.id, actor: user.email, action, itemType: item.type, itemId: item.id, itemName: item.name, ip: user.ip });
+export const logVault = (ex: Executor, user: CurrentUser, action: VaultAction, item: Item, detail?: string) =>
+  ex.insert(vaultEvents).values({ workspaceId: user.workspace.id, userId: user.id, actor: user.email, action, itemType: item.type, itemId: item.id, itemName: item.name, detail, ip: user.ip });
 
 const HOUR = 3_600_000;
 
@@ -37,7 +37,7 @@ export async function countReveal(tx: Tx, user: CurrentUser, action: "reveal" | 
 export async function listVaultEvents(user: CurrentUser, f: { userId?: string; itemId?: string; limit?: number }) {
   if (!can(user, "vault.manage")) throw new ForbiddenError();
   return db
-    .select({ id: vaultEvents.id, at: vaultEvents.createdAt, actor: vaultEvents.actor, action: vaultEvents.action, itemType: vaultEvents.itemType, itemId: vaultEvents.itemId, itemName: vaultEvents.itemName, ip: vaultEvents.ip, siteId: siteMailboxes.siteId })
+    .select({ id: vaultEvents.id, at: vaultEvents.createdAt, actor: vaultEvents.actor, action: vaultEvents.action, itemType: vaultEvents.itemType, itemId: vaultEvents.itemId, itemName: vaultEvents.itemName, detail: vaultEvents.detail, ip: vaultEvents.ip, siteId: siteMailboxes.siteId })
     .from(vaultEvents)
     .leftJoin(siteMailboxes, eq(siteMailboxes.id, vaultEvents.itemId))
     .where(and(eq(vaultEvents.workspaceId, user.workspace.id), f.userId ? eq(vaultEvents.userId, f.userId) : undefined, f.itemId ? eq(vaultEvents.itemId, f.itemId) : undefined))

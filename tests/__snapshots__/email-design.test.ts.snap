@@ -155,6 +155,7 @@ How bad: Warning
 
 When it is full, new emails are sent back. Empty it, or give it more space.
 
+Free up space: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts?cleanup=00000000-0000-4000-8000-000000000000#00000000-0000-4000-8000-000000000000
 Open the mailbox: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts#00000000-0000-4000-8000-000000000000
 
 --
@@ -164,6 +165,24 @@ Dossira"
 `;
 
 exports[`the design of the emails > mailbox has every part, as HTML and as text > mailbox subject 1`] = `"[Email] info@eurovet.com.tr is 92% full"`;
+
+exports[`the design of the emails > mailbox_cleaned has every part, as HTML and as text > mailbox_cleaned 1`] = `
+"Amr cleaned up info@eurovet.com.tr
+
+1,240 messages, 3.2 GB (Spam + older than 2 years), moved to Trash, Spam and Trash deleted for good.
+
+Site: Eurovet · eurovet.com.tr
+Space freed: 410 MB. Used now: 510 MB of 1,000 MB.
+
+Open the mailbox: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts#00000000-0000-4000-8000-000000000000
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > mailbox_cleaned has every part, as HTML and as text > mailbox_cleaned subject 1`] = `"[Email] Amr cleaned up info@eurovet.com.tr"`;
 
 exports[`the design of the emails > mailbox_login has every part, as HTML and as text > mailbox_login 1`] = `
 "Warning: The password of info@eurovet.com.tr was changed or is wrong

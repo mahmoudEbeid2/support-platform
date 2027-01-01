@@ -14,7 +14,7 @@ export const ACCESS_STATUSES = ["have_access", "no_access", "unknown"] as const;
 export type AccessStatus = (typeof ACCESS_STATUSES)[number];
 export const ACCESS_LABELS: Record<AccessStatus, string> = { have_access: "We have access", no_access: "No access", unknown: "Not known" };
 
-export const VAULT_ACTIONS = ["reveal", "copy", "totp", "backup_codes", "totp_edit", "share_create", "share_open", "share_revoke", "create", "edit", "access", "archive", "restore"] as const;
+export const VAULT_ACTIONS = ["reveal", "copy", "totp", "backup_codes", "totp_edit", "share_create", "share_open", "share_revoke", "create", "edit", "access", "archive", "restore", "cleanup", "export"] as const;
 export type VaultAction = (typeof VAULT_ACTIONS)[number];
 
 /** Of passwords and codes together, for one person. */

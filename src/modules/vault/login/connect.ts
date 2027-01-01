@@ -27,13 +27,13 @@ export const publicAddress: Resolve = (host) =>
 export interface Server { host: string; port: number; security: Security }
 const named = (host: string) => (isIP(host) ? undefined : host);
 
-/** The caller closes it. Nothing of what is sent is ever logged. */
-export function imapClient(s: Server, ip: string, auth: { user: string; pass: string }, waitMs = WAIT_MS) {
+/** The caller closes it. Nothing of what is sent is ever logged. `idleMs`: how long it may say nothing once we are in. */
+export function imapClient(s: Server, ip: string, auth: { user: string; pass: string }, waitMs = WAIT_MS, idleMs = waitMs) {
   const client = new ImapFlow({
     host: ip, port: s.port, secure: s.security === "ssl", ...(named(s.host) && { servername: s.host }),
     // Without TLS from the start, it must be switched on before the password is sent. "None": only when someone chose it.
     ...(s.security !== "ssl" && { doSTARTTLS: s.security === "starttls" }),
-    auth, logger: false, disableAutoIdle: true, connectionTimeout: waitMs, greetingTimeout: waitMs, socketTimeout: waitMs, maxLiteralSize: 2 * 1024 * 1024,
+    auth, logger: false, disableAutoIdle: true, connectionTimeout: waitMs, greetingTimeout: waitMs, socketTimeout: idleMs, maxLiteralSize: 2 * 1024 * 1024,
   });
   // It also comes as a rejection. Without a listener it would stop the process.
   client.on("error", () => undefined);

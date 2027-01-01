@@ -58,7 +58,7 @@ export default async function AccessLogPage({ searchParams }: PageProps<"/accoun
                 <tr key={e.id}>
                   <td className="whitespace-nowrap"><RelativeTime date={e.at} exact={formatDate(e.at, tz)} /></td>
                   <td className="wrap-anywhere">{e.actor}</td>
-                  <td className="min-w-40 text-fg-2">{VAULT_WORDS[e.action]} <Link href={href(e)} className={textLink}>{e.itemName}</Link></td>
+                  <td className="min-w-40 text-fg-2">{VAULT_WORDS[e.action]} <Link href={href(e)} className={textLink}>{e.itemName}</Link>{e.detail && <span className="type-hint block text-muted">{e.detail}</span>}</td>
                   <td className="num text-muted max-sm:hidden">{e.ip ?? "–"}</td>
                 </tr>
               ))}
