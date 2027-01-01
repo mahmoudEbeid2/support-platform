@@ -64,6 +64,10 @@ export function filterOf(r: CleanupRules, now = new Date()): Filter {
     d.setUTCDate(Math.min(now.getUTCDate(), new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
     if (!before || d < before) before = d;
   }
+  if (r.olderDays) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - r.olderDays));
+    if (!before || d < before) before = d;
+  }
   return { before, overBytes: r.largerMb ? r.largerMb * MB : null, attachments: r.attachments, from: r.from, subject: r.subject };
 }
 
@@ -125,7 +129,7 @@ export async function openFolder(client: ImapFlow, path: string, readOnly: boole
   }
 }
 
-async function findIn(client: ImapFlow, folder: CleanFolder, f: Filter | null, skipFlagged: boolean, room: number, tick: () => Promise<unknown>): Promise<{ found: FoundFolder; uids: string; more: boolean }> {
+async function findIn(client: ImapFlow, folder: CleanFolder, f: Filter | null, skipFlagged: boolean, room: number, tick: () => Promise<unknown>, { samples = true, keep = [] }: Pick<FindOptions, "samples" | "keep"> = {}): Promise<{ found: FoundFolder; uids: string; more: boolean }> {
   const opened = await openFolder(client, folder.path, true);
   const found: FoundFolder = { ...folder, uidValidity: String(opened.uidValidity), messages: 0, bytes: 0, oldest: null, newest: null, sample: [] };
   if (!opened.exists) return { found, uids: "", more: false };
@@ -139,6 +143,8 @@ async function findIn(client: ImapFlow, folder: CleanFolder, f: Filter | null, s
     assertUsable(client);
     throw new FolderError("The server doesn't search in this folder.");
   }
+  const kept = folder.role === "trash" ? keep.filter((k) => k.validity === null || k.validity === found.uidValidity) : [];
+  if (kept.length) all = all.filter((uid) => !kept.some((k) => uid >= k.from && (k.to === null || uid < k.to)));
   all.sort((a, b) => a - b);
   const uids: number[] = [];
   let newest: { uid: number; at: number }[] = [];
@@ -168,7 +174,7 @@ async function findIn(client: ImapFlow, folder: CleanFolder, f: Filter | null, s
   }
   assertUsable(client);
   // The newest ones: if something is chosen by mistake, it shows there first.
-  if (newest.length) {
+  if (samples && newest.length) {
     const sample = new Map<number, SampleMessage>();
     for await (const m of client.fetch(pack(newest.map((n) => n.uid).sort((a, b) => a - b)), { uid: true, size: true, internalDate: true, envelope: true }, { uid: true })) {
       sample.set(m.uid, { date: dateOf(m.internalDate)?.toISOString() ?? null, from: sender(m).slice(0, 200), subject: (m.envelope?.subject ?? "").slice(0, 200), bytes: m.size ?? 0 });
@@ -178,8 +184,20 @@ async function findIn(client: ImapFlow, folder: CleanFolder, f: Filter | null, s
   return { found, uids: pack(uids), more };
 }
 
+/** Messages that were put into the trash by us, by their numbers there. `to`: the first one that isn't any more. */
+export interface IntoTrash { validity: string | null; from: number; to: number | null }
+export interface FindOptions {
+  now?: Date;
+  max?: number;
+  tick?: () => Promise<unknown>;
+  /** False: nobody will read them. */
+  samples?: boolean;
+  /** Stays in the trash, whatever the rules say. */
+  keep?: IntoTrash[];
+}
+
 /** Looks, and changes nothing. Folders are only opened to read. */
-export async function findMessages(client: ImapFlow, rules: CleanupRules, { now = new Date(), max = MAX_MESSAGES, tick = async () => undefined }: { now?: Date; max?: number; tick?: () => Promise<unknown> } = {}): Promise<{ found: Found; uids: Record<string, string> }> {
+export async function findMessages(client: ImapFlow, rules: CleanupRules, { now = new Date(), max = MAX_MESSAGES, tick = async () => undefined, samples, keep }: FindOptions = {}): Promise<{ found: Found; uids: Record<string, string> }> {
   const { folders, trash } = await listFolders(client);
   const found: Found = { folders: [], notes: [], more: false, trash };
   const uids: Record<string, string> = {};
@@ -188,12 +206,12 @@ export async function findMessages(client: ImapFlow, rules: CleanupRules, { now 
   if (rules.emptySpam && !folders.some((f) => f.role === "junk")) found.notes.push("There is no spam folder in this mailbox.");
   if (rules.emptyTrash && !folders.some((f) => f.role === "trash")) found.notes.push("There is no trash folder in this mailbox.");
   // The trash first: what is moved there later isn't part of it.
-  const looked = folders.filter((f) => f.role !== "drafts" && (whole(f) || (filter && rules.folders.includes(f.path)))).sort((a, b) => Number(b.role === "trash") - Number(a.role === "trash") || Number(b.role === "junk") - Number(a.role === "junk"));
+  const looked = folders.filter((f) => f.role !== "drafts" && (whole(f) || (filter && (rules.folders.includes(f.path) || !!rules.roles?.includes(f.role))))).sort((a, b) => Number(b.role === "trash") - Number(a.role === "trash") || Number(b.role === "junk") - Number(a.role === "junk"));
   let room = max;
   for (const folder of looked) {
     await tick();
     try {
-      const r = await findIn(client, folder, whole(folder) ? null : filter, rules.skipFlagged, room, tick);
+      const r = await findIn(client, folder, whole(folder) ? null : filter, rules.skipFlagged, room, tick, { samples, keep });
       if (r.more) found.more = true;
       if (!r.found.messages) continue;
       room -= r.found.messages;

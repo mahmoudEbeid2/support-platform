@@ -24,12 +24,16 @@ export const SAMPLES = 20;
 export const READY_MINUTES = 60;
 
 export const AGES = [{ months: 6, label: "6 months" }, { months: 12, label: "1 year" }, { months: 24, label: "2 years" }, { months: 36, label: "3 years" }, { months: 60, label: "5 years" }] as const;
+/** Of many mailboxes at once, where the spam and the trash matter most. */
+export const DAY_AGES = [30, 90] as const;
 export const SIZES_MB = [5, 10, 25] as const;
 
 export interface CleanupRules {
   emptySpam: boolean;
   emptyTrash: boolean;
   olderMonths: number | null;
+  /** Instead of months. */
+  olderDays?: number | null;
   /** "2024-01-31": older than this day. */
   before: string | null;
   largerMb: number | null;
@@ -38,21 +42,25 @@ export interface CleanupRules {
   subject: string;
   /** Where the filters look. */
   folders: string[];
+  /** The same, for many mailboxes: each one names its folders its own way. */
+  roles?: FolderRole[];
   skipFlagged: boolean;
 }
-export const hasFilter = (r: CleanupRules) => !!(r.olderMonths || r.before || r.largerMb || r.attachments || r.from || r.subject);
+export const hasFilter = (r: CleanupRules) => !!(r.olderMonths || r.olderDays || r.before || r.largerMb || r.attachments || r.from || r.subject);
 
+const ROLE_NAMES: Record<FolderRole, string> = { inbox: "Inbox", other: "other folders", junk: "Spam", trash: "Trash", sent: "Sent", archive: "Archive", drafts: "Drafts" };
 /** "Spam + older than 2 years". What was typed to search for stays out of it, because this goes into logs. */
 export function rulesText(r: CleanupRules): string {
   const filters = [
     r.olderMonths && `older than ${AGES.find((a) => a.months === r.olderMonths)?.label ?? `${r.olderMonths} months`}`,
+    r.olderDays && `older than ${r.olderDays} days`,
     r.before && `older than ${r.before}`,
     r.largerMb && `larger than ${r.largerMb} MB`,
     r.attachments && "with attachments",
     r.from && "from a sender",
     r.subject && "with a word in the subject",
   ].filter(Boolean).join(", ");
-  return [r.emptySpam && "Spam", r.emptyTrash && "Trash", filters].filter(Boolean).join(" + ").replace(/^./, (c) => c.toUpperCase());
+  return [r.emptySpam && "Spam", r.emptyTrash && "Trash", filters && r.roles ? `${FOLDER_ROLES.filter((x) => r.roles!.includes(x)).map((x) => ROLE_NAMES[x]).join(", ")} ${filters}` : filters].filter(Boolean).join(" + ").replace(/^./, (c) => c.toUpperCase());
 }
 
 export interface SampleMessage { date: string | null; from: string; subject: string; bytes: number }

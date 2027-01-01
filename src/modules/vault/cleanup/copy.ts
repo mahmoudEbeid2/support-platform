@@ -7,10 +7,12 @@ import { db } from "@/core/db/client";
 import { UserError } from "@/core/errors";
 import type { CurrentUser } from "@/core/permissions/can";
 import { logVault } from "../audit";
-import { mailboxCleanups, type siteMailboxes } from "../schema";
+import { cleanupRuns, mailboxCleanups, type siteMailboxes } from "../schema";
 import { assertUsable, openFolder, openMail, pack, serverKey, unpack, type MailDeps } from "./find";
 import { asMbox, zipOf } from "./mbox";
 import { assertMine, assertReady, copying, findCleanup, mailProblem, need } from "./service";
+import { mailboxesText } from "./many";
+import { takeCopies } from "./runs";
 import { messagesText, READY_MINUTES, sizeText, type FoundFolder } from "./words";
 
 const c = mailboxCleanups;
@@ -95,4 +97,56 @@ async function stream(id: string, box: typeof siteMailboxes.$inferSelect, folder
     void end(out.readableEnded ? "done" : "failed");
   });
   return out;
+}
+
+/** All mailboxes of a preview of many, each one as one .mbox. They are read one after the other while it downloads. */
+export async function copiesOf(user: CurrentUser, runId: string, confirm: { confirmed: boolean }, deps?: MailDeps): Promise<{ name: string; stream: Readable }> {
+  need(confirm);
+  await limitTo([{ key: `cleanup:copy:${user.id}`, max: 6, minutes: 10 }], "Too many downloads at once. Wait some minutes and try again.");
+  const { run, list } = await takeCopies(user, runId, confirm);
+  const r = cleanupRuns;
+  const size = (folders: FoundFolder[]) => [folders.reduce((n, f) => n + f.messages, 0), folders.reduce((n, f) => n + f.bytes, 0)] as const;
+  await db.transaction(async (tx) => {
+    const [messages, bytes] = size(list.flatMap((x) => x.row.found!.folders));
+    await logUserAction(tx, user, { action: "mailbox.run_export", target: { type: "cleanup_run", id: runId, name: mailboxesText(list.length) }, data: { what: `${messagesText(messages)}, ${sizeText(bytes)} (${run.what})` } });
+    for (const { row, box } of list) {
+      const [n, b] = size(row.found!.folders);
+      await logVault(tx, user, "export", { type: "mailbox", id: box.id, name: box.address }, `${messagesText(n)}, ${sizeText(b)} (${run.what})`);
+    }
+  });
+  let over = false;
+  const end = async (copyState: "done" | "failed") => {
+    if (over) return;
+    over = true;
+    await db.update(r).set({ copyState, copyAt: new Date() }).where(and(eq(r.id, runId), eq(r.copyState, "running"))).catch((err: Error) => console.error("[cleanup] copies:", err.message));
+  };
+  let last = Date.now();
+  const beat = async () => {
+    if (Date.now() - last < BEAT_MS) return;
+    last = Date.now();
+    const expiresAt = new Date(Date.now() + READY_MINUTES * 60_000);
+    await db.update(r).set({ copyAt: new Date(), expiresAt }).where(and(eq(r.id, runId), eq(r.state, "ready")));
+    await db.update(c).set({ expiresAt }).where(and(eq(c.runId, runId), eq(c.state, "ready")));
+  };
+  const open = new Set<ImapFlow>();
+  async function* all({ row, box }: (typeof list)[number]): AsyncGenerator<Buffer> {
+    const client = await openMail(box, deps, IDLE_MS);
+    open.add(client);
+    // They may have stopped it while we were signing in.
+    if (over) client.close();
+    try {
+      for (const f of row.found!.folders) yield* folderMbox(client, f, unpack(row.uids![f.path] ?? ""), beat);
+    } finally {
+      open.delete(client);
+      client.close();
+    }
+  }
+  const out = zipOf(list.map((x) => ({ name: x.box.address, bytes: size(x.row.found!.folders)[1], data: () => all(x) })), () => void end("failed"));
+  const timer = setInterval(() => void beat().catch(() => undefined), BEAT_MS);
+  out.on("close", () => {
+    clearInterval(timer);
+    void end(out.readableEnded ? "done" : "failed");
+    for (const client of open) client.close();
+  });
+  return { name: `mailboxes-${new Date().toISOString().slice(0, 10)}.zip`, stream: out };
 }

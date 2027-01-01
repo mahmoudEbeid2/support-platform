@@ -2,11 +2,15 @@ import { Archive, KeyRound, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { requirePage } from "@/core/auth/session";
 import { ACCOUNT_KINDS, type AccountKind } from "@/modules/vault/constants";
+import { openRun } from "@/modules/vault/cleanup/runs";
+import { listMailboxes } from "@/modules/vault/mailboxes";
 import { listAccounts } from "@/modules/vault/service";
 import { AccountDialog } from "@/modules/vault/ui/account-dialog";
 import { AccountsList } from "@/modules/vault/ui/accounts-list";
 import { BulkImport } from "@/modules/vault/ui/bulk-import";
+import { ManyCleanUp } from "@/modules/vault/ui/many-cleanup";
 import { ImportTotp } from "@/modules/vault/ui/totp-dialogs";
+import { can } from "@/core/permissions/can";
 import { Button, Empty, LinkButton, Notice, PageHeader } from "@/ui/kit";
 import { formContext } from "./context";
 
@@ -23,7 +27,9 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
       </>
     );
   }
-  const [accounts, context] = await Promise.all([listAccounts(user), formContext(user)]);
+  const cleans = can(user, "vault.cleanup");
+  const [accounts, context, boxes, run] = await Promise.all([listAccounts(user), formContext(user), cleans ? listMailboxes(user) : [], cleans ? openRun(user) : null]);
+  const boxSites = [...new Map(boxes.map((b) => [b.siteId, { id: b.siteId, name: b.site, count: boxes.filter((x) => x.siteId === b.siteId).length }])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const start = { kind: ACCOUNT_KINDS.find((k) => k === q.kind) as AccountKind | undefined, provider: typeof q.provider === "string" ? q.provider : undefined };
   const add = (variant?: "secondary") => context && <AccountDialog key={`${q.add}`} open={!variant && q.add === "1"} start={start} context={context} trigger={<Button variant={variant}><Plus /> Add account</Button>} />;
   return (
@@ -31,6 +37,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
       <PageHeader title="Accounts" sub="Where the domains, the hosting and everything else is, and who can get in.">
         {context && <BulkImport companies={Object.fromEntries(context.sites.flatMap((s) => (s.found.email_hosting?.[0] ? [[s.id, s.found.email_hosting[0]]] : [])))} problem={context.problem} />}
         {context && <ImportTotp accounts={accounts.map(({ id, name, provider, username, hasTotp }) => ({ id, name, provider, username, hasTotp }))} />}
+        {boxSites.length > 0 && <ManyCleanUp sites={boxSites} openId={run} tz={user.workspace.timezone} />}
         {context && <LinkButton href="/accounts/log" variant="secondary">Access log</LinkButton>}
         {context && <LinkButton href="/accounts?status=archived" variant="secondary">Archived</LinkButton>}
         {add()}

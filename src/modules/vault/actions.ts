@@ -14,6 +14,9 @@ import { LimitError } from "@/core/auth/rate-limit";
 import { ConfirmError, UserError } from "@/core/errors";
 import { uuid } from "@/core/validation";
 import { cancelCleanup, cleanupFolders, startCleanup, startPreview } from "./cleanup/service";
+import type { PolicyInput, Scope } from "./cleanup/many";
+import { deletePolicy, savePolicy, switchPolicy } from "./cleanup/policies";
+import { cancelRun, chooseCopies, startRun, startRunPreview } from "./cleanup/runs";
 import type { CleanupMode, CleanupRules } from "./cleanup/words";
 import type { SiteRole } from "./constants";
 import { itemRef, logItemCopy, openItem, setItemAccess, type ItemRef } from "./items";
@@ -352,6 +355,63 @@ export async function confirmedAction(): Promise<NonNullable<FormState>> {
   } catch (err) {
     return refused(err);
   }
+}
+
+/* Many mailboxes at once. */
+
+export async function previewRunAction(scope: Scope, rules: CleanupRules): Promise<NonNullable<FormState> & { id?: string }> {
+  try {
+    const user = await requireUser();
+    return { id: await startRunPreview(user, scope, rules, await confirmedNow(user)) };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+export async function startRunAction(runId: string, o: { mode: CleanupMode; typed: string; off: string[] }) {
+  return mutate(async () => {
+    const user = await requireUser();
+    const n = await startRun(user, uuid.parse(runId), { mode: o.mode, typed: String(o.typed), off: o.off }, await confirmedNow(user));
+    return `Cleaning up ${n} mailbox${n === 1 ? "" : "es"}. You can close this window.`;
+  });
+}
+
+export async function cancelRunAction(runId: string) {
+  return mutate(async () => cancelRun(await requireUser(), uuid.parse(runId)));
+}
+
+/** Then the browser opens the download. */
+export async function chooseCopiesAction(runId: string, off: string[]): Promise<NonNullable<FormState>> {
+  try {
+    const user = await requireUser();
+    await chooseCopies(user, uuid.parse(runId), off, await confirmedNow(user));
+    return { ok: "Ready." };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+export async function savePolicyAction(policyId: string | null, input: PolicyInput) {
+  return mutate(async () => {
+    const user = await requireUser();
+    await savePolicy(user, policyId && uuid.parse(policyId), input, await confirmedNow(user));
+    return "Policy saved.";
+  });
+}
+
+export async function switchPolicyAction(policyId: string, on: boolean) {
+  return mutate(async () => {
+    const user = await requireUser();
+    await switchPolicy(user, uuid.parse(policyId), on, await confirmedNow(user));
+    return on ? "The policy is on." : "The policy is off.";
+  });
+}
+
+export async function deletePolicyAction(policyId: string) {
+  return mutate(async () => {
+    await deletePolicy(await requireUser(), uuid.parse(policyId));
+    return "Policy deleted.";
+  });
 }
 
 /** SPF, DKIM, DMARC and the blocklists. */

@@ -286,7 +286,7 @@ describe("search", () => {
   it("offers pages that are not in the menu, to those who may open them", async () => {
     const ws = await setupWorkspace();
     const find = async (key: "owner" | "developer" | "client") => navFor((await ws.add(key)).ctx).searchOnly.map((p) => p.label);
-    expect(await find("owner")).toEqual(["Teams", "Email settings", "Telegram settings", "Notification rules", "New request", "Add site", "Import sites", "Add client", "Add role", "Add renewal", "Add account", "Who opened passwords"]);
+    expect(await find("owner")).toEqual(["Teams", "Email settings", "Telegram settings", "Notification rules", "Cleanup policies", "New request", "Add site", "Import sites", "Add client", "Add role", "Add renewal", "Add account", "Who opened passwords"]);
     expect(await find("client")).toEqual([]);
     expect(navFor(ws.owner.ctx).main[0]).toMatchObject({ label: "Dashboard", href: "/dashboard", keywords: expect.stringContaining("monitoring") });
   });

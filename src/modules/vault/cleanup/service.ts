@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { logUserAction } from "@/core/activity/service";
 import { limitTo } from "@/core/auth/rate-limit";
@@ -10,9 +10,9 @@ import { users } from "@/core/users/schema";
 import { explainLogin } from "../login/explain";
 import { LOGIN_WORDS } from "../login/words";
 import { findMailbox, mayOpen } from "../items";
-import { mailboxCleanups, siteMailboxes } from "../schema";
+import { cleanupRuns, mailboxCleanups, siteMailboxes } from "../schema";
 import { listFolders, openMail, readSpace, serverKey, type MailDeps } from "./find";
-import { CLEANUP_MODES, hasFilter, isForGood, OPEN_STATES, rulesText, type CleanFolder, type CleanupMode, type CleanupRules, type CleanupView, type Found } from "./words";
+import { CLEANUP_MODES, FOLDER_ROLES, hasFilter, isForGood, OPEN_STATES, rulesText, type CleanFolder, type CleanupMode, type CleanupRules, type CleanupView, type Found } from "./words";
 
 type Box = typeof siteMailboxes.$inferSelect;
 export type Cleanup = typeof mailboxCleanups.$inferSelect;
@@ -20,15 +20,18 @@ const c = mailboxCleanups;
 
 /* ---------- Who and what ---------- */
 
+/** Why this mailbox can't be cleaned up, whoever asks. */
+export const unfit = (box: Box) =>
+  box.archivedAt ? "Restore the mailbox first." : !box.secretEnc ? "No password is saved for this mailbox." : box.incomingType !== "imap" || !box.incomingHost ? "Cleaning up needs IMAP. Edit the mailbox and choose IMAP for the incoming server." : null;
+
 /** The mailbox, when this person may clean it up and there is a way to do it. */
 export async function cleanable(ex: Executor, user: CurrentUser, id: string): Promise<Box> {
   authorize(user, "vault.cleanup");
   const box = await findMailbox(ex, user, id);
   authorize(user, "vault.cleanup", { siteId: box.siteId });
   if (!(await mayOpen(ex, user, "vault.cleanup", { type: "mailbox", id }))) throw new ForbiddenError("You weren't given this mailbox. Ask whoever manages the accounts.");
-  if (box.archivedAt) throw new UserError("Restore the mailbox first.");
-  if (!box.secretEnc) throw new UserError("No password is saved for this mailbox.");
-  if (box.incomingType !== "imap" || !box.incomingHost) throw new UserError("Cleaning up needs IMAP. Edit the mailbox and choose IMAP for the incoming server.");
+  const wrong = unfit(box);
+  if (wrong) throw new UserError(wrong);
   return box;
 }
 
@@ -43,8 +46,7 @@ export function mailProblem(err: unknown, box: Box) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-export const rulesInput: z.ZodType<CleanupRules> = z
-  .object({
+const rulesShape = {
     emptySpam: z.boolean(), emptyTrash: z.boolean(),
     olderMonths: z.number().int().min(1).max(600).nullable(),
     before: z.iso.date().refine((d) => d <= today(), "Choose a day in the past.").nullable(),
@@ -53,9 +55,17 @@ export const rulesInput: z.ZodType<CleanupRules> = z
     from: z.string().trim().max(200), subject: z.string().trim().max(200),
     folders: z.array(z.string().min(1).max(1000)).max(1000),
     skipFlagged: z.boolean(),
-  })
+};
+export const rulesInput: z.ZodType<CleanupRules> = z
+  .object(rulesShape)
   .refine((r) => r.emptySpam || r.emptyTrash || hasFilter(r), "Choose what to clean up first.")
   .refine((r) => !hasFilter(r) || r.folders.length > 0, "Choose at least one folder to look in.");
+
+/** For many mailboxes: kinds of folders instead of their names. */
+export const manyRulesInput: z.ZodType<CleanupRules> = z
+  .object({ ...rulesShape, folders: z.array(z.string()).transform((): string[] => []), olderDays: z.number().int().min(1).max(3650).nullable().default(null), roles: z.array(z.enum(FOLDER_ROLES).exclude(["drafts"])).max(10) })
+  .refine((r) => r.emptySpam || r.emptyTrash || hasFilter(r), "Choose what to clean up first.")
+  .refine((r) => !hasFilter(r) || r.roles.length > 0, "Choose at least one folder to look in.");
 
 /* ---------- Before ---------- */
 
@@ -80,6 +90,9 @@ export async function cleanupFolders(user: CurrentUser, id: string, confirm: { c
 /** What is taken away when a cleanup is over: what people wrote, and the list of messages. */
 export const wiped = (found: Found | null) => ({ uids: null, lease: null, leaseUntil: null, nextAt: null, found: found && { ...found, folders: found.folders.map((f) => ({ ...f, sample: [] })) } });
 
+/** For the run it was a part of. */
+export const LOOKED_AGAIN = "Someone looked at this mailbox again in the meantime.";
+
 /** Puts a look in the line. The worker does it, and nothing in the mailbox changes. */
 export async function startPreview(user: CurrentUser, id: string, input: CleanupRules, confirm: { confirmed: boolean }): Promise<string> {
   const box = await cleanable(db, user, id);
@@ -92,7 +105,7 @@ export async function startPreview(user: CurrentUser, id: string, input: Cleanup
       if (open?.state === "running") throw new UserError("This mailbox is being cleaned up already.");
       if (open && copying(open)) throw new UserError("A copy of the last preview is still being downloaded.");
       // An older look that nobody used.
-      if (open) await tx.update(c).set({ state: "cancelled", finishedAt: new Date(), ...wiped(open.found) }).where(eq(c.id, open.id));
+      if (open) await tx.update(c).set({ state: "cancelled", ...(open.runId && { error: LOOKED_AGAIN }), finishedAt: new Date(), ...wiped(open.found) }).where(eq(c.id, open.id));
       const [row] = await tx.insert(c).values({ workspaceId: box.workspaceId, mailboxId: id, createdBy: user.id, rules, what: rulesText(rules), server: serverKey(box) }).returning({ id: c.id });
       return row!.id;
     });
@@ -122,7 +135,7 @@ function assertReady(row: Cleanup): asserts row is Cleanup & { found: Found; uid
 }
 /** A download that stopped without a word is over after this. */
 const COPY_LOST_MS = 3 * 60_000;
-export const copying = (row: Pick<Cleanup, "copyState" | "copyAt">) => row.copyState === "running" && !!row.copyAt && Date.now() - row.copyAt.getTime() < COPY_LOST_MS;
+export const copying = (row: { copyState: string | null; copyAt: Date | null }) => row.copyState === "running" && !!row.copyAt && Date.now() - row.copyAt.getTime() < COPY_LOST_MS;
 
 /** From here on messages are moved or deleted: exactly those of the preview. */
 export async function startCleanup(user: CurrentUser, id: string, input: { mode: CleanupMode; typed?: string }, confirm: { confirmed: boolean }) {
@@ -131,6 +144,7 @@ export async function startCleanup(user: CurrentUser, id: string, input: { mode:
     const { row, box } = await findCleanup(tx, user, id, { lock: true });
     need(confirm);
     assertMine(user, row);
+    if (row.runId) throw new UserError("This mailbox is one of many in a preview. Start it there.");
     assertReady(row);
     if (!row.found.folders.length) throw new UserError("There is nothing to clean up.");
     if (copying(row)) throw new UserError("Wait until the copy is downloaded.");
@@ -172,11 +186,13 @@ function view(user: CurrentUser, row: Cleanup, address: string, who: string): Cl
     stopping: row.cancelAsked, waiting: row.state === "running" && row.tries > 0, error: row.error, finishedAt: row.finishedAt?.toISOString() ?? null,
   };
 }
-const WHO = sql<string>`coalesce(nullif(${users.name}, ''), ${users.email})`;
+export const WHO = sql<string>`coalesce(nullif(${users.name}, ''), ${users.email})`;
+/** Or the policy that did it. */
+const BY = sql<string>`coalesce(${cleanupRuns.policyName}, ${WHO})`;
 
 export async function getCleanup(user: CurrentUser, id: string): Promise<CleanupView> {
   const { row, box } = await findCleanup(db, user, id);
-  const [by] = await db.select({ who: WHO }).from(users).where(eq(users.id, row.createdBy));
+  const [by] = await db.select({ who: BY }).from(users).leftJoin(cleanupRuns, eq(cleanupRuns.id, row.runId ?? sql`null`)).where(eq(users.id, row.createdBy));
   return view(user, row, box.address, by!.who);
 }
 
@@ -184,11 +200,12 @@ export async function getCleanup(user: CurrentUser, id: string): Promise<Cleanup
 export async function lastCleanups(user: CurrentUser, mailboxIds: string[]): Promise<Record<string, CleanupView>> {
   if (!mailboxIds.length) return {};
   const rows = await db
-    .selectDistinctOn([c.mailboxId], { row: c, address: siteMailboxes.address, who: WHO })
+    .selectDistinctOn([c.mailboxId], { row: c, address: siteMailboxes.address, who: BY })
     .from(c)
     .innerJoin(siteMailboxes, eq(siteMailboxes.id, c.mailboxId))
     .innerJoin(users, eq(users.id, c.createdBy))
-    .where(and(eq(c.workspaceId, user.workspace.id), inArray(c.mailboxId, mailboxIds), or(inArray(c.state, [...OPEN_STATES]), and(inArray(c.state, ["done", "failed", "cancelled"]), sql`${c.mode} is not null`, gt(c.finishedAt, sql`now() - interval '1 day'`)))))
+    .leftJoin(cleanupRuns, eq(cleanupRuns.id, c.runId))
+    .where(and(eq(c.workspaceId, user.workspace.id), inArray(c.mailboxId, mailboxIds), or(isNull(c.runId), sql`${c.mode} is not null`), or(inArray(c.state, [...OPEN_STATES]), and(inArray(c.state, ["done", "failed", "cancelled"]), sql`${c.mode} is not null`, gt(c.finishedAt, sql`now() - interval '1 day'`)))))
     .orderBy(c.mailboxId, desc(c.createdAt));
   return Object.fromEntries(rows.map(({ row, address, who }) => [row.mailboxId, view(user, row, address, who)]));
 }

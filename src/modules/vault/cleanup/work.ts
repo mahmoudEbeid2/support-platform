@@ -8,8 +8,8 @@ import { emitEvent } from "@/core/events/service";
 import { users } from "@/core/users/schema";
 import type { Quota } from "../login/connect";
 import { noteQuota } from "../quota";
-import { mailboxCleanups, siteMailboxes, vaultEvents } from "../schema";
-import { assertUsable, findMessages, fits, FolderError, openFolder, openMail, pack, readSpace, serverKey, unpack, type MailDeps } from "./find";
+import { cleanupRuns, mailboxCleanups, siteMailboxes, vaultEvents } from "../schema";
+import { assertUsable, findMessages, fits, FolderError, openFolder, openMail, pack, readSpace, serverKey, unpack, type IntoTrash, type MailDeps } from "./find";
 import { removeBatch } from "./remove";
 import { mailProblem, wiped, type Cleanup } from "./service";
 import { bytesFreed, howText, isForGood, MB, messagesText, READY_MINUTES, sizeText, type FolderProgress } from "./words";
@@ -30,17 +30,20 @@ const BATCH = 200;
 const PAUSE_MS = 1_000;
 const SLICE_MS = 4 * 60_000;
 const AT_ONCE = 3;
-const LEASE = sql`now() + interval '3 minutes'`;
+export const LEASE = sql`now() + interval '3 minutes'`;
 const MAX_TRIES = 5;
 
 /** Someone else has it now, or it was cancelled. */
 class Lost extends Error {}
 
+/** Nobody works on it, and it is time. */
+export const waiting = and(or(isNull(c.leaseUntil), lt(c.leaseUntil, sql`now()`)), or(isNull(c.nextAt), lt(c.nextAt, sql`now()`), eq(c.cancelAsked, true)));
+
 /** A worker that stopped in the middle loses its lease, and the next one goes on where it was. */
 async function claim(workspaceId: string, state: "preview" | "running") {
   const lease = randomUUID();
   const next = db.select({ id: c.id }).from(c)
-    .where(and(eq(c.workspaceId, workspaceId), eq(c.state, state), or(isNull(c.leaseUntil), lt(c.leaseUntil, sql`now()`)), or(isNull(c.nextAt), lt(c.nextAt, sql`now()`), eq(c.cancelAsked, true))))
+    .where(and(eq(c.workspaceId, workspaceId), isNull(c.runId), eq(c.state, state), waiting))
     .orderBy(sql`${c.nextAt} nulls first`, asc(c.createdAt)).limit(AT_ONCE).for("update", { skipLocked: true });
   const rows = await db.update(c).set({ lease, leaseUntil: LEASE }).where(inArray(c.id, next)).returning();
   return rows;
@@ -78,7 +81,11 @@ export async function runPreviews(workspaceId: string, deps: WorkDeps = {}) {
   return rows.length;
 }
 
-async function preview(row: Cleanup, deps: WorkDeps) {
+/** What a run wants from the look at one of its mailboxes. */
+export interface PreviewOptions { max?: number; keep?: IntoTrash[] }
+
+/** `many`: one of a run, which decides itself how long the preview is good. */
+export async function preview(row: Cleanup, deps: WorkDeps, many?: PreviewOptions) {
   const box = await boxOf(row);
   const over = (error: string) => db.update(c).set({ state: "failed", error, finishedAt: new Date(), ...wiped(null) }).where(ours(row));
   let client: ImapFlow | undefined;
@@ -92,9 +99,9 @@ async function preview(row: Cleanup, deps: WorkDeps) {
       saved = Date.now();
       await save(row);
     };
-    const { found, uids } = await findMessages(client, row.rules, { now: row.createdAt, max: deps.max, tick });
+    const { found, uids } = await findMessages(client, row.rules, { now: row.createdAt, max: deps.max ?? many?.max, tick, ...(many && { samples: false, keep: many.keep }) });
     const space = await readSpace(client);
-    await save(row, { state: "ready", found, uids, usedMb: space?.used ?? box.quotaUsedMb, limitMb: space ? space.limit : box.quotaLimitMb, tries: 0, lease: null, leaseUntil: null, nextAt: null, expiresAt: new Date(Date.now() + READY_MINUTES * 60_000) });
+    await save(row, { state: "ready", found, uids, usedMb: space?.used ?? box.quotaUsedMb, limitMb: space ? space.limit : box.quotaLimitMb, tries: 0, lease: null, leaseUntil: null, nextAt: null, expiresAt: many ? null : new Date(Date.now() + READY_MINUTES * 60_000) });
   } catch (err) {
     await failed(row, box, err, over);
   } finally {
@@ -115,7 +122,14 @@ export async function runCleanups(workspaceId: string, deps: WorkDeps = {}) {
   return rows.length;
 }
 
-async function work(row: Cleanup, deps: WorkDeps) {
+/** Where the next messages in the trash begin. What isn't known is taken as "all of them". */
+async function trashEnd(client: ImapFlow, trash: string) {
+  const s = await client.status(trash, { uidNext: true, uidValidity: true }).catch(() => false as const);
+  assertUsable(client);
+  return s && s.uidNext ? { validity: s.uidValidity ? String(s.uidValidity) : null, next: s.uidNext } : null;
+}
+
+export async function work(row: Cleanup, deps: WorkDeps) {
   const box = await boxOf(row);
   const { batch = BATCH, pauseMs = PAUSE_MS, sliceMs = SLICE_MS } = deps;
   const until = Date.now() + sliceMs;
@@ -137,6 +151,11 @@ async function work(row: Cleanup, deps: WorkDeps) {
       try {
         const opened = await openFolder(client, folder.path, false);
         if (String(opened.uidValidity) !== folder.uidValidity) throw new FolderError("The folder changed since the preview. Make a new one.");
+        if (!how.forGood && how.trash && !row.intoTrash) {
+          const end = await trashEnd(client, how.trash);
+          row.intoTrash = { validity: end?.validity ?? null, from: end?.next ?? 1, to: null };
+          await save(row, { intoTrash: row.intoTrash });
+        }
         while (p.next < uids.length) {
           const part = uids.slice(p.next, p.next + batch);
           const there: { uid: number; size: number }[] = [];
@@ -178,6 +197,10 @@ async function work(row: Cleanup, deps: WorkDeps) {
         await save(row, { progress });
       }
     }
+    if (row.intoTrash) {
+      const end = await trashEnd(client, row.found!.trash!);
+      if (end && end.validity === row.intoTrash.validity) await save(row, { intoTrash: { ...row.intoTrash, to: end.next } });
+    }
     await over(stop ? "cancelled" : "done", null, await readSpace(client));
   } catch (err) {
     await failed(row, box, err, (why) => over("failed", why));
@@ -192,7 +215,7 @@ async function finish(row: Cleanup, box: Box, progress: FolderProgress[], state:
   const [messages, bytes] = [folders.reduce((n, f) => n + f.messages, 0), folders.reduce((n, f) => n + f.bytes, 0)];
   const freed = bytesFreed(folders, row.mode!);
   const problems = folders.filter((f) => f.error).length;
-  const [by] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, row.createdBy));
+  const [by] = await db.select({ name: users.name, email: users.email, policy: cleanupRuns.policyName }).from(users).leftJoin(cleanupRuns, eq(cleanupRuns.id, row.runId ?? sql`null`)).where(eq(users.id, row.createdBy));
   const detail = [
     `${messagesText(messages)}, ${sizeText(bytes)} (${row.what})${messages ? `, ${howText(folders, row.mode!)}` : ""}`,
     state === "cancelled" && "stopped by hand", state === "failed" && "stopped by a problem", problems > 0 && `${problems} folder${problems === 1 ? "" : "s"} with a problem`,
@@ -200,13 +223,14 @@ async function finish(row: Cleanup, box: Box, progress: FolderProgress[], state:
   await db.transaction(async (tx) => {
     const [closed] = await tx.update(c).set({ state, error, progress: progress.map((p) => ({ ...p, doing: undefined })), usedAfterMb: space?.used ?? null, finishedAt: new Date(), ...wiped(row.found) }).where(ours(row)).returning({ id: c.id });
     if (!closed) throw new Lost();
-    await logActivity(tx, { workspaceId: row.workspaceId, actor: { id: row.createdBy, label: by!.email }, action: "mailbox.cleanup", target: { type: "mailbox", id: box.id, name: box.address }, data: { what: detail } });
-    await tx.insert(vaultEvents).values({ workspaceId: row.workspaceId, userId: row.createdBy, actor: by!.email, action: "cleanup", itemType: "mailbox", itemId: box.id, itemName: box.address, detail });
+    // A run says it once, for all of them.
+    if (!row.runId) await logActivity(tx, { workspaceId: row.workspaceId, actor: { id: row.createdBy, label: by!.email }, action: "mailbox.cleanup", target: { type: "mailbox", id: box.id, name: box.address }, data: { what: detail } });
+    if (!row.runId || messages || state !== "cancelled") await tx.insert(vaultEvents).values({ workspaceId: row.workspaceId, userId: by!.policy ? null : row.createdBy, actor: by!.policy ? `Policy “${by!.policy}”` : by!.email, action: "cleanup", itemType: "mailbox", itemId: box.id, itemName: box.address, detail });
     if (space) {
       const [now] = await tx.select().from(siteMailboxes).where(eq(siteMailboxes.id, box.id)).for("update");
       await noteQuota(tx, now!, space, "imap");
     }
-    if (!messages && state === "cancelled") return;
+    if (row.runId || (!messages && state === "cancelled")) return;
     await emitEvent(tx, {
       workspaceId: row.workspaceId, module: "vault", siteId: box.siteId, type: "vault.mailbox_cleaned", dedupeKey: `vault.mailbox_cleaned:${row.id}`,
       payload: { mailboxId: box.id, address: box.address, who: by!.name || by!.email, detail, state, error, problems, freedMb: Math.round(freed / MB), usedMb: space?.used ?? null, limitMb: space?.limit ?? null },

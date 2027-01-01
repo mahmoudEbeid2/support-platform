@@ -24,7 +24,8 @@ const inSet = (set: string, uid: number, last: number) => set.split(",").some((p
   return uid >= a && uid <= b!;
 });
 
-export function imapBox(o: ImapBox) {
+/** `at`: another address is another server. */
+export function imapBox(o: ImapBox, at?: string) {
   const caps = o.capabilities ?? "IMAP4rev1 QUOTA UIDPLUS MOVE SPECIAL-USE";
   let nextUid = 90_000;
   return serve((line, s: Socket, state) => {
@@ -71,6 +72,10 @@ export function imapBox(o: ImapBox) {
         state.readOnly = command === "EXAMINE";
         const f = o.folders[name];
         return f ? say(`* ${f.mail.length} EXISTS`, "* 0 RECENT", `* OK [UIDVALIDITY ${f.validity ?? 1}] ok`, "* OK [UIDNEXT 99999] ok", "* FLAGS (\\Seen \\Deleted \\Flagged \\Draft)", "* OK [PERMANENTFLAGS (\\Seen \\Deleted \\Flagged \\Draft)] ok", `${tag} OK [READ-WRITE] done`) : say(`${tag} NO no such folder`);
+      }
+      case "STATUS": {
+        const f = o.folders[decode(/^"?(.*?)"?$/.exec(args.replace(/ \(.*\)$/, ""))![1]!)];
+        return f ? ok(`* STATUS "x" (UIDNEXT ${nextUid} UIDVALIDITY ${f.validity ?? 1})`) : say(`${tag} NO no such folder`);
       }
       case "SEARCH": {
         // The client decides about flags, dates and words again, so only some are understood here.
@@ -119,7 +124,7 @@ export function imapBox(o: ImapBox) {
       case "LOGOUT": return void s.end(`* BYE bye\r\n${tag} OK done\r\n`);
       default: return ok();
     }
-  }, `* OK [CAPABILITY ${caps}] ready`);
+  }, `* OK [CAPABILITY ${caps}] ready`, at);
 }
 
 /** Modified UTF-7, for the names of folders. */

@@ -221,6 +221,25 @@ Dossira"
 
 exports[`the design of the emails > mention has every part, as HTML and as text > mention subject 1`] = `"[Mention] Amr in #Eurovet"`;
 
+exports[`the design of the emails > policy_run has every part, as HTML and as text > policy_run 1`] = `
+"Warning: Weekly cleanup: 9,210 messages, 4.1 GB freed on 18 mailboxes
+
+Site: Eurovet · eurovet.com.tr
+Policy: Empty Spam older than 30 days.
+Didn't work: old@eurovet.com.tr: Wrong username or password
+Skipped: 2 mailboxes.
+How bad: Warning
+
+See the run: https://support.test/admin/settings/email/cleanup
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > policy_run has every part, as HTML and as text > policy_run subject 1`] = `"[Email] Weekly cleanup: 9,210 messages, 4.1 GB freed on 18 mailboxes"`;
+
 exports[`the design of the emails > reset has every part, as HTML and as text > reset 1`] = `
 "Reset your password
 
@@ -270,6 +289,27 @@ Dossira"
 `;
 
 exports[`the design of the emails > sign_in has every part, as HTML and as text > sign_in subject 1`] = `"Your sign-in link"`;
+
+exports[`the design of the emails > site_cleaned has every part, as HTML and as text > site_cleaned 1`] = `
+"Amr cleaned up 2 mailboxes of Eurovet
+
+1,240 messages, 3.2 GB (Spam + older than 2 years), moved to Trash, Spam and Trash deleted for good.
+
+Site: Eurovet · eurovet.com.tr
+Space freed: 410 MB.
+
+info@eurovet.com.tr: 1,000 messages, 2.9 GB
+sales@eurovet.com.tr: 240 messages, 300 MB
+
+Open the mailboxes: https://support.test/sites/00000000-0000-4000-8000-000000000000/accounts
+
+--
+You got this because of the rule “The rule that sends it”.
+Choose what you hear about: https://support.test/account#notifications
+Dossira"
+`;
+
+exports[`the design of the emails > site_cleaned has every part, as HTML and as text > site_cleaned subject 1`] = `"[Email] Amr cleaned up 2 mailboxes of Eurovet"`;
 
 exports[`the design of the emails > slow has every part, as HTML and as text > slow 1`] = `
 "Warning: Eurovet: Response time problem

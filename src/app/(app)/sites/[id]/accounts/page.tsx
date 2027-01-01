@@ -1,7 +1,10 @@
 import { Archive, ExternalLink, Mail, Pencil, Plus } from "lucide-react";
 import type { ReactNode } from "react";
+import { db } from "@/core/db/client";
 import { seedInbox } from "@/core/settings/sending";
 import { vaultProblem } from "@/core/secrets/crypto";
+import { policiesOf, type PolicyOfBox } from "@/modules/vault/cleanup/policies";
+import { openRun } from "@/modules/vault/cleanup/runs";
 import { lastCleanups } from "@/modules/vault/cleanup/service";
 import type { CleanupView } from "@/modules/vault/cleanup/words";
 import { setMailboxArchivedAction } from "@/modules/vault/actions";
@@ -11,6 +14,8 @@ import { listMailboxes, type MailboxView } from "@/modules/vault/mailboxes";
 import { siteSpam } from "@/modules/vault/spam/service";
 import { accessOptions } from "@/modules/vault/service";
 import { CleanUp } from "@/modules/vault/ui/cleanup";
+import { ManyCleanUp } from "@/modules/vault/ui/many-cleanup";
+import { BoxPolicies } from "@/modules/vault/ui/box-policies";
 import { GiveAccess, whoSees } from "@/modules/vault/ui/give-access";
 import { BulkImport } from "@/modules/vault/ui/bulk-import";
 import { MailboxDialog, type MailSite } from "@/modules/vault/ui/mailbox-dialog";
@@ -39,6 +44,8 @@ export default async function SiteAccountsPage({ params, searchParams }: PagePro
   const [options, given] = manage ? await Promise.all([accessOptions(user), accessOf(user, "mailbox", boxes.map((b) => b.id))]) : [null, {}];
   const shares = Object.fromEntries(await Promise.all(boxes.filter((b) => b.hasPassword && canShare(user, b.canReveal)).map(async (b) => [b.id, await shareList(user, { type: "mailbox", id: b.id })] as const)));
   const cleanups = await lastCleanups(user, boxes.filter((b) => b.canClean).map((b) => b.id));
+  const cleans = may("vault.cleanup") && !site.archivedAt && boxes.length > 0;
+  const [policies, run] = await Promise.all([site.archivedAt ? {} as Record<string, PolicyOfBox[]> : policiesOf(db, user, boxes), cleans ? openRun(user, site.id) : null]);
   const { linked, found, manage: choices, accounts: list } = accounts!;
   const [spam, seed] = await Promise.all([siteSpam(user, site.id), seedInbox(user.workspace.id).then(Boolean)]);
   const problem = vaultProblem();
@@ -74,15 +81,16 @@ export default async function SiteAccountsPage({ params, searchParams }: PagePro
       </Card>
       <Card
         title={<>Mailboxes <span className="num text-hint">{boxes.length}</span></>} hint="They belong to this site only"
-        actions={manage && !site.archivedAt && (
+        actions={!site.archivedAt && (manage || cleans) && (
           <div className="flex flex-wrap gap-2">
-            <BulkImport siteId={site.id} companies={{ [site.id]: mailSite.provider }} problem={problem} />
-            <MailboxDialog site={mailSite} problem={problem} trigger={<Button variant="secondary"><Plus /> Add mailbox</Button>} />
+            {cleans && <ManyCleanUp site={{ id: site.id, name: site.name, count: boxes.length }} openId={run} tz={user.workspace.timezone} />}
+            {manage && <BulkImport siteId={site.id} companies={{ [site.id]: mailSite.provider }} problem={problem} />}
+            {manage && <MailboxDialog site={mailSite} problem={problem} trigger={<Button variant="secondary"><Plus /> Add mailbox</Button>} />}
           </div>
         )}
       >
         {spam && <div className="mb-4 flex flex-wrap items-center gap-2"><SiteSpamLine spam={spam} tz={user.workspace.timezone} /></div>}
-        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} cleanup={cleanups[b.id] ?? null} openCleanup={cleanup === b.id} site={mailSite} problem={problem} tz={user.workspace.timezone} seed={seed} share={shares[b.id] ?? null} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
+        {boxes.length ? <ul className="divide-y divide-line">{boxes.map((b) => <Mailbox key={b.id} box={b} policies={policies[b.id] ?? []} cleanup={cleanups[b.id] ?? null} openCleanup={cleanup === b.id} site={mailSite} problem={problem} tz={user.workspace.timezone} seed={seed} share={shares[b.id] ?? null} who={options && <><span className="wrap-anywhere">{whoSees(given[b.id] ?? [], options).join(", ")}</span> <GiveAccess item={{ type: "mailbox", id: b.id }} given={given[b.id] ?? []} options={options} /></>} />)}</ul>
           : <p className="text-muted">{manage ? "No mailbox yet. Import what the hosting company sent, or add one by hand." : "No mailbox yet."}</p>}
         {old.length > 0 && (
           <details className="mt-4 border-t border-line pt-4">
@@ -95,7 +103,7 @@ export default async function SiteAccountsPage({ params, searchParams }: PagePro
   );
 }
 
-function Mailbox({ box: b, site, problem, who, share, tz, seed, cleanup, openCleanup }: { cleanup: CleanupView | null; /** From the link in the alert. */ openCleanup: boolean; tz: string; /** There is an inbox to send tests to. */ seed: boolean; /** The links that wait. Null for people who can't share. */ share: ShareView[] | null; box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
+function Mailbox({ box: b, site, problem, who, share, tz, seed, policies, cleanup, openCleanup }: { policies: PolicyOfBox[]; cleanup: CleanupView | null; /** From the link in the alert. */ openCleanup: boolean; tz: string; /** There is an inbox to send tests to. */ seed: boolean; /** The links that wait. Null for people who can't share. */ share: ShareView[] | null; box: MailboxView; site: MailSite; problem: string | null; /** Null for people who can't change it. */ who: ReactNode }) {
   return (
     <li id={b.id} className="scroll-mt-20 space-y-3 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -117,6 +125,7 @@ function Mailbox({ box: b, site, problem, who, share, tz, seed, cleanup, openCle
           ...(b.hasNotes ? [["Private notes", <Secret key="n" item={{ type: "mailbox", id: b.id }} field="notes" canOpen={b.canReveal} />] as [string, ReactNode]] : []),
           ...(who ? [["Who can see it", <span key="w" className="inline-flex flex-wrap items-center gap-1">{who}</span>] as [string, ReactNode]] : []),
           ...(b.quotaUsedMb !== null || b.quotaError || b.canClean ? [["Space", <div key="q" className="space-y-2"><Usage box={b} tz={tz} />{b.canClean && <CleanUp box={{ id: b.id, address: b.address }} last={cleanup} start={openCleanup} tz={tz} />}</div>] as [string, ReactNode]] : []),
+          ...(policies.length ? [["Cleanup policies", <BoxPolicies key="c" policies={policies} tz={tz} />] as [string, ReactNode]] : []),
         ]}
       />
       {b.loginStatus === "failed" && b.loginResult && <LoginReport result={b.loginResult} />}

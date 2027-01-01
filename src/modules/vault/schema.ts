@@ -5,6 +5,8 @@ import { sites } from "@/core/sites/schema";
 import { teams } from "@/core/teams/schema";
 import { users } from "@/core/users/schema";
 import { workspaceId } from "@/core/workspaces/schema";
+import type { IntoTrash } from "./cleanup/find";
+import { EVERY, RUN_STATES, type RunSummary, type Scope, type Skipped } from "./cleanup/many";
 import { CLEANUP_MODES, CLEANUP_STATES, type CleanupRules, type FolderProgress, type Found } from "./cleanup/words";
 import { LOGIN_KINDS, type LoginResult } from "./login/words";
 import { TEST_STATES, type SpamCheck, type SpamTest } from "./spam/words";
@@ -171,6 +173,78 @@ export const mailListings = pgTable(
 );
 
 /** Making space in a mailbox: a look first, and then the work, which goes on where it stopped. */
+/** A cleanup that comes back by itself. It never deletes for good outside the spam and the trash. */
+export const cleanupPolicies = pgTable(
+  "cleanup_policies",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    enabled: boolean().notNull().default(true),
+    scope: jsonb().$type<Scope>().notNull(),
+    rules: jsonb().$type<CleanupRules>().notNull(),
+    every: text({ enum: EVERY }).notNull(),
+    /** 0 is Sunday. */
+    weekday: integer().notNull().default(0),
+    monthday: integer().notNull().default(1),
+    /** "03:30", in the time zone of the workspace. */
+    at: text().notNull(),
+    /** It only ever looks. */
+    dryRun: boolean().notNull().default(false),
+    /** It looked once with these rules. Until then it only looks. */
+    tried: boolean().notNull().default(false),
+    nextAt: ts(),
+    /** It may do what this person may, and no more. */
+    savedBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    ...timestamps(),
+  },
+  (t) => [index().on(t.workspaceId, t.nextAt)],
+);
+
+/** Many mailboxes at once. Each one is a row of `mailbox_cleanups`. */
+export const cleanupRuns = pgTable(
+  "cleanup_runs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    policyId: uuid().references(() => cleanupPolicies.id, { onDelete: "set null" }),
+    /** As it was called then. Null: a person started it. */
+    policyName: text(),
+    every: text({ enum: EVERY }),
+    /** Or who saved the policy. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    state: text({ enum: RUN_STATES }).notNull().default("preview"),
+    scope: jsonb().$type<Scope>().notNull(),
+    rules: jsonb().$type<CleanupRules>().notNull(),
+    what: text().notNull(),
+    mode: text({ enum: CLEANUP_MODES }),
+    /** It only looks. */
+    dry: boolean().notNull().default(false),
+    /** Mailboxes that weren't even tried, and why. */
+    skipped: jsonb().$type<Skipped[]>().notNull().default([]),
+    /** Cleanups that are left out of the copy. */
+    off: jsonb().$type<string[]>().notNull().default([]),
+    summary: jsonb().$type<RunSummary>(),
+    cancelAsked: boolean().notNull().default(false),
+    copyState: text({ enum: ["running", "done", "failed"] }),
+    copyAt: ts(),
+    error: text(),
+    expiresAt: ts(),
+    finishedAt: ts(),
+    ...timestamps(),
+  },
+  (t) => [
+    index().on(t.workspaceId, t.createdAt),
+    index().on(t.policyId, t.createdAt),
+    // They share mailboxes, so they wait for each other.
+    uniqueIndex("cleanup_runs_one_policy").on(t.workspaceId).where(sql`${t.policyName} is not null and ${t.state} in ('preview', 'running')`),
+  ],
+);
+
 export const mailboxCleanups = pgTable(
   "mailbox_cleanups",
   {
@@ -183,6 +257,12 @@ export const mailboxCleanups = pgTable(
     createdBy: uuid()
       .notNull()
       .references(() => users.id),
+    /** One of many that were started together. */
+    runId: uuid().references(() => cleanupRuns.id),
+    /** Of a run: the address of the mail server, so only one of its mailboxes is worked on at a time. */
+    host: text(),
+    /** What it moved there, so a policy for the trash leaves it alone for a while. */
+    intoTrash: jsonb().$type<IntoTrash>(),
     state: text({ enum: CLEANUP_STATES }).notNull().default("preview"),
     rules: jsonb().$type<CleanupRules>().notNull(),
     /** The rules in words, for the history. */
@@ -216,7 +296,7 @@ export const mailboxCleanups = pgTable(
     finishedAt: ts(),
     ...timestamps(),
   },
-  (t) => [index().on(t.mailboxId, t.createdAt), uniqueIndex("mailbox_cleanups_one_open").on(t.mailboxId).where(sql`${t.state} in ('preview', 'ready', 'running')`)],
+  (t) => [index().on(t.mailboxId, t.createdAt), index().on(t.runId), uniqueIndex("mailbox_cleanups_one_open").on(t.mailboxId).where(sql`${t.state} in ('preview', 'ready', 'running')`)],
 );
 
 /** Like `vault_access`, for a mailbox. */

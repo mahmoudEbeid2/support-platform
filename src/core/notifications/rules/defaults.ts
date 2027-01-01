@@ -62,6 +62,7 @@ const NEWS_RULES: DefaultRule[] = [
   { key: "design.review", category: "design", name: "Reviews", kinds: ["links.review_requested", "links.review_done"], targets: design, channels: ["in_app", "email"] },
   { key: "design.broken", category: "design", name: "Staging sites that are down", kinds: STAGING, targets: technical, channels: ALL },
   { key: "email", category: "email", name: "", targets: technical, channels: ALL },
+  { key: "email.cleanup", category: "email", name: "Cleanup policies", kinds: ["vault.policy_run"], targets: [owners, role("admin")], channels: ["in_app", "email"] },
   { key: "tickets", category: "tickets", name: "People on the ticket", kinds: [...PERSONAL_TICKET, "tickets.status"], targets: [{ type: "ticket_assignee" }, { type: "ticket_watchers" }, { type: "mentioned_user" }], channels: ["in_app"] },
   { key: "tickets.turn", category: "tickets", name: "Whoever has to act", kinds: PERSONAL_TICKET, targets: [{ type: "ticket_turn" }, { type: "mentioned_user" }], channels: ["email"] },
   ...TICKETS.map((t): DefaultRule => ({ key: `tickets.created${t.key}`, category: "tickets", name: `New ticket (${t.name})`, kinds: [NEW_TICKET], ticketTypes: t.types, targets: [...t.targets, { type: "ticket_assignee" }, { type: "alert_fallback" }], channels: ["in_app", "email"] })),

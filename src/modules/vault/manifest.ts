@@ -1,5 +1,6 @@
 import type { ModuleManifest } from "@/core/modules/types";
-import { MB, sizeText } from "./cleanup/words";
+import { MB, messagesText, sizeText } from "./cleanup/words";
+import { everyText, mailboxesText, type Every } from "./cleanup/many";
 import { FULL, REVEALS_PER_HOUR } from "./constants";
 
 export const vaultManifest: ModuleManifest = {
@@ -22,9 +23,10 @@ export const vaultManifest: ModuleManifest = {
     { label: "Accounts", href: "/accounts", icon: "key", permission: "vault.read", order: 25, keywords: "vault passwords logins hosting registrar" },
     { label: "Add account", href: "/accounts?add=1", icon: "plus", permission: "vault.manage", order: 65, searchOnly: true, keywords: "new password login" },
     { label: "Who opened passwords", href: "/accounts/log", icon: "list", permission: "vault.manage", order: 66, searchOnly: true, keywords: "access log report vault" },
+    { label: "Cleanup policies", href: "/admin/settings/email/cleanup", icon: "settings", permission: "vault.cleanup", order: 56, searchOnly: true, everywhere: true, keywords: "mailbox spam trash empty space schedule" },
   ],
   siteTabs: [{ key: "accounts", label: "Accounts", permission: "vault.read", order: 25 }],
-  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_cleaned": { category: "email", label: "A mailbox was cleaned up" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" }, "vault.mail_listed": { category: "email", label: "Emails are on a blocklist" } },
+  kinds: { "vault.limit": { category: "vault", label: "Someone opened unusually many passwords" }, "vault.totp_viewed": { category: "vault", label: "2FA code viewed" }, "vault.mailbox_full": { category: "email", label: "A mailbox is almost full" }, "vault.mailbox_cleaned": { category: "email", label: "A mailbox was cleaned up" }, "vault.policy_run": { category: "email", label: "A cleanup policy ran" }, "vault.mailbox_login": { category: "email", label: "Mailbox password changed or wrong" }, "vault.mail_listed": { category: "email", label: "Emails are on a blocklist" } },
   events: {
     "vault.mailbox_full": {
       severity: (p) => (Number(p.percent) >= FULL.critical ? "critical" : "warning"),
@@ -51,6 +53,41 @@ export const vaultManifest: ModuleManifest = {
             `Space freed: ${gb(p.freedMb)}.${p.usedMb === null ? "" : ` Used now: ${gb(p.usedMb)}${p.limitMb ? ` of ${gb(p.limitMb)}` : ""}.`}`,
           ],
           actions: [{ label: "Open the mailbox", href: link(`/sites/${e.site?.id}/accounts#${p.mailboxId}`) }],
+        };
+      },
+    },
+    // The same kind of news as for one mailbox, but once for the site.
+    "vault.site_cleaned": {
+      severity: (p) => ((p.problems as string[]).length ? "warning" : "info"),
+      readPermission: "vault.read", kind: "vault.mailbox_cleaned", path: (e) => `/sites/${e.siteId}/accounts`,
+      render: (e, { link }) => {
+        const p = e.payload;
+        const problems = p.problems as string[];
+        return {
+          title: `${problems.length ? "🟡" : "🧹"} ${p.who} cleaned up ${mailboxesText(Number(p.mailboxes))} of ${e.site?.name ?? "a site"}`,
+          lines: [`${messagesText(Number(p.messages))}, ${sizeText(Number(p.bytes))} (${p.what})${Number(p.messages) ? `, ${p.how}` : ""}${p.cancelled ? ", stopped by hand" : ""}.`, `Space freed: ${sizeText(Number(p.freed))}.`, ...(p.list as string[]), ...problems.map((x) => `Didn't work: ${x}`)],
+          actions: [{ label: "Open the mailboxes", href: link(`/sites/${e.site?.id}/accounts`) }],
+        };
+      },
+    },
+    "vault.policy_run": {
+      severity: (p) => (p.error || Number(p.failed) ? "warning" : "info"),
+      readPermission: "vault.cleanup", kind: "vault.policy_run", path: () => "/admin/settings/email/cleanup", history: false,
+      render: (e, { link }) => {
+        const p = e.payload;
+        const problems = p.problems as string[];
+        const title = `${everyText(p.every as Every)} cleanup${p.dry ? " (dry run)" : ""}`;
+        return {
+          title: `${p.error || problems.length ? "🟡" : "🧹"} ${title}: ${p.error ? "it didn't run" : p.text}`,
+          lines: [
+            `Policy: ${p.policy}.`, ...(p.error ? [String(p.error)] : []), ...(p.cancelled ? ["It was stopped by hand."] : []),
+            ...(p.dry && !p.error ? ["Nothing was changed: this run only looked."] : []),
+            ...(!p.dry && Number(p.movedMb) ? [`${sizeText(Number(p.movedMb) * MB)} was moved to Trash and still takes space until the trash is emptied.`] : []),
+            ...(Number(p.more) ? [`${mailboxesText(Number(p.more))} had more than one run may take. The next run goes on.`] : []),
+            ...problems.map((x) => `Didn't work: ${x}`), ...(Number(p.failed) > problems.length ? [`And ${Number(p.failed) - problems.length} more.`] : []),
+            ...(Number(p.skipped) ? [`Skipped: ${mailboxesText(Number(p.skipped))}.`] : []),
+          ],
+          actions: [{ label: "See the run", href: link("/admin/settings/email/cleanup") }],
         };
       },
     },

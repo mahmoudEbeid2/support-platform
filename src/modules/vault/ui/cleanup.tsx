@@ -9,15 +9,15 @@ import { formatDate } from "@/ui/format";
 import { Badge, Button, Field, Input, Notice, Select, textLink } from "@/ui/kit";
 import { toast } from "@/ui/toast";
 import { cancelCleanupAction, cleanupFoldersAction, confirmedAction, previewCleanupAction, startCleanupAction } from "../actions";
-import { AGES, bytesFreed, hasFilter, howText, isForGood, isOpen, MAX_MESSAGES, MB, messagesText, SIZES_MB, sizeText, startsTicked, type CleanFolder, type CleanupMode, type CleanupRules, type CleanupView } from "../cleanup/words";
+import { AGES, bytesFreed, DAY_AGES, hasFilter, howText, isForGood, isOpen, MAX_MESSAGES, MB, messagesText, SIZES_MB, sizeText, startsTicked, type CleanFolder, type CleanupMode, type CleanupRules, type CleanupView } from "../cleanup/words";
 import { size } from "./usage";
 
 const percent = (v: CleanupView) => (v.total ? Math.min(100, Math.round((v.progress.reduce((n, p) => n + p.next, 0) / v.total) * 100)) : 0);
 const wasDone = (v: CleanupView) => v.progress.reduce((n, p) => ({ messages: n.messages + p.messages, bytes: n.bytes + p.bytes }), { messages: 0, bytes: 0 });
-const Check = ({ label, hint, ...p }: { label: ReactNode; hint?: ReactNode } & Omit<React.ComponentProps<"input">, "type">) => (
+export const Check = ({ label, hint, ...p }: { label: ReactNode; hint?: ReactNode } & Omit<React.ComponentProps<"input">, "type">) => (
   <label className="flex items-start gap-2 py-1"><input type="checkbox" {...p} className="mt-1 size-4 shrink-0 accent-brand" /><span className="min-w-0 wrap-anywhere text-fg-2">{label}{hint && <span className="type-hint block text-muted">{hint}</span>}</span></label>
 );
-const Waiting = ({ children }: { children: ReactNode }) => <p role="status" className="flex items-center gap-2 text-fg-2"><LoaderCircle size={16} aria-hidden className="animate-spin motion-reduce:animate-none" /> {children}</p>;
+export const Waiting = ({ children }: { children: ReactNode }) => <p role="status" className="flex items-center gap-2 text-fg-2"><LoaderCircle size={16} aria-hidden className="animate-spin motion-reduce:animate-none" /> {children}</p>;
 
 /** Next to the usage bar. The work goes on without the window. */
 export function CleanUp({ box, last, start, tz }: { box: { id: string; address: string }; last: CleanupView | null; /** Open at once. */ start?: boolean; tz: string }) {
@@ -81,7 +81,7 @@ function Steps({ box, last, tz, onClose }: { box: { id: string; address: string 
 
 /* ---------- What to clean up ---------- */
 
-const EMPTY: CleanupRules = { emptySpam: false, emptyTrash: false, olderMonths: null, before: null, largerMb: null, attachments: false, from: "", subject: "", folders: [], skipFlagged: true };
+export const EMPTY: CleanupRules = { emptySpam: false, emptyTrash: false, olderMonths: null, before: null, largerMb: null, attachments: false, from: "", subject: "", folders: [], skipFlagged: true };
 
 function Choose({ box, onPreview }: { box: { id: string; address: string }; onPreview: (id: string) => void }) {
   const [folders, setFolders] = useState<CleanFolder[] | null>(null);
@@ -114,14 +114,47 @@ function Choose({ box, onPreview }: { box: { id: string; address: string }; onPr
   })} />;
 }
 
+/** Which emails. `many`: also ages in days. `dates`: also one day, which makes no sense for something that comes back. */
+export function FilterFields({ r, set, many, dates = true }: { r: CleanupRules; set: (change: Partial<CleanupRules>) => void; many?: boolean; dates?: boolean }) {
+  const [age, setAge] = useState(r.before ? "date" : r.olderDays ? `d${r.olderDays}` : r.olderMonths ? `m${r.olderMonths}` : "");
+  const [big, setBig] = useState(!r.largerMb ? "" : SIZES_MB.some((mb) => mb === r.largerMb) ? String(r.largerMb) : "custom");
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Older than">
+          <Select value={age} onChange={(e) => {
+            const [kind, n] = [e.target.value[0], Number(e.target.value.slice(1))];
+            setAge(e.target.value);
+            set({ olderDays: kind === "d" && n ? n : null, olderMonths: kind === "m" ? n : null, before: null });
+          }}>
+            <option value="">Any age</option>{many && DAY_AGES.map((d) => <option key={d} value={`d${d}`}>{d} days</option>)}{AGES.map((a) => <option key={a.months} value={`m${a.months}`}>{a.label}</option>)}{dates && <option value="date">A date…</option>}
+          </Select>
+        </Field>
+        {age === "date" && <Field label="Before this day"><Input type="date" required value={r.before ?? ""} onChange={(e) => set({ before: e.target.value || null })} /></Field>}
+        <Field label="Larger than">
+          <Select value={big} onChange={(e) => {
+            setBig(e.target.value);
+            set({ largerMb: Number(e.target.value) || null });
+          }}>
+            <option value="">Any size</option>{SIZES_MB.map((mb) => <option key={mb} value={mb}>{mb} MB</option>)}<option value="custom">Another size…</option>
+          </Select>
+        </Field>
+        {big === "custom" && <Field label="Size in MB"><Input type="number" required min={0.1} max={10_000} step="any" value={r.largerMb ?? ""} onChange={(e) => set({ largerMb: Number(e.target.value) || null })} /></Field>}
+        <Field label="From contains"><Input dir="auto" maxLength={200} value={r.from} onChange={(e) => set({ from: e.target.value })} /></Field>
+        <Field label="Subject contains"><Input dir="auto" maxLength={200} value={r.subject} onChange={(e) => set({ subject: e.target.value })} /></Field>
+      </div>
+      <Check label="Only with attachments" checked={r.attachments} onChange={(e) => set({ attachments: e.target.checked })} />
+      {(hasFilter(r) || age === "date" || big === "custom") && <p className="type-hint text-muted">An email has to fit everything you choose here.</p>}
+    </>
+  );
+}
+
 export function Rules({ folders, space, pending, error, onSubmit }: { folders: CleanFolder[]; space: { usedMb: number | null; limitMb: number | null } | null; pending: boolean; error: string | null; onSubmit: (rules: CleanupRules) => void }) {
   const has = (role: CleanFolder["role"]) => folders.some((f) => f.role === role);
   const [r, setR] = useState<CleanupRules>(() => ({ ...EMPTY, folders: folders.filter(startsTicked).map((f) => f.path) }));
-  const [age, setAge] = useState("");
-  const [big, setBig] = useState("");
   const set = (change: Partial<CleanupRules>) => setR((now) => ({ ...now, ...change }));
   const names = (role: CleanFolder["role"]) => folders.filter((f) => f.role === role).map((f) => f.name).join(", ");
-  const filtered = hasFilter(r) || age === "date" || big === "custom";
+  const filtered = hasFilter(r);
   return (
     <form
       className="space-y-5"
@@ -138,30 +171,7 @@ export function Rules({ folders, space, pending, error, onSubmit }: { folders: C
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="type-label text-fg">And in the other folders, emails that are</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Older than">
-            <Select value={age} onChange={(e) => {
-              setAge(e.target.value);
-              set({ olderMonths: Number(e.target.value) || null, before: null });
-            }}>
-              <option value="">Any age</option>{AGES.map((a) => <option key={a.months} value={a.months}>{a.label}</option>)}<option value="date">A date…</option>
-            </Select>
-          </Field>
-          {age === "date" && <Field label="Before this day"><Input type="date" required value={r.before ?? ""} onChange={(e) => set({ before: e.target.value || null })} /></Field>}
-          <Field label="Larger than">
-            <Select value={big} onChange={(e) => {
-              setBig(e.target.value);
-              set({ largerMb: Number(e.target.value) || null });
-            }}>
-              <option value="">Any size</option>{SIZES_MB.map((mb) => <option key={mb} value={mb}>{mb} MB</option>)}<option value="custom">Another size…</option>
-            </Select>
-          </Field>
-          {big === "custom" && <Field label="Size in MB"><Input type="number" required min={0.1} max={10_000} step="any" value={r.largerMb ?? ""} onChange={(e) => set({ largerMb: Number(e.target.value) || null })} /></Field>}
-          <Field label="From contains"><Input dir="auto" maxLength={200} value={r.from} onChange={(e) => set({ from: e.target.value })} /></Field>
-          <Field label="Subject contains"><Input dir="auto" maxLength={200} value={r.subject} onChange={(e) => set({ subject: e.target.value })} /></Field>
-        </div>
-        <Check label="Only with attachments" checked={r.attachments} onChange={(e) => set({ attachments: e.target.checked })} />
-        {filtered && <p className="type-hint text-muted">An email has to fit everything you choose here.</p>}
+        <FilterFields r={r} set={set} />
       </fieldset>
       <details open={filtered || undefined}>
         <summary className="type-label w-fit rounded-control text-muted">Folders to look in <span className="num">{r.folders.length}</span></summary>
